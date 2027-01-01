@@ -1,0 +1,43 @@
+/// Field parameter: a calculated table of (display name, NAMEOF field, order) tuples, laid out as Power BI Desktop writes one. Put the Measure Picker column in a slicer and in a visual.
+table 'Measure Picker'
+	lineageTag: 47c3d4e5-f607-4b18-8c29-000000000020
+
+	column 'Measure Picker'
+		summarizeBy: none
+		sourceColumn: [Value1]
+		sortByColumn: 'Measure Picker Order'
+		lineageTag: 47c3d4e5-f607-4b18-8c29-000000000021
+
+		relatedColumnDetails
+			groupByColumn: 'Measure Picker Fields'
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Measure Picker Fields'
+		isHidden
+		summarizeBy: none
+		sourceColumn: [Value2]
+		sortByColumn: 'Measure Picker Order'
+		lineageTag: 47c3d4e5-f607-4b18-8c29-000000000022
+
+		extendedProperty ParameterMetadata = {"version":3,"kind":2}
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Measure Picker Order'
+		isHidden
+		formatString: 0
+		summarizeBy: sum
+		sourceColumn: [Value3]
+		lineageTag: 47c3d4e5-f607-4b18-8c29-000000000023
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'Measure Picker' = calculated
+		mode: import
+		source =
+				{
+				    ("Sales Amount", NAMEOF('Sales'[Sales Amount]), 0),
+				    ("Units", NAMEOF('Sales'[Units]), 1),
+				    ("Order Count", NAMEOF('Sales'[Order Count]), 2)
+				}

@@ -1,0 +1,25 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T12",
+  "title": "Prior-period comparisons",
+  "objectives": [
+    "3.1.4"
+  ],
+  "files": [
+    "README.md",
+    "relationships.tmdl",
+    "tables/Date.tmdl",
+    "tables/Sales.tmdl"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/dax/previousmonth-function-dax",
+    "https://learn.microsoft.com/en-us/dax/previousquarter-function-dax",
+    "https://learn.microsoft.com/en-us/dax/sameperiodlastyear-function-dax",
+    "https://learn.microsoft.com/en-us/dax/dateadd-function-dax",
+    "https://learn.microsoft.com/en-us/dax/parallelperiod-function-dax",
+    "https://learn.microsoft.com/en-us/dax/best-practices/dax-variables",
+    "https://learn.microsoft.com/en-us/power-bi/transform-model/desktop-date-tables",
+    "https://learn.microsoft.com/en-us/power-bi/transform-model/desktop-time-intelligence"
+  ],
+  "label": "Native local: TMDL files you copy into a Power BI project"
+}

@@ -1,0 +1,160 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "incremental.late_records",
+  "version": "1.0.0",
+  "name": "Split late records",
+  "description": "Splits rows into on-time and late by comparing an event date or time with the last watermark minus a grace period, so late arrivals can be handled on purpose instead of skipped.",
+  "category": "incremental",
+  "tags": [
+    "late arriving",
+    "late records",
+    "event time",
+    "watermark",
+    "grace period",
+    "incremental"
+  ],
+  "purpose": "Events can arrive after their period was loaded. Sending them to their own table lets you reprocess the old period, flag them or count them, rather than lose them behind the watermark.",
+  "learning_objectives": [
+    "Tell event time from load time.",
+    "Choose a grace period for late arrivals.",
+    "Route late rows to a separate path instead of dropping them."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The rows of this load."
+    },
+    {
+      "name": "watermark",
+      "kind": "value",
+      "description": "The event date or time already loaded up to, or None when nothing is loaded yet."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "on_time_name",
+      "kind": "dataframe",
+      "description": "Rows at or after the watermark minus the grace period."
+    },
+    {
+      "name": "late_name",
+      "kind": "dataframe",
+      "description": "Rows before it, and rows with no event value."
+    },
+    {
+      "name": "metrics_name",
+      "kind": "dict",
+      "description": "rows, on_time, late, no_event, cutoff."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to split."
+    },
+    {
+      "name": "event_column",
+      "label": "Event column",
+      "type": "column",
+      "help": "When the event happened, as a date or timestamp."
+    },
+    {
+      "name": "watermark",
+      "label": "Watermark variable",
+      "type": "variable",
+      "default": "event_watermark",
+      "help": "Holds the event date or time already loaded up to, or None."
+    },
+    {
+      "name": "grace_days",
+      "label": "Grace period in days",
+      "type": "int",
+      "default": 0,
+      "min": 0,
+      "max": 3650,
+      "help": "Rows this many days before the watermark still count as on time."
+    },
+    {
+      "name": "on_time_name",
+      "label": "On-time variable",
+      "type": "variable",
+      "default": "on_time_df",
+      "help": "Name for the on-time rows."
+    },
+    {
+      "name": "late_name",
+      "label": "Late variable",
+      "type": "variable",
+      "default": "late_df",
+      "help": "Name for the late rows."
+    },
+    {
+      "name": "metrics_name",
+      "label": "Metrics variable",
+      "type": "variable",
+      "default": "late_metrics",
+      "help": "Name for the counts."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "new_sales",
+      "event_column": "sale_date",
+      "grace_days": 2
+    }
+  },
+  "expected_results": "late_df holds sales dated more than 2 days before event_watermark, and sales with no date. on_time_df holds the rest.",
+  "error_handling": "Stops with TypeError when the event column isn't a date or timestamp.",
+  "limitations": [
+    "Rows with no event value go to the late table, since they have no place in time.",
+    "The grace period is whole days. On timestamps it counts 24-hour days from the watermark's exact time.",
+    "With no watermark, every row with an event value is on time."
+  ],
+  "performance": "Two filters over the same rows.",
+  "security": "Column names reach the code as quoted literals. The cutoff is a bound parameter in DuckDB, never pasted into SQL.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "incremental-late-records"
+  ],
+  "tests": [
+    {"name": "dates with a grace period", "config": {"source": "df", "event_column": "d", "grace_days": 1}, "inputs": {"df": {"columns": {"id": "int", "d": "date"}, "rows": [[1, "2026-01-10"], [2, "2026-01-09"], [3, "2026-01-08"], [4, null], [5, "2026-01-11"]]}}, "scalars": {"event_watermark": {"type": "date", "value": "2026-01-10"}}, "expect": {"tables": {"on_time_df": {"columns": ["id", "d"], "rows": [[1, "2026-01-10"], [2, "2026-01-09"], [5, "2026-01-11"]]}, "late_df": {"columns": ["id", "d"], "rows": [[3, "2026-01-08"], [4, null]]}}, "values": {"late_metrics": {"rows": 5, "on_time": 3, "late": 2, "no_event": 1}}}},
+    {"name": "timestamps with no watermark yet", "config": {"source": "df", "event_column": "t", "on_time_name": "ok", "late_name": "old"}, "inputs": {"df": {"columns": {"t": "timestamp"}, "rows": [["2026-01-01T10:00:00"], [null]]}}, "scalars": {"event_watermark": {"type": "timestamp", "value": null}}, "expect": {"tables": {"ok": {"columns": ["t"], "rows": [["2026-01-01 10:00:00"]]}, "old": {"columns": ["t"], "rows": [[null]]}}}},
+    {"name": "timestamps against an exact time", "config": {"source": "df", "event_column": "t"}, "inputs": {"df": {"columns": {"t": "timestamp"}, "rows": [["2026-01-01T09:59:59"], ["2026-01-01T10:00:00"]]}}, "scalars": {"event_watermark": {"type": "timestamp", "value": "2026-01-01T10:00:00"}}, "expect": {"tables": {"on_time_df": {"columns": ["t"], "rows": [["2026-01-01 10:00:00"]]}, "late_df": {"columns": ["t"], "rows": [["2026-01-01 09:59:59"]]}}}},
+    {"name": "text is refused", "config": {"source": "df", "event_column": "s"}, "inputs": {"df": {"columns": {"s": "string"}, "rows": [["2026-01-01"]]}}, "scalars": {"event_watermark": {"type": "date", "value": null}}, "expect": {"raises": "isn't a date"}}
+  ]
+}

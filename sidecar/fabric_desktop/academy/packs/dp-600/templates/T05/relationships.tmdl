@@ -1,0 +1,16 @@
+relationship 5c0e0005-1a2b-4c3d-8e4f-000000000090
+	fromColumn: Production.ProductionDate
+	toColumn: Date.Date
+
+/// Crosses from the import source group to the DirectQuery source group, so it's a limited relationship.
+relationship 5c0e0005-1a2b-4c3d-8e4f-000000000091
+	fromColumn: Production.MachineKey
+	toColumn: Machine.MachineKey
+
+relationship 5c0e0005-1a2b-4c3d-8e4f-000000000092
+	fromColumn: Production.ShiftKey
+	toColumn: Shift.ShiftKey
+
+relationship 5c0e0005-1a2b-4c3d-8e4f-000000000093
+	fromColumn: Production.ProductKey
+	toColumn: Product.ProductKey

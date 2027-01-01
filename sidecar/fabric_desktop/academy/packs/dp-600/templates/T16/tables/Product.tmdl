@@ -1,0 +1,32 @@
+/// Product dimension: three products in two categories.
+table Product
+	lineageTag: 0f16aa10-1c2d-4e3f-8a4b-000000000030
+
+	column ProductKey
+		dataType: int64
+		isHidden
+		isKey
+		isNullable: false
+		summarizeBy: none
+		sourceColumn: ProductKey
+		lineageTag: 0f16aa10-1c2d-4e3f-8a4b-000000000031
+
+	column Product
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Product
+		lineageTag: 0f16aa10-1c2d-4e3f-8a4b-000000000032
+
+	column Category
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Category
+		lineageTag: 0f16aa10-1c2d-4e3f-8a4b-000000000033
+
+	partition Product = m
+		mode: import
+		source =
+				#table(type table [ProductKey = Int64.Type, Product = text, Category = text],
+				    {{1, "Bike", "Bikes"},
+				     {2, "Helmet", "Accessories"},
+				     {3, "Lights", "Accessories"}})

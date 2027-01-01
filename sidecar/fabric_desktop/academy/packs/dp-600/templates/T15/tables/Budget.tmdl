@@ -1,0 +1,70 @@
+/// Budget fact at month grain. MonthStart is the first day of the month. Each month's budget is a whole number per day (100 in Q1, 120 in Q2, 150 in H2), so the daily spread is exact.
+table Budget
+	lineageTag: 0f15aa10-1c2d-4e3f-8a4b-000000000040
+
+	/// The full budget for the periods in context, including months that haven't happened yet.
+	measure 'Budget Amount' = SUM(Budget[Amount])
+		formatString: #,0.00
+		displayFolder: Budget and actual
+		lineageTag: 0f15aa10-1c2d-4e3f-8a4b-000000000041
+
+	/// Budget up to the last actual date. A month's budget is spread evenly over its days, so a part month counts only the days so far.
+	measure 'Budget To Date' =
+			VAR LastActual = [Last Actual Date]
+			RETURN
+			    SUMX(
+			        FILTER('Date', 'Date'[Date] <= LastActual),
+			        VAR ThisMonth = 'Date'[Month Start]
+			        VAR MonthBudget =
+			            CALCULATE(
+			                SUM(Budget[Amount]),
+			                REMOVEFILTERS('Date'),
+			                Budget[MonthStart] = ThisMonth
+			            )
+			        RETURN
+			            DIVIDE(MonthBudget, 'Date'[Days In Month])
+			    )
+		formatString: #,0.00
+		displayFolder: Budget and actual
+		lineageTag: 0f15aa10-1c2d-4e3f-8a4b-000000000042
+
+	/// Budget still to come after the last actual date.
+	measure 'Remaining Budget' =
+			VAR FullBudget = [Budget Amount]
+			VAR BudgetToDate = [Budget To Date]
+			RETURN
+			    FullBudget - BudgetToDate
+		formatString: #,0.00
+		displayFolder: Budget and actual
+		lineageTag: 0f15aa10-1c2d-4e3f-8a4b-000000000043
+
+	column MonthStart
+		dataType: dateTime
+		isHidden
+		summarizeBy: none
+		sourceColumn: MonthStart
+		lineageTag: 0f15aa10-1c2d-4e3f-8a4b-000000000044
+
+	column Amount
+		dataType: decimal
+		isHidden
+		summarizeBy: none
+		sourceColumn: Amount
+		lineageTag: 0f15aa10-1c2d-4e3f-8a4b-000000000045
+
+	partition Budget = m
+		mode: import
+		source =
+				#table(type table [MonthStart = date, Amount = Currency.Type],
+				    {{#date(2026, 1, 1), 3100},
+				     {#date(2026, 2, 1), 2800},
+				     {#date(2026, 3, 1), 3100},
+				     {#date(2026, 4, 1), 3600},
+				     {#date(2026, 5, 1), 3720},
+				     {#date(2026, 6, 1), 3600},
+				     {#date(2026, 7, 1), 4650},
+				     {#date(2026, 8, 1), 4650},
+				     {#date(2026, 9, 1), 4500},
+				     {#date(2026, 10, 1), 4650},
+				     {#date(2026, 11, 1), 4500},
+				     {#date(2026, 12, 1), 4650}})

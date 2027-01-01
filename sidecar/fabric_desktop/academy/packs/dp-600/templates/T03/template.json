@@ -1,0 +1,26 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T03",
+  "title": "Inventory semantic model (semi-additive)",
+  "objectives": [
+    "3.1.2",
+    "3.1.4"
+  ],
+  "files": [
+    "README.md",
+    "relationships.tmdl",
+    "tables/Date.tmdl",
+    "tables/Inventory.tmdl",
+    "tables/Product.tmdl",
+    "tables/Warehouse.tmdl"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/fabric/data-warehouse/dimensional-modeling-fact-tables",
+    "https://learn.microsoft.com/en-us/power-bi/guidance/star-schema",
+    "https://learn.microsoft.com/en-us/dax/lastnonblankvalue-function-dax",
+    "https://learn.microsoft.com/en-us/dax/lastdate-function-dax",
+    "https://learn.microsoft.com/en-us/dax/averagex-function-dax",
+    "https://learn.microsoft.com/en-us/analysis-services/tmdl/tmdl-overview"
+  ],
+  "label": "Native local: TMDL files you copy into a Power BI project"
+}

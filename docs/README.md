@@ -179,9 +179,10 @@ KratosForge is new, and it's honest about what has been proven.
 | Run in Fabric | Notebook ribbon, Data mesh > Environments (notebooks and environments), Run all in Fabric and an entity page's Run in Fabric |
 | Notebook engine picker | Notebook ribbon: Engine beside Run all, which replaces Runs on ([engines.md](engines.md#engine-picker-preview)) |
 | Skins | Settings > Appearance > Skin: the KratosForge and Fabric-familiar skins ([skins.md](skins.md#choosing-a-skin-preview)) |
-| Native menus for the platform skins | Create, under the Fabric, Databricks or Snowflake skin: that platform's own New menu, with what KratosForge has and hasn't ([native-commands.md](native-commands.md#native-menus-preview)) |
+| Native menus for the platform skins | Create, under the Fabric, Databricks or Snowflake skin: that platform's own New menu, with what KratosForge has and hasn't ([native-commands.md](native-commands.md#native-menus)) |
 | Schedules | Notebook ribbon, Data mesh, Monitor (on this PC and in Fabric) |
 | Side by side | Notebook ribbon (this PC and Fabric, and the TPC-H benchmark) |
+| Where-to-run advice | Notebook ribbon: the advice chip beside Runs on, with its evidence ([finops/cost-evidence.md](finops/cost-evidence.md)) |
 | Prove this notebook | Notebook ribbon (isolated runs on this PC and in Fabric, verification, receipts) |
 | Validate notebook | Notebook ribbon |
 | Notebook runs | Notebook ribbon > Schedule > Recent runs, or the Run tab ([notebooks.md](notebooks.md#recent-runs-preview)) |
@@ -257,16 +258,19 @@ KratosForge is new, and it's honest about what has been proven.
 | Variable library | Data mesh > Source systems (always shown) |
 | Warehouse queries | Workspaces > a Warehouse or SQL analytics endpoint row > SQL query (the Warehouse page), and its Monitoring tab ([warehouse.md](warehouse.md#monitoring-preview)) |
 | Messages and Chart on the SQL page | SQL query > Messages, Chart above the result ([warehouse.md](warehouse.md#results-messages-and-chart)) |
+| Metrics across models | Data mesh > Deploy > Semantic model ([semantic-model-ossie.md](semantic-model-ossie.md#semantic-findings-for-optimize)) |
 | Several SQL statements per run, a result for each | SQL query or Warehouse page, Run with several statements: a tab per statement above the result ([sql-execution.md](sql-execution.md#several-statements-in-one-run-preview)) |
 | Query parameters (:name and {{name}}) on the SQL page | SQL query or Warehouse page, Run on a query with parameters ([sql-execution.md](sql-execution.md#query-parameters-preview)) |
 | Open and save .sql files from the SQL page | SQL query or Warehouse page, Open .sql... and Save as .sql... in the toolbar ([sql-execution.md](sql-execution.md#sql-files-on-this-pc-preview)) |
 | Result history and pinned results on the SQL page | SQL query or Warehouse page, History beside Results ([sql-execution.md](sql-execution.md#result-history-and-pinned-results-preview)) |
+| Edit rows in the SQL result grid, on a Fabric warehouse | Warehouse page, Edit rows in the results toolbar with Allow changes checked ([warehouse.md](warehouse.md#edit-rows-in-the-result-grid-preview)) |
 | Scratch console in notebooks | Notebook > View > Scratch ([user-guide.md](user-guide.md#scratch-console-preview)) |
 | Notebook as a report | Notebook > Share > Open as report ([user-guide.md](user-guide.md#notebook-as-a-read-only-report-preview)) |
 | Notebook Present mode | Notebook > View > Present, or Ctrl+Shift+F5 ([notebooks.md](notebooks.md#present-mode-preview)) |
 | Markdown toolbar and preview | Notebook > the toolbar above a Markdown cell you're editing ([notebooks.md](notebooks.md#formatting-markdown-cells-preview)) |
 | Table diagram on the SQL page | SQL query > Explorer > Diagram ([user-guide.md](user-guide.md#table-diagram-preview)) |
 | The SQL page on Databricks and Snowflake warehouses | SQL query or Warehouse page, Runs on; Open in SQL editor and Preview rows on a Unity Catalog or Snowflake table ([user-guide.md](user-guide.md#sql-on-databricks-and-snowflake-preview)) |
+| The SQL page on files on this PC, with no sign-in | Create > SQL query, On this PC · no sign-in; Runs on on the SQL page ([user-guide.md](user-guide.md#sql-on-files-on-this-pc)) |
 | SQL best practices | SQL query or Warehouse page, Best practices chip beside Compatibility, for T-SQL ([sql-best-practices.md](sql-best-practices.md)) |
 | New build banner | Below the top bar while KratosForge is open; Settings > Updates ([user-guide.md](user-guide.md#a-new-build-while-the-app-is-open-preview)) |
 | Quarantine replay | Entity page, quarantined rows: Replay and Discard (always shown) |
@@ -275,7 +279,11 @@ KratosForge is new, and it's honest about what has been proven.
 | KratosForge Environment | Settings > Environment ([user guide](user-guide.md#kratosforge-environment-preview)) |
 | Platform parity | Settings > Platform parity ([parity](parity.md#platform-parity-in-settings-preview)) |
 | Unity Catalog in Workspaces | Workspaces > Databricks > Catalog ([engines.md](engines.md#unity-catalog-in-workspaces-preview)) |
+| Databricks jobs in Workspaces | Workspaces > Databricks > Jobs: validate a job spec, create it paused and start a run, each confirmed ([engines.md](engines.md#databricks-job-authoring-preview)) |
+| Tables and items on every platform in Find (Ctrl+K) | Find (Ctrl+K): tables and items from the OneLake catalog, Unity Catalog and Snowflake lists this PC has read ([user-guide.md](user-guide.md#tables-and-items-on-every-platform-in-find-preview)) |
 | Databricks compute | Workspaces > Databricks > Compute: clusters and SQL warehouses, read only ([engines.md](engines.md#databricks-compute-preview)) |
+| Snowflake tasks, dynamic tables and loads | Monitor > Snowflake: Tasks, Dynamic tables and Loads beside Queries, read only ([engines.md](engines.md#snowflake-tasks-dynamic-tables-and-loads)) |
+| Deploy preview | Source control > Deploy: what deploying a repository folder to a linked workspace would do, read only ([source-control.md](source-control.md#deploy-preview)) |
 | Unity Catalog volumes on this PC | Workspaces > Databricks > Volumes on this PC ([engines.md](engines.md#unity-catalog-volumes-on-this-pc-preview)) |
 | VS Code pairing | Settings > Integrations > VS Code ([vscode.md](vscode.md); always shown, so a pairing that is on can always be turned off) |
 | Academy | Academy at the bottom of the left rail: certification prep for DP-700 with exercises on this PC, readiness by objective ([academy-guide.md](academy-guide.md)) |

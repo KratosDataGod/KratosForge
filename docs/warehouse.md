@@ -47,6 +47,17 @@ A read that is cut off keeps no rows, even ones it had already received. A chang
 
 **Settings › Advanced › SQL queries › Warehouse changes** turns changes off for this PC, which leaves **Allow changes** greyed out; your organization can turn them off for everyone. The audit log records who changed which warehouse and how many rows, never the SQL or the data.
 
+## Edit rows in the result grid (Preview)
+
+With **Allow changes** checked, **Edit rows** in the results toolbar lets you change, add and delete rows of the table a query read, in the grid, as SSMS's Edit rows does. It works when the query reads one table of a Data warehouse and every column of the result is a column of that table: no joins, grouping, `DISTINCT`, subqueries or expressions, so each column you edit is the table's own column, whatever alias the query gave it. When it can't be used, the button says why: a SQL analytics endpoint is read-only, and a lakehouse table, or a Databricks or Snowflake warehouse, isn't changed from the SQL page.
+
+1. The first time on a table, you say which columns pick out one row (**Key columns…** changes them later). Warehouse keys are `NOT ENFORCED`, so the app doesn't rely on them: they're kept for the table on this PC only.
+2. Edit a cell with **Enter**, **F2** or a double click. **Enter** keeps it, **Esc** undoes it, **Ctrl+0** sets `NULL`. **Delete row** (or the **Delete** key) marks a row for deletion, and **Add row** adds one at the end. Key columns can't be edited. Up to 200 changed rows go in one save.
+3. **Review changes** shows each change in words and the T-SQL that runs, written by the engine from the query and the values the warehouse returned, never from the text in the grid: values are typed literals and names are bracketed. Each `UPDATE` matches its row by the key columns and the old values of the columns it changes, and each `DELETE` by the key and every column the result read; a `NULL` matches with `IS NULL`. Float and binary values, and times read without every digit, can't be matched exactly, so they're left out of the match and the review says so. **Open in a new tab** puts the script in a tab instead.
+4. **Save changes** goes through the same confirm as any change (above), with the warehouse's name typed in Prod. It runs in one transaction, and each statement must change exactly one row: if a row changed after your query read it, or the key matched none or several, the whole save is rolled back and nothing is kept. Your edits stay in the grid, and **Run again** reads the rows as they are now.
+
+After a save the grid shows your values, not a fresh read: run the query again to see the table as it is now and to edit more. The save is kept in **History** like any change. Engine calls: `sql_grid_edit_check` and `sql_grid_edit` ([SQL execution](sql-execution.md)).
+
 ## The project in Git
 
 A warehouse's schema can live in Git the way Fabric's own Git integration keeps it: a SQL database project in a `<warehouse>.Warehouse` folder, with `.platform`, `<warehouse>.sqlproj` and one `.sql` file per object. The **Project** tab beside **History** works with that folder in any repository you opened in Source control.
@@ -145,6 +156,7 @@ Pick a template, fill in its fields (schema, table, columns and the like) and wa
 - **On a SQL analytics endpoint**, which only reads, the gallery offers only the templates that work there: views, functions, procedures, security and data quality checks.
 - **A template that changes the warehouse runs only through Allow changes.** Most templates create or change objects or data. Run refuses them until you tick **Allow changes**, then shows what the script changes and asks you to confirm (typing the warehouse's name in Prod). See [Changing the warehouse](#changing-the-warehouse).
 - Every template is checked against the Fabric Warehouse rules of the [compatibility check](sql-compatibility.md) by the app's tests. Two say *Review* (Truncate and reload, Dynamic data masking) and two *Not verified* (time travel's `OPTION (FOR TIMESTAMP AS OF ...)` and `CREATE SECURITY POLICY`, which the checker can't read).
+- A lakehouse's SQL page has a gallery of its own, with Spark SQL and DuckDB templates only. It never offers these T-SQL templates. See [SQL from a template on a lakehouse](sql-execution.md#sql-from-a-template-on-a-lakehouse).
 
 ### Your own templates
 
@@ -197,7 +209,7 @@ A query saved on a lakehouse's SQL page (see [Saved queries on a lakehouse](sql-
 
 The explorer's **History** tab has two parts.
 
-**This PC's runs** lists every query you ran on this warehouse from the app, newest first: its first line of SQL (skipping comments), when it ran, how it ended (Succeeded, Failed, Stopped, Timed out), how long it took and how many rows it returned. Hover a failed run to see why: the first line of its error, with quoted text and numbers taken out, since an error can echo values from your data, and the batch that failed when it was a script of several. Click one to open its SQL in a new tab; it doesn't run again until you press **Run**. **Filter by text or table** narrows the list. The SQL is kept in the app's storage on this PC only (up to 200 runs per warehouse, 20,000 characters of SQL each, and about 1 MB across all warehouses: past that, or when the app's storage is full, the oldest runs go first, so open tabs always keep their room), never in the engine's logs or the audit trail. **Clear history** removes them after asking; saved queries and open tabs stay.
+**This PC's runs** lists every query you ran on this warehouse from the app, newest first: its first line of SQL (skipping comments), when it ran, how it ended (Succeeded, Failed, Stopped, Timed out), how long it took and how many rows it returned. Hover a failed run to see why: the first line of its error, with quoted text and numbers taken out, since an error can echo values from your data, and the batch that failed when it was a script of several. Click one to open its SQL in a new tab; it doesn't run again until you press **Run**. **Filter by text or table** narrows the list. The SQL is kept in the app's storage on this PC only (up to 200 runs per warehouse, 20,000 characters of SQL each, and about 1 MB across all warehouses: past that, or when the app's storage is full, the oldest runs go first, so open tabs always keep their room), never in the engine's logs or the audit trail. **Clear history** removes them after asking; saved queries and open tabs stay. A lakehouse's SQL page has the same list as its **Query history** tab, without query insights (see [Query history on a lakehouse](sql-execution.md#query-history-on-a-lakehouse)).
 
 **Query insights from Fabric** reads Fabric's own record of everyone's queries on the warehouse, from its [queryinsights views](https://learn.microsoft.com/en-us/fabric/data-warehouse/query-insights):
 
@@ -238,6 +250,16 @@ A queryset counts as the app's only when its description is the one the app writ
 **Who runs what** is people data: it lists each person's sign-in name with how many queries they ran, how many failed and their CPU time, as Fabric records them for anyone who can read the monitoring database. The queryset's tab of the same name shows the same to everyone in the workspace who can open it.
 
 Monitoring sent to another workspace's Eventhouse isn't found yet: the tab looks only in the warehouse's own workspace. Not yet checked on a tenant: whether Microsoft's sign-in app gets a Kusto token (see [Permissions](permissions.md)), and the claim in `Identity` that names a person (the views try `upn`, then `unique_name`, then the object id).
+
+### Running now
+
+**Running now**, first among the tab's views, shows what runs on this warehouse at this moment. It works with or without workspace monitoring, because it reads the warehouse itself: [`sys.dm_exec_requests` joined to `sys.dm_exec_sessions`](https://learn.microsoft.com/fabric/data-warehouse/monitor-using-dmv), as you, on a short connection of its own (one login try of 15 seconds, and 30 seconds at most for each statement), every 15 seconds while the view is open (**Pause updates** stops that). It also lists a session that holds an open transaction with nothing running, the usual cause of [blocking](https://learn.microsoft.com/fabric/data-warehouse/troubleshoot-query-blocking). A blocked row says which session it waits on, and the blocking row says how many wait on it.
+
+Fabric shows a workspace Admin everyone's requests, and anyone else only their own. The view says which one you see.
+
+**Stop** (Admins only, as Fabric allows only them to run `KILL`) ends the whole session and rolls back the work it hasn't committed. The confirm names the person, how long the session ran, and the queries waiting on it. Before `KILL` runs, the app reads the session again on a connection of its own, never the editor's. If the session has ended, nothing is stopped. If it now belongs to someone else, it isn't stopped. In a workspace marked Prod on this PC, you type the warehouse's name to confirm. While warehouse changes are turned off (Settings > SQL, or your organization's `sql_warehouse_writes` policy), the list still shows but has no **Stop**, and the engine refuses a stop before it connects. Every stop is written to this PC's audit log first, and if that line can't be written, nothing is stopped. This app's own query shows **Cancel in editor**, which opens the Query tab, because `KILL` can't stop the session that runs it.
+
+The view shows each request's `command` as Fabric gives it. Whether that's the full statement text on a Fabric warehouse isn't checked on a tenant yet.
 
 ## Open in SSMS
 

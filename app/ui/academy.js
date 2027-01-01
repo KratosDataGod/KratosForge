@@ -65,13 +65,13 @@ async function renderAcademy() {
   if (academyPage.open) return renderAcademyExercise(academyPage.open);
   if (!ACADEMY_TABS.some(([id]) => id === academyPage.tab)) academyPage.tab = "home";
   const body = h("div", { class: "academy-body" }, h("p", { class: "muted-text" }, "Reading the certification..."));
-  const intro = pageIntro("Certification prep you practise on this PC, checked the way each exercise says. ", docLink("academy-guide.md", "Learn more"));
+  const intro = pageIntro("Certification prep you practice on this PC, checked the way each exercise says. ", docLink("academy-guide.md", "Learn more"));
   // Living Experience (home-hero.js, Preview): Chris's header art with the page's name on its sky. An open
   // exercise is a working view and keeps its plain heading.
   const hero = typeof pageHero === "function" ? pageHero("academy", "Academy ", { tag: previewTag() }) : null;
   setView(h("div", { class: hero ? "page academy living-head" : "page academy" },
-    hero ? [hero, h("div", { class: "page-head" }, h("div", {}, intro), h("div", { class: "head-actions" }, academyHeadActions()))]
-      : h("div", { class: "page-head" }, h("div", {}, h("h1", {}, "Academy ", previewTag()), intro), h("div", { class: "head-actions" }, academyHeadActions())),
+    hero ? [hero, h("div", { class: "page-head" }, h("div", {}, intro), h("div", { class: "head-actions" }, academyPicker(), academyHeadActions()))]
+      : h("div", { class: "page-head" }, h("div", {}, h("h1", {}, "Academy ", previewTag()), intro), h("div", { class: "head-actions" }, academyPicker(), academyHeadActions())),
     h("div", { class: "subtabs", role: "tablist", "aria-label": "Academy" }, ACADEMY_TABS.map(([id, label]) =>
       h("button", { class: `tab${academyPage.tab === id ? " active" : ""}`, role: "tab", "aria-selected": academyPage.tab === id ? "true" : "false",
         onclick: () => { academyPage.tab = id; render(); } }, label))),
@@ -86,6 +86,8 @@ async function renderAcademy() {
     }))));
   // The Assessment Center (academy-assessments.js, its own PR) draws into the tab when it's there.
   if (academyPage.tab === "assessments") return typeof renderAssessments === "function" ? renderAssessments(body, academyPage.pack) : fill(body, academyAssessments());
+  // Home > Study plan (academy-plan.js, WR-757) replaces Home's body while it's open.
+  if (academyPage.tab === "home" && typeof academyPlanUi !== "undefined" && academyPlanUi.open) return renderAcademyPlan(body);
   const data = await academyData().catch((err) => { if (body.isConnected) fill(body, errorPanel(err, { label: "Couldn't load Academy", retry: () => render() })); return null; });
   if (!data || state.view !== "academy" || !body.isConnected) return;
   const tab = academyPage.tab;
@@ -99,6 +101,31 @@ async function renderAcademy() {
 // The page's actions follow the tab. Readiness: Export report (a new Markdown file in Downloads). Home: Take a
 // diagnostic, which opens the diagnostic screen in Assessments (academy-assessments.js, board 6 of the
 // mockup); a running exam stays where it is.
+// Which certification every tab is about (board 17, WR-761): the packs a learner can open, then the planned
+// ones under "Coming soon" as options that can't be chosen (academy_catalog's planned list; the engine refuses
+// to open them anyway). Filled once the catalog is read, so the header draws at once.
+function academyPicker() {
+  const host = h("label", { class: "academy-picker" }, h("span", {}, "Certification"));
+  const name = (id, title) => (/^[a-z]{2}-\d{3}$/.test(id) ? `${academyCode(id)}: ${title}` : title);
+  rpc("academy_catalog").then((cat) => {
+    if (!host.isConnected) return;
+    const sel = h("select", { onchange: (e) => {
+      if (e.target.selectedOptions[0]?.disabled) { e.target.value = academyPage.pack; return; }   // planned: never opens
+      // A switch redraws the page: give focus back to the picker so arrowing through it works (and is heard).
+      Object.assign(academyPage, { pack: e.target.value, planned: null, open2: {}, focusPicker: true });
+      try { localStorage.setItem("academy.pack", e.target.value); } catch { /* not kept; still switches */ }
+      render();
+    } },
+    cat.packs.map((p) => h("option", { value: p.pack.id }, name(p.pack.id, p.certification.title || p.pack.id))),
+    (cat.planned || []).length ? h("optgroup", { label: "Coming soon" },
+      cat.planned.map((p) => h("option", { value: p.id, disabled: "" }, `${name(p.id, p.title)} (coming)`))) : null);
+    sel.value = academyPage.pack;
+    host.append(sel);
+    if (academyPage.focusPicker) { academyPage.focusPicker = false; sel.focus(); }
+  }).catch(() => { if (host.isConnected) host.remove(); });   // the page's own error panel says what failed
+  return host;
+}
+
 function academyHeadActions() {
   if (academyPage.tab === "readiness") {
     return btn("Export report", "arrowDownload", async () => {
@@ -126,7 +153,8 @@ function academyHome({ pack, ready }) {
     h("h2", { id: "academy-next" }, `${first.id} ${first.title}`),
     h("div", { class: "row wrap" }, academyPill(first.class), h("span", { class: "academy-chip" }, first.objective), h("span", { class: "academy-chip" }, academyMeta(first))),
     h("div", { class: "row" }, btn("Continue", null, () => academyOpen(first.id), "tool primary"),
-      btn("See the path", null, () => { academyPage.tab = "path"; render(); }, "tool outline")))
+      btn("See the path", null, () => { academyPage.tab = "path"; render(); }, "tool outline"),
+      typeof academyPlanOpen === "function" ? btn("Open the study plan", null, academyPlanOpen, "tool link", { title: "Make or change a week-by-week study plan" }) : null))
     : Object.keys(live).length
       ? emptyState({ icon: "beaker", title: "Every published exercise is passed", text: "New exercises arrive with app updates. Readiness shows what's still open." })
       // No exercise of this certification is published yet, so nothing has been passed: say so (WR-1107).
@@ -609,11 +637,13 @@ function academyHints(aside, ex, ws) {
   if (!ex.hints) return [h("p", { class: "muted-text" }, "This exercise has no hints.")];
   const hint = academyPage.hint;
   return [h("p", { class: "muted-text small" }, "Hints go from a nudge to nearly the answer. A challenge passed with more than one hint doesn't count as independent."),
-    hint ? h("div", { class: "learn-hint" }, h("b", {}, `Hint ${hint.level} of ${hint.of}`), h("p", {}, hint.text)) : null,
+    hint ? h("div", { class: "learn-hint", role: "note", tabindex: "-1" }, h("b", {}, `Hint ${hint.level} of ${hint.of}`), h("p", {}, hint.text)) : null,
     !hint || hint.level < hint.of ? btn(hint ? "Show the next hint" : "Show a hint", null, async () => {
       try { academyPage.hint = await rpc("academy_hint", { pack_id: academyPage.pack, exercise_id: ex.id, level: (hint?.level || 0) + 1 }); }
       catch (err) { toast(friendlyError(err).text, true); return; }
       academyPanel(aside, ex, ws);
+      // The panel is drawn afresh: focus goes to the hint just shown, which a screen reader reads, not the page.
+      aside.querySelector(".learn-hint")?.focus();
     }, "tool outline") : null];
 }
 

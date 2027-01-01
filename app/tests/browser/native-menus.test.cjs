@@ -141,3 +141,87 @@ test("the menu has no accessibility findings", { skip: skip || (!axeSource && "a
   const found = await axeFindings(page(), ".native-menu");
   assert.deepStrictEqual(found, []);
 });
+
+// ---------- the notebook's Run menu ----------
+async function notebookIn(skin) {
+  await page().evaluate((skin) => {
+    state.settings.ui_skin = { ...(state.settings.ui_skin || {}), value: skin };
+    applySkin();
+    loadIntoState({ name: "Orders", cells: [{ type: "code", cell_id: "c1", source: "a = 1", meta: {} }, { type: "code", cell_id: "c2", source: "b = 2", meta: {} }] });
+    state.ribbonTab = "run";
+    go("notebook");
+  }, skin);
+  await page().waitForSelector(".ribbon .toolbar button");
+}
+const runTab = () => page().$$eval(".ribbon .toolbar > button", (bs) => bs.map((b) => b.textContent.trim()));
+const openRunMenu = async () => {
+  await page().click('[data-menu-key="native-run-menu"]');
+  await page().waitForSelector("#menu");
+  return page().$$eval("#menu > *", (els) => els.map((e) => (e.classList.contains("info") ? `# ${e.textContent}` : `${e.classList.contains("native-sub") ? "  " : ""}${e.querySelector(".native-label")?.textContent}`)));
+};
+
+test("KratosForge's Run tab keeps its own names and has no platform menu", { skip }, async () => {
+  await notebookIn("kratosforge");
+  const names = await runTab();
+  assert.ok(names.includes("Run all above") && names.includes("Run cell and below"), names.join());
+  assert.strictEqual(await page().$('[data-menu-key="native-run-menu"]'), null);
+});
+
+test("Fabric's Run tab takes Fabric's name only for a checked command; its menu follows Fabric's order", { skip }, async () => {
+  await notebookIn("fabric");
+  const names = await runTab();
+  // Cancel all is partly supported, so it takes Fabric's name; Run cells above/below aren't verified yet.
+  for (const n of ["Cancel all", "Fabric commands", "Run all above", "Run cell and below"]) assert.ok(names.includes(n), `${n} in ${names.join()}`);
+  assert.ok(!names.includes("Run cells above") && !names.includes("Cancel"));
+  const menu = await openRunMenu();
+  assert.deepStrictEqual(menu.slice(0, 8), ["Version history", "# Run", "Run all", "  Run cells above", "  Run cells below", "Cancel all", "Stop session", "# Cell"]);
+  const k = menu.indexOf("# KratosForge");
+  assert.deepStrictEqual(menu.slice(k), ["# KratosForge", "Validate", "Prove", "Publish to Fabric", "Run in Fabric"].filter((n) => menu.includes(n)), "KratosForge's own and connected commands come last");
+  assert.ok(await page().$('#menu [data-native="fabric.notebook.validate"] img.native-wolf'));
+  await page().keyboard.press("Escape");
+  assert.deepStrictEqual(app.errors, []);
+});
+
+test("a greyed-out notebook command explains itself in a toast that stays, with the platform's page", { skip }, async () => {
+  await notebookIn("fabric");
+  await openRunMenu();
+  const mode = '#menu [data-native="fabric.notebook.mode_switcher"]';
+  assert.strictEqual(await page().getAttribute(mode, "aria-disabled"), "true");
+  await page().click(mode, { force: true });
+  await page().waitForSelector("#toast:not([hidden]) .toast-action");
+  assert.match(await page().textContent("#toast"), /^Not yet in KratosForge\. Develop, Run only, Edit, View is in Microsoft Fabric/);
+  assert.match(await page().textContent("#toast .toast-action"), /^About .* in Microsoft Fabric$/);
+  await page().evaluate(() => toastClose());
+});
+
+test("a menu command runs what its button runs", { skip }, async () => {
+  await notebookIn("fabric");
+  await page().evaluate(() => { window.__ran = []; window.runBelow = () => window.__ran.push("below"); });
+  await openRunMenu();
+  await page().click('#menu [data-native="fabric.notebook.run_cells_below"]');
+  assert.deepStrictEqual(await page().evaluate(() => window.__ran), ["below"]);
+});
+
+test("Databricks: Interrupt execution, and Run cell and below until it's checked", { skip }, async () => {
+  await notebookIn("databricks");
+  const names = await runTab();
+  for (const n of ["Interrupt execution", "Run cell and below", "Databricks commands"]) assert.ok(names.includes(n), `${n} in ${names.join()}`);
+  const menu = await openRunMenu();
+  assert.ok(menu.includes("Clear state and run all") && menu.includes("Run all above"), menu.join());
+  await page().keyboard.press("Escape");
+  await shotRun("databricks");
+});
+
+async function shotRun(name) {
+  if (!SHOTS) return;
+  await page().mouse.move(0, 0);
+  await page().locator(".ribbon").screenshot({ path: path.join(SHOTS, `native-run-${name}.png`) });
+}
+
+test("the open Run menu has no accessibility findings", { skip: skip || (!axeSource && "axe-core is not installed") }, async () => {
+  await notebookIn("fabric");
+  await openRunMenu();
+  if (SHOTS) await page().screenshot({ path: path.join(SHOTS, "native-run-fabric.png"), clip: { x: 0, y: 0, width: 1000, height: 640 } });
+  assert.deepStrictEqual(await axeFindings(page(), "#menu"), []);
+  await page().keyboard.press("Escape");
+});

@@ -31,7 +31,7 @@ from concurrent.futures import Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import IO, Any, Callable
 
-from . import agent_status, jsonfile, policy_watch, shared_schedules, shortcut_watch
+from . import agent_status, jsonfile, keep_in_fabric, policy_watch, shared_schedules, shortcut_watch
 from .agent_config import AgentConfig
 from .audit import NOT_RECORDED, AuditLog, fails_closed
 from .audit import outcome as audit_outcome
@@ -157,6 +157,7 @@ class Agent:
         self._dropped_lock = threading.Lock()  # the shortcut check sends from its own thread
         self._missed: set[str] = set()  # shared-schedule requests already alerted as missed, this start
         self.audit = AuditLog(config.home / "audit", app="agent")
+        keep_in_fabric.use_audit_log(self.audit)  # its runs' keep-in-Fabric refusals go in the agent's trail
         self.runtime.lineage_audit = self.audit  # each run's lineage_send line (meta/lineage_push.py, WR-450)
         if config.pipeline.enabled:
             p = config.pipeline
@@ -299,26 +300,34 @@ class Agent:
                 self.log.warning("couldn't open the incident list", extra=fields(env=env, error=f"{type(exc).__name__}: {exc}"))
                 continue
             evaluated: set[str] = set()
+            unseen: set[str] = set()
             try:
                 project = self.runtime._project()
-                runs = self.runtime.meta_runs(env, 2000)
                 specs = {n: e.spec for n, e in project.entities.items()}
+                runs = self.runtime.meta_runs_by_entity(env, evaluate.runs_needed(specs))
+                unseen = evaluate.unseen(mesh_mod.project_name(project), specs, runs)
+                try:
+                    since: dict[str, str] | None = self.runtime.meta_promised_since(env)
+                except Exception as exc:  # noqa: BLE001 - no reference: never-loaded tables aren't late, and late incidents stay
+                    self.log.warning("couldn't read when promises were promoted",
+                                     extra=fields(env=env, error=f"{type(exc).__name__}: {exc}"))
+                    since = None
                 # Inside the try: one environment that can't be evaluated must not lose the changes the
                 # environments before it already wrote, whose notices go out after the loop.
                 signals = evaluate.signals(mesh_mod.project_name(project), specs, runs, env, now=now,
                                            team=mesh_mod.identity(project)["team"],
-                                           promises=mesh_mod.promises(project))
+                                           promises=mesh_mod.promises(project), promised_since=since)
             except Exception as exc:  # noqa: BLE001 - an unreadable environment becomes its own signal
                 signals, _ = evaluate.unreadable(env, exc)
             else:
-                evaluated |= evaluate.WORKLOAD_KINDS
+                evaluated |= evaluate.WORKLOAD_KINDS if since is not None else evaluate.WORKLOAD_KINDS - {"late"}
             try:
                 signals += evaluate.agent_signals(read_status(log.backend), env, now, me=self.config.name)
                 evaluated.add("agent_offline")
             except Exception as exc:  # noqa: BLE001 - agent records unreadable: their incidents stay as they are
                 self.log.warning("couldn't read the agent records", extra=fields(env=env, error=f"{type(exc).__name__}: {exc}"))
             try:
-                changes = log.sync(signals, evaluated=evaluated, by=by)
+                changes = log.sync(signals, evaluated=evaluated, by=by, unseen=unseen)
                 if routing.escalate_after:
                     changes += log.escalate(routing.escalate_after, routing.escalate_to, by)
             except Exception as exc:  # noqa: BLE001 - an incident write must not stop the other environments; logged

@@ -134,6 +134,48 @@ A warehouse run may also **change** the warehouse, when it's started as a change
 
 On a lakehouse (editor parity S39, S40), `estimated_plan = true` runs `EXPLAIN (FORMAT JSON)` in the run's worker after the tables are bound, so nothing runs, and `profile = true` runs `EXPLAIN ANALYZE` with DuckDB's JSON profiling, which runs the query once more. Each answers with one row of JSON in a column named `plan` or `profile`, read with `sql_page`: the plan as `{steps: [{depth, name, rows, details}], more_steps}` with estimated rows (or null), the profile as a notebook's query profile. Both are for one query that only reads: more than one statement, or one that changes even the run's own session, fails with "A plan or profile is for one query that reads", and `allow` beyond reading is refused before anything starts. Profiling is turned on before the run locks its settings, and writes to a file in the run's own folder, never to the worker's output. A profile isn't for a warehouse, and isn't an estimated plan too. The status adds `plan: true` or `profile: true`, and so does the audit line.
 
+## Runs on a Databricks or Snowflake warehouse (Preview)
+
+With Preview on, **Runs on** at the top of the SQL page lists this page's lakehouse or warehouse and the
+Databricks and Snowflake connections in **Settings > Connections** that name a warehouse (a SQL
+warehouse for Databricks). Picking one runs the page's queries there, with the connection's sign-in.
+It works alongside the platform's own editor: build and check SQL here, keep the results on this PC.
+
+- **Reads only.** KratosForge sends only queries that read: SELECT, WITH, SHOW, DESCRIBE and EXPLAIN.
+  Each statement is read before anything is sent, judged by what it is, not by its first word, and
+  anything else is refused with the result **Not sent** and nothing sent to the warehouse. A Databricks
+  session is opened read-only ([engines](engines.md#databricks-sql-warehouse-preview)); the Snowflake
+  engine only reads. What your sign-in may do on the warehouse is still up to the platform.
+- **The first run asks.** A run can start a stopped Databricks SQL warehouse (DBUs) or resume a
+  suspended Snowflake one (credits), so the first run on each warehouse asks, naming the warehouse,
+  the workspace or account, the role and its state, read without starting it. **Don't ask again**
+  (per platform, account or host, warehouse and role, on this PC) skips the question only while the
+  warehouse is running. IT can take it away with `sql_platform_remember: false`, and a profile's
+  execution policy still applies: `never` refuses, and `policy` with the engine allowed runs without
+  asking.
+- **Results** stay on this PC, in the run's snapshot like any other run: up to 10,000 rows (narrow the
+  query for more), paged, exported and charted the same way. **Stop** cancels the statement on the
+  warehouse, and the time limit applies.
+- **Profile** (PB-152) reads a finished run's profile by the statement ID the warehouse gave it, only
+  when the tab opens and once per run (`platform_sql_profile`). Snowflake: one SELECT on
+  `TABLE(GET_QUERY_OPERATOR_STATS('<query id>'))` on the same warehouse, only after **Read profile**
+  (it uses credits and can resume a suspended warehouse), unless the profile's policy allows the engine. The role needs MONITOR on the warehouse or must own the query, and a query answered from the
+  result cache has no steps. Databricks: `GET /api/2.0/sql/history/queries` filtered to the statement ID
+  with its metrics, which uses no compute. Only numbers, operator names and table names come back, never
+  rows or the query's text. A profile's execution policy of `never` reads nothing.
+- **Saved queries and history** are kept as on a Fabric warehouse: **Save query** writes a `.sql` file
+  with `-- warehouse:` and `-- platform:` lines, listed only on that platform's connections, and the
+  **History** tab keeps this PC's runs per connection, with their SQL and no results, until you clear it.
+- **Catalog pages.** A table in **Workspaces > Databricks > Catalog** or **Workspaces > Snowflake** has
+  **Open in SQL editor** (a new tab with a SELECT, names quoted for the platform) and **Preview rows**,
+  which reads the first 100 rows after a click and the same first-run question. Preview rows are never
+  cached or mixed with this PC's tables.
+- **Check it on this PC** (Databricks) opens the same SQL as Spark SQL on the lakehouse you last had open,
+  run by DuckDB over tables already on this PC. Nothing is copied down.
+
+The audit line for each run names the engine, connection, warehouse, account or host and role, never the
+SQL or a token.
+
 ## Several statements in one run (Preview)
 
 With Preview features shown, **Run** on a script of several statements runs them one after another and gives each its own result tab above the grid: `1 SELECT · 5 rows`, `2 UPDATE · 14 rows changed`, and so on. Statements are split on `;` and, for T-SQL, on `GO` lines; a semicolon or a `GO` line inside a string, a comment (comments can nest) or a quoted name (`"a;b"`, `` `a;b` ``, and `[a;b]` in T-SQL) doesn't split, nor does one inside a Spark SQL string after a backslash (`'it\'s;'`) or a DuckDB `$$...$$` string, and a T-SQL batch that declares variables or creates a procedure, function, trigger or view stays one statement. On a local data project, a T-SQL `GO` line inside a string or comment is refused instead. **Ctrl+Shift+Enter**, a selection, and a single statement run as before, with one result.
@@ -169,6 +211,28 @@ SELECT customer, SUM(amount) AS total FROM sales GROUP BY customer ORDER BY tota
 ```
 
 The Queries tab lists only the queries saved on this lakehouse. A query saved on a warehouse, or on another lakehouse, isn't listed here, and the Warehouse page doesn't list a lakehouse's queries. Open, Save, Save as new and delete work as on the Warehouse page. Saving runs nothing.
+
+## Query history on a lakehouse
+
+With Preview features shown, a lakehouse's SQL page has an Explorer tab called **Query history**. It is the warehouse page's [history of this PC's runs](warehouse.md#history-and-query-insights), for this lakehouse: every query you ran here from the app, newest first, with when it ran, how it ended, how long it took and how many rows it returned. **Filter by text or table** narrows the list. Click a run to open its SQL in a new tab; it doesn't run again until you press **Run**. **Clear history** removes the lakehouse's runs after asking.
+
+The SQL is kept in the app's storage on this PC only, with the same limits as a warehouse's: up to 200 runs per lakehouse, and about 1 MB across all warehouses and lakehouses. A failed run keeps only the first line of its error, with quoted text and numbers taken out. There are no query insights here, since a lakehouse's SQL page runs on this PC.
+
+Query history is not the result pane's **History** view (see [Result history and pinned results](#result-history-and-pinned-results-preview)). Query history keeps every run's SQL on this lakehouse until you clear it, across tabs and app restarts, and has no results. History keeps one tab's last 20 results, until the tab closes.
+
+## SQL from a template on a lakehouse
+
+With Preview features shown, the arrow beside **New SQL query** on a lakehouse's SQL page has **SQL from a template**, as on the [Warehouse page](warehouse.md#sql-from-a-template). The gallery here has two groups, **Spark SQL** and **DuckDB**, and starts on the current tab's dialect. Each title names its dialect. Every template only reads:
+
+| Template | What it reads |
+| --- | --- |
+| Top N rows | The first rows of a table, by one column |
+| Row count by group | How many rows each value of a column has |
+| Find duplicates on a key | Key values that more than one row has |
+| Null counts per column | How many rows have no value: three columns you name in Spark SQL, every column in DuckDB |
+| Latest row per key | The newest row for each key value |
+
+Fill in the fields and **Open in a new tab** puts the script in a new tab of the template's own dialect. Opening a template runs nothing. A name is written inside the dialect's quotes, `` `name` `` in Spark SQL and `"name"` in DuckDB, so a name can't hold that quote or a line break. A T-SQL template is never offered here. Your own templates are T-SQL, so the lakehouse gallery doesn't list them and has no **New template** or **Import**. Every lakehouse template is checked against its own dialect's rules of the [compatibility check](sql-compatibility.md) by the app's tests.
 
 ## Compare data (Preview)
 
@@ -217,4 +281,4 @@ Each run adds one `sql_execution` line to the [audit trail](user-guide.md#audit-
 
 ## For developers and other tools
 
-The engine calls are `sql_start`, `sql_status`, `sql_page`, `sql_column_stats`, `sql_pin`, `sql_cancel`, `sql_export`, `sql_export_status` and `sql_export_cancel` (`sidecar/fabric_desktop/sql_exec.py`). `sql_page` takes `sort` (up to three `{column, desc}`, by position, so repeated names are fine) and `filters` (`{column, text}`, the filter box's text) and answers with the matching page, `total` (rows that match) and `all_rows`; a filter it can't read answers `filter_error: {column, message}` instead of rows. `sql_column_stats(execution, column)` profiles one column over every row. Both read the run's result file on this PC with DuckDB, every typed value as a parameter (`sidecar/fabric_desktop/sql_view.py`), and work on results of up to 5,000,000 rows. `sql_start` takes `target` (`lakehouse`, `local` or `warehouse`), `project`, `warehouse_ref`, `confirm`, `confirm_name` and `dry_run` as well, and `statements` (a list, one result each) and `params` (a list of `{name, type, value}`, see `sql_params.py`). `sql_page`, `sql_column_stats` and `sql_export` take `part`, the statement whose result to read. `sql_file_info`, `sql_file_read` and `sql_file_write` open and save `.sql` files (`sql_files.py`). `sql_compare(a, b, keys, tolerance, status, offset)` compares the results of two finished runs that only read, and `sql_compare_export(a, b, keys, tolerance, name)` writes the rows that differ to Downloads (`sql_compare.py`). `local_query_start`, `local_query_status` and `local_query_cancel` are deprecated: they forward to these runs and answer as before. `run_sql` and `save_sql`, which the page used before, still work unchanged for other callers (`export_sql_csv` is no longer an engine call; code inside the engine can still use it), as do `lakehouse.sql()` in notebooks and the read-only query that external AI tools use through the [local API](architecture/ai-integration.md).
+The engine calls are `sql_start`, `sql_status`, `sql_page`, `sql_column_stats`, `sql_pin`, `sql_cancel`, `sql_export`, `sql_export_status` and `sql_export_cancel` (`sidecar/fabric_desktop/sql_exec.py`). `sql_page` takes `sort` (up to three `{column, desc}`, by position, so repeated names are fine) and `filters` (`{column, text}`, the filter box's text) and answers with the matching page, `total` (rows that match) and `all_rows`; a filter it can't read answers `filter_error: {column, message}` instead of rows. `sql_column_stats(execution, column)` profiles one column over every row. Both read the run's result file on this PC with DuckDB, every typed value as a parameter (`sidecar/fabric_desktop/sql_view.py`), and work on results of up to 5,000,000 rows. `sql_start` takes `target` (`lakehouse`, `local` or `warehouse`), `project`, `warehouse_ref`, `confirm`, `confirm_name` and `dry_run` as well, and `statements` (a list, one result each) and `params` (a list of `{name, type, value}`, see `sql_params.py`). `sql_page`, `sql_column_stats` and `sql_export` take `part`, the statement whose result to read. `sql_file_info`, `sql_file_read` and `sql_file_write` open and save `.sql` files (`sql_files.py`). `sql_page` answers `row_ids` too, each row's position in the result. `sql_grid_edit_check(execution)` says whether a finished warehouse run's result can be edited, and `sql_grid_edit(execution, keys, changes, confirm, confirm_name, dry_run)` saves edits to it, changes named by `row_ids`, as a warehouse change whose statements must each change one row ([Edit rows](warehouse.md#edit-rows-in-the-result-grid-preview), `sql_grid_edit.py`). `sql_compare(a, b, keys, tolerance, status, offset)` compares the results of two finished runs that only read, and `sql_compare_export(a, b, keys, tolerance, name)` writes the rows that differ to Downloads (`sql_compare.py`). `local_query_start`, `local_query_status` and `local_query_cancel` are deprecated: they forward to these runs and answer as before. `run_sql` and `save_sql`, which the page used before, still work unchanged for other callers (`export_sql_csv` is no longer an engine call; code inside the engine can still use it), as do `lakehouse.sql()` in notebooks and the read-only query that external AI tools use through the [local API](architecture/ai-integration.md).

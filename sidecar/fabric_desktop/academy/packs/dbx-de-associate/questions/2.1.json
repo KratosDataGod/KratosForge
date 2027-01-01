@@ -44,11 +44,11 @@
         },
         {
           "id": "b",
-          "text": "A full reload of every file each run"
+          "text": "A full reload of every file in the bucket on each run, overwriting the table"
         },
         {
           "id": "c",
-          "text": "Copying the bucket to a laptop"
+          "text": "Copying the bucket to a laptop and loading the files from there each run"
         },
         {
           "id": "d",
@@ -61,9 +61,9 @@
       "explanation": "Auto Loader, for example, keeps the metadata of discovered files in its checkpoint, so each file is processed exactly once and each run handles just the new arrivals.",
       "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/",
       "case": "quarry-retail",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.1-q3",
@@ -72,11 +72,11 @@
       "options": [
         {
           "id": "a",
-          "text": "Streaming reads only from message buses such as Kafka; batch reads only from files"
+          "text": "Streaming reads only from message buses such as Kafka; batch reads only from files in cloud object storage"
         },
         {
           "id": "b",
-          "text": "Batch only reads CSV; streaming only reads JSON"
+          "text": "Batch only reads CSV and Parquet files; streaming only reads JSON records from message buses"
         },
         {
           "id": "c",
@@ -92,9 +92,9 @@
       ],
       "explanation": "Batch reads a bounded set at a time; streaming treats the source as unbounded and processes new data as it arrives, continuously or in triggered runs.",
       "source": "https://docs.databricks.com/aws/en/ingestion/",
-      "version": 2,
+      "version": 3,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.1-q4",
@@ -155,6 +155,317 @@
       "version": 1,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "2.1-q6",
+      "type": "single",
+      "stem": "A data engineer designs two ingestion pipelines: one processes new data on a schedule, the other processes new data as soon as it arrives. Which pipeline modes match these?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Continuous mode for the scheduled batch pipeline, triggered mode for the streaming one"
+        },
+        {
+          "id": "b",
+          "text": "Triggered mode for both, with a shorter schedule for the streaming one"
+        },
+        {
+          "id": "c",
+          "text": "Triggered mode for the scheduled batch pipeline, continuous mode for the streaming one"
+        },
+        {
+          "id": "d",
+          "text": "Continuous mode for both, with a pause between runs for the batch one"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Batch ingestion processes new data on a schedule or when triggered (triggered pipeline mode). Streaming processes new data as it arrives (continuous mode).",
+      "source": "https://docs.databricks.com/aws/en/ingestion/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.1-q7",
+      "type": "single",
+      "stem": "A SQL-only team wants to load only new files from cloud object storage on each run. Which approach does Databricks recommend for incremental ingestion in SQL?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`CREATE OR REPLACE TABLE ... AS SELECT` over all the files on every run"
+        },
+        {
+          "id": "b",
+          "text": "`INSERT OVERWRITE` from a view over the files on every run"
+        },
+        {
+          "id": "c",
+          "text": "`CREATE MATERIALIZED VIEW` over the files, with a full refresh of every file on each run"
+        },
+        {
+          "id": "d",
+          "text": "`CREATE STREAMING TABLE` over the files, the recommended alternative to `COPY INTO`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "For SQL users ingesting incrementally from cloud object storage, Databricks calls CREATE STREAMING TABLE the recommended alternative to COPY INTO. Full reloads reprocess every file each time.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.1-q8",
+      "type": "single",
+      "stem": "An analyst has three CSV files on their laptop and wants them as a table, with no code. What does the file upload page in the Databricks UI create?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A managed Delta table in the chosen schema, from up to 10 files under 2 GB in total"
+        },
+        {
+          "id": "b",
+          "text": "An external CSV table that points at the files still on the laptop"
+        },
+        {
+          "id": "c",
+          "text": "A managed Delta table in the chosen schema, from any number of files of any total size"
+        },
+        {
+          "id": "d",
+          "text": "A volume holding the CSV files, which must then be read with a notebook"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The create or modify table page uploads local files (CSV, TSV, JSON, Avro, Parquet, Excel or text) and creates or overwrites a managed Delta table. Up to 10 files can be uploaded at a time, under 2 GB in total.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/create-or-modify-table",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.1-q9",
+      "type": "single",
+      "stem": "A user tries to create a table by uploading `sales_2026.zip` through the file upload page, and it does not work. What should the user do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rename the archive to .csv, because the page reads any file whose name ends in a supported extension such as .csv"
+        },
+        {
+          "id": "b",
+          "text": "Extract the archive and upload the files inside it, because compressed files such as zip are not supported"
+        },
+        {
+          "id": "c",
+          "text": "Upload the archive to a volume first, because the upload page unzips files only from volumes"
+        },
+        {
+          "id": "d",
+          "text": "Select the 'Overwrite existing table' option, because zip files only load into tables that already exist"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The upload page doesn't support compressed files such as zip and tar. Upload the extracted CSV, JSON, Parquet or other supported files instead.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/create-or-modify-table",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.1-q10",
+      "type": "multiple",
+      "stem": "A team compares a fully-managed connector with hand-written ingestion code for a popular SaaS source. Which two capabilities does a managed connector provide? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Source-specific authentication and change data capture"
+        },
+        {
+          "id": "b",
+          "text": "Free use of the source system's API, without a license from the vendor"
+        },
+        {
+          "id": "c",
+          "text": "Exactly-once delivery into any external database outside Databricks"
+        },
+        {
+          "id": "d",
+          "text": "Automated retries and automated schema evolution"
+        }
+      ],
+      "answer": [
+        "a",
+        "d"
+      ],
+      "explanation": "Databricks describes managed connectors as offering source-specific authentication, CDC, edge-case handling, long-term API maintenance, automated retries and automated schema evolution.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.1-q11",
+      "type": "single",
+      "stem": "A data engineer can ingest a source with a managed connector, a Lakeflow pipeline, or custom Structured Streaming code. What is Databricks' guidance on choosing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Start with custom Structured Streaming, and move to managed connectors only once the data volume becomes too large to manage"
+        },
+        {
+          "id": "b",
+          "text": "Use Lakeflow pipelines for every source, because managed connectors are only for testing"
+        },
+        {
+          "id": "c",
+          "text": "Start with the most managed layer, and move to a more customizable one only if it doesn't meet the requirements"
+        },
+        {
+          "id": "d",
+          "text": "Use the layer with the most code, because more code gives the most control over cost"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Databricks recommends starting with the most managed layer (managed connectors) and moving down to Lakeflow pipelines or Structured Streaming only when the managed layer doesn't meet the requirements.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.1-q12",
+      "type": "single",
+      "stem": "Click events are published to a Kafka topic and must land continuously in a Delta table. Which ingestion pattern fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Batch ingestion with a nightly COPY INTO that reads the Kafka topic's messages into the Delta table"
+        },
+        {
+          "id": "b",
+          "text": "Manual ingestion through the file upload page, pointed at the Kafka topic's bootstrap broker address"
+        },
+        {
+          "id": "c",
+          "text": "A standard view defined on the Kafka broker address, which analysts query on demand"
+        },
+        {
+          "id": "d",
+          "text": "Streaming ingestion with a Lakeflow pipeline or Structured Streaming reading the Kafka topic"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Message buses such as Kafka, Kinesis and Pub/Sub are streaming sources read by Lakeflow pipelines or Structured Streaming. COPY INTO and the upload page load files, not topics.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.1-q13",
+      "type": "single",
+      "stem": "Which sources can the Add data UI ingest files from, according to the Databricks ingestion overview?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Files on the user's local network, files uploaded to a volume, and files downloaded from an internet location"
+        },
+        {
+          "id": "b",
+          "text": "Only files already registered as tables in the workspace's Hive metastore, and nothing from outside the workspace"
+        },
+        {
+          "id": "c",
+          "text": "Only files sent by email to the workspace's ingestion address, after a workspace admin approves each message"
+        },
+        {
+          "id": "d",
+          "text": "Only files kept in a Git folder linked to the workspace, and only after each commit has been pushed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The Add data UI can ingest files on the local network, files uploaded to a volume, or files downloaded from an internet location.",
+      "source": "https://docs.databricks.com/gcp/en/ingestion/overview",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.1-q14",
+      "type": "single",
+      "stem": "A nightly job uses Auto Loader with `.trigger(availableNow=True)`. Which files does each run process?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every file in the folder, including the files that earlier runs already processed and recorded in the checkpoint"
+        },
+        {
+          "id": "b",
+          "text": "All files that arrived before the query started and were not processed before; later files wait for the next run"
+        },
+        {
+          "id": "c",
+          "text": "Only the files that arrive while the run is active; files that arrived before the query started are skipped for good"
+        },
+        {
+          "id": "d",
+          "text": "Only the newest file in the folder, chosen by modification time, and then the run stops"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Trigger.AvailableNow tells Auto Loader to process all files that arrived before the query start time. Files that arrive after the stream starts are picked up by the next trigger, so each run is an incremental batch.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/production",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.1-q15",
+      "type": "single",
+      "stem": "Raw files pulled from partner systems must land somewhere governed by Unity Catalog before tables are built from them. What should the data engineer use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A Unity Catalog view, used as a landing area for raw data"
+        },
+        {
+          "id": "b",
+          "text": "The driver node's local disk, used as a landing area for raw data"
+        },
+        {
+          "id": "c",
+          "text": "A Unity Catalog volume, used as a landing area for raw data"
+        },
+        {
+          "id": "d",
+          "text": "A temporary view, used as a landing area for raw data"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Volumes govern non-tabular data and are used as landing areas for raw data and staging for ingestion with Auto Loader, COPY INTO or CTAS.",
+      "source": "https://docs.databricks.com/aws/en/volumes/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

@@ -36,6 +36,7 @@ ACTIONS: dict[str, str] = {
     "governance_unassign": ALWAYS,
     "integrations_revoke_client": ALWAYS,
     "companion_remove": ALWAYS,
+    "wh_running_stop": ALWAYS,  # PB-150: KILL rolls back the session's open work
     "meta_delete_schedule": ALWAYS,
     "meta_promote": ALWAYS,
     "meta_restore": ALWAYS,
@@ -67,6 +68,7 @@ ACTIONS: dict[str, str] = {
     "notebook_prod_confirm": "confirm_name",
     "save_sql": "confirm_name",
     "sql_start": "allow confirm confirm_name target",
+    "sql_grid_edit": "confirm confirm_name",
     # Approvals and decisions.
     "access_cache_protect": "approve",
     "access_cache_refresh": "approve",
@@ -86,9 +88,16 @@ ACTIONS: dict[str, str] = {
     "tenant_settings_read": "approve",
     # Confirmations.
     "databricks_billing": "confirmed",
+    "databricks_job_create": "confirmed",
+    "databricks_job_run": "confirmed",
     "snowflake_query_credits": "confirmed",
     "snowflake_credits": "confirmed",
     "snowflake_history": "confirmed",
+    "snowflake_task_runs": "confirmed",
+    "snowflake_refreshes": "confirmed",
+    "snowflake_loads": "confirmed",
+    "platform_sql_start": "confirmed",
+    "platform_sql_preview": "confirmed",
     "databricks_sync_push": "confirm_deletes",
     "databricks_volume_delete": "confirm",
     "databricks_volume_download": "overwrite",
@@ -113,7 +122,7 @@ ACTIONS: dict[str, str] = {
     "meta_model_ossie_import": "confirmed env",
     "meta_model_ossie_to_tmdl": "confirmed",
     "meta_model_semantic_view_save": "confirmed",
-    "side_by_side_start": "confirm_unknown confirm_writes",
+    "side_by_side_start": "confirm_name confirm_unknown confirm_writes",
     "wh_monitoring_build": "confirm",
     # Risk acknowledgements and overrides.
     "git_commit": "allow_secrets",
@@ -194,6 +203,7 @@ ACTIONS: dict[str, str] = {
 # Audited methods named like an approval, a confirmation or a Prod change that take no go-ahead and
 # needn't fail closed, each with why.
 NOT_ACTIONS: dict[str, str] = {
+    "academy_plan_make": "target is the exam date of a study plan kept on this PC, not an environment; nothing reaches Fabric",
     "appstudio_restore_version": "puts back a saved version of a project on this PC; what was current is kept as a version first",
     "mesh_accept_sensitive": "adds a marker a person accepted to a column's tags in the catalog; it never lowers a classification and reaches no environment",
     "git_restore_stash": "applies a stash to the local working tree; nothing in Fabric or the remote changes",
@@ -204,6 +214,7 @@ NOT_ACTIONS: dict[str, str] = {
 # Read-only calls (audit.READ_ONLY) named like an action or taking a go-ahead, each with why it changes
 # nothing. They are never audited, so fails_closed never applies to them: a change must not hide here.
 PREVIEWS: dict[str, str] = {
+    "access_platform_grants": "reads who holds grants on Databricks and Snowflake objects (permissions GET, SHOW GRANTS); grants or revokes nothing",
     "appstudio_publish_check": "what publishing would do; appstudio_publish makes the change",
     "cp_adopt_preview": "the manifest adopting would write; cp_adopt writes it",
     "cp_upgrade_plan": "what upgrading would do; cp_upgrade makes the change",

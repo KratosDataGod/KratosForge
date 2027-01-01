@@ -21,7 +21,7 @@
         },
         {
           "id": "d",
-          "text": "raw->customer->city"
+          "text": "raw->customer->address->city"
         }
       ],
       "answer": [
@@ -29,9 +29,9 @@
       ],
       "explanation": "The colon syntax `<column>:<path>` extracts fields from JSON strings, with dots for nested fields.",
       "source": "https://docs.databricks.com/aws/en/semi-structured/json",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.7-q2",
@@ -106,7 +106,7 @@
         },
         {
           "id": "b",
-          "text": "Drop records whose fields don't match"
+          "text": "Drop records whose fields don't match the schema of the first record received"
         },
         {
           "id": "c",
@@ -114,7 +114,7 @@
         },
         {
           "id": "d",
-          "text": "Convert everything to integers"
+          "text": "Convert everything to integers so each record fits one fixed schema"
         }
       ],
       "answer": [
@@ -122,9 +122,9 @@
       ],
       "explanation": "Databricks recommends VARIANT over JSON strings for semi-structured data; fields are extracted when queried.",
       "source": "https://docs.databricks.com/aws/en/semi-structured/variant",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.7-q5",
@@ -145,7 +145,7 @@
         },
         {
           "id": "d",
-          "text": "raw->store->bicycle"
+          "text": "raw->store->'bicycle'"
         }
       ],
       "answer": [
@@ -153,9 +153,319 @@
       ],
       "explanation": "After the colon, a path can use dots or brackets with the key in quotes.",
       "source": "https://docs.databricks.com/aws/en/semi-structured/json",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.7-q6",
+      "type": "single",
+      "stem": "A connector lands JSON payloads as strings in `raw_json`. The data engineer wants a column of the recommended type for semi-structured data. Which SQL fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`SELECT to_json(raw_json) AS payload FROM bronze_events`"
+        },
+        {
+          "id": "b",
+          "text": "`SELECT parse_json(raw_json) AS payload FROM bronze_events`"
+        },
+        {
+          "id": "c",
+          "text": "`SELECT CAST(raw_json AS MAP<STRING, STRING>) AS payload FROM bronze_events`"
+        },
+        {
+          "id": "d",
+          "text": "`SELECT explode(raw_json) AS payload FROM bronze_events`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Databricks recommends VARIANT over JSON strings for semi-structured data, and parse_json creates a VARIANT column.",
+      "source": "https://docs.databricks.com/aws/en/semi-structured/variant",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.7-q7",
+      "type": "single",
+      "stem": "`payload` is a VARIANT column with a top-level field `price`. Which expression returns it as a DOUBLE?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`payload.price AS DOUBLE`"
+        },
+        {
+          "id": "b",
+          "text": "`payload->>'price'::double`"
+        },
+        {
+          "id": "c",
+          "text": "`payload:price::double`"
+        },
+        {
+          "id": "d",
+          "text": "`get_json_object(payload, 'price', 'double')`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Variant paths use : for top-level fields and . or brackets for nested ones, and :: casts the result, for example payload:price::double.",
+      "source": "https://docs.databricks.com/aws/en/semi-structured/variant",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.7-q8",
+      "type": "single",
+      "stem": "Some VARIANT records hold `price` as text such as 'n/a'. The query must return NULL for those instead of failing. Which function fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`variant_get(payload, '$.price', 'double')`"
+        },
+        {
+          "id": "b",
+          "text": "`schema_of_variant(payload)`"
+        },
+        {
+          "id": "c",
+          "text": "`is_variant_null(payload)`"
+        },
+        {
+          "id": "d",
+          "text": "`try_variant_get(payload, '$.price', 'double')`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "try_variant_get returns the value cast to the requested type and returns null when the cast fails.",
+      "source": "https://docs.databricks.com/aws/en/semi-structured/variant",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.7-q9",
+      "type": "single",
+      "stem": "Before building a silver table, a data engineer wants the combined schema of a VARIANT column across all rows. Which function returns it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`schema_of_variant_agg(payload)`"
+        },
+        {
+          "id": "b",
+          "text": "`schema_of_variant(payload)`, which aggregates across rows"
+        },
+        {
+          "id": "c",
+          "text": "`variant_explode(payload)`, which aggregates across rows"
+        },
+        {
+          "id": "d",
+          "text": "`describe_variant(payload)`, which aggregates across rows"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "schema_of_variant returns the schema of one variant value; schema_of_variant_agg returns the combined schema across rows.",
+      "source": "https://docs.databricks.com/aws/en/semi-structured/variant",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.7-q10",
+      "type": "single",
+      "stem": "A JSON string column `raw` holds `{\"store\": {\"fruit\": [{\"type\": \"apple\"}, {\"type\": \"pear\"}]}}`. Which expression returns the first element of `fruit`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`raw:store.fruit[1]`"
+        },
+        {
+          "id": "b",
+          "text": "`raw:store.fruit[0]`"
+        },
+        {
+          "id": "c",
+          "text": "`raw.store.fruit(0)`"
+        },
+        {
+          "id": "d",
+          "text": "`raw:store.fruit.first`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Array indexes in the colon JSON path syntax are 0-based, so [0] returns the first element.",
+      "source": "https://docs.databricks.com/aws/en/semi-structured/json",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.7-q11",
+      "type": "single",
+      "stem": "Using the same JSON string column `raw`, the data engineer needs the `type` of every element of `store.fruit`. Which expression does that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`raw:store.fruit[all].type`"
+        },
+        {
+          "id": "b",
+          "text": "`raw:store.fruit.type[0]`"
+        },
+        {
+          "id": "c",
+          "text": "`raw:store.fruit[*].type`"
+        },
+        {
+          "id": "d",
+          "text": "`raw:store.fruit[0..n].type`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "An asterisk followed by dot or bracket notation extracts subfields from all elements of an array, for example raw:store.fruit[*].type.",
+      "source": "https://docs.databricks.com/aws/en/semi-structured/json",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.7-q12",
+      "type": "single",
+      "stem": "A JSON string column holds a nested object that the silver table should store as a STRUCT with known fields. Which function converts it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`to_json(raw:store.bicycle, 'price DOUBLE, color STRING')`"
+        },
+        {
+          "id": "b",
+          "text": "`explode(raw:store.bicycle, 'price DOUBLE, color STRING')`"
+        },
+        {
+          "id": "c",
+          "text": "`split(raw:store.bicycle, 'price DOUBLE, color STRING')`"
+        },
+        {
+          "id": "d",
+          "text": "`from_json(raw:store.bicycle, 'price DOUBLE, color STRING')`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "from_json casts nested results into complex types such as arrays or structs, using a schema you give.",
+      "source": "https://docs.databricks.com/aws/en/semi-structured/json",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.7-q13",
+      "type": "single",
+      "stem": "A JSON record has `\"discount\": null`. What does `raw:discount` return for it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A SQL NULL value"
+        },
+        {
+          "id": "b",
+          "text": "The text 'null'"
+        },
+        {
+          "id": "c",
+          "text": "An empty string"
+        },
+        {
+          "id": "d",
+          "text": "An error, because the field has no value"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "When a JSON field exists with a null value, colon extraction returns a SQL null, not the text 'null'.",
+      "source": "https://docs.databricks.com/aws/en/semi-structured/json",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.7-q14",
+      "type": "single",
+      "stem": "JSON files are read with a defined schema, and some records have extra fields or mismatched types. The data engineer must keep those values without failing the read. Which reader option fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`multiLine`, which collects them as a JSON blob with the source file path"
+        },
+        {
+          "id": "b",
+          "text": "`rescuedDataColumn`, which collects them as a JSON blob with the source file path"
+        },
+        {
+          "id": "c",
+          "text": "`mode` set to `FAILFAST`, which collects them as a JSON blob with the source file path"
+        },
+        {
+          "id": "d",
+          "text": "`charset`, which collects them as a JSON blob with the source file path"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Setting rescuedDataColumn captures fields absent from the schema, type mismatches and case mismatches as a JSON blob that includes the source file path.",
+      "source": "https://docs.databricks.com/aws/en/query/formats/json",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.7-q15",
+      "type": "single",
+      "stem": "Each order has an `items` array that is sometimes NULL. When the array is flattened to one row per item, orders with a NULL array must still appear once. Which function fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`explode(items)`"
+        },
+        {
+          "id": "b",
+          "text": "`posexplode(items)`"
+        },
+        {
+          "id": "c",
+          "text": "`explode_outer(items)`"
+        },
+        {
+          "id": "d",
+          "text": "`inline(items)`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "explode produces no rows when the collection is NULL; explode_outer produces a single row with NULLs instead.",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/functions/explode",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

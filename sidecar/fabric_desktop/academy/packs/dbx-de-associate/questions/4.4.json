@@ -17,7 +17,7 @@
         },
         {
           "id": "c",
-          "text": "File arrival watches Delta tables for new rows; a schedule watches a storage location"
+          "text": "File arrival watches Delta tables for new rows; a schedule watches a storage location for new files"
         },
         {
           "id": "d",
@@ -29,9 +29,9 @@
       ],
       "explanation": "Time-based triggers follow the clock; data-driven triggers follow new data.",
       "source": "https://docs.databricks.com/aws/en/jobs/triggers",
-      "version": 2,
+      "version": 3,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "4.4-q2",
@@ -40,11 +40,11 @@
       "options": [
         {
           "id": "a",
-          "text": "A schedule at midnight"
+          "text": "A schedule at midnight with retries until the table is there"
         },
         {
           "id": "b",
-          "text": "A schedule every hour"
+          "text": "A schedule every hour that checks the table"
         },
         {
           "id": "c",
@@ -60,9 +60,9 @@
       ],
       "explanation": "A table update trigger runs the job when the table is updated, rather than at a fixed time.",
       "source": "https://docs.databricks.com/aws/en/jobs/trigger-table-update",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "4.4-q3",
@@ -138,7 +138,7 @@
         },
         {
           "id": "b",
-          "text": "Make the job continuous"
+          "text": "Make the job continuous so it checks without pause"
         },
         {
           "id": "c",
@@ -154,9 +154,320 @@
       ],
       "explanation": "A file arrival trigger replaces polling on a schedule and only runs when files land.",
       "source": "https://docs.databricks.com/aws/en/jobs/file-arrival-triggers",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.4-q6",
+      "type": "single",
+      "stem": "An upstream system overwrites `daily_extract.csv` in a volume each morning, using the same file name. File events are not enabled. A file arrival trigger on that path never starts the job. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "File arrival triggers watch only the root of a volume, and the file is in a subfolder"
+        },
+        {
+          "id": "b",
+          "text": "CSV files are ignored by file arrival triggers unless Auto Loader reads them"
+        },
+        {
+          "id": "c",
+          "text": "The trigger checks for new files once a day, and the overwrite happens before the check"
+        },
+        {
+          "id": "d",
+          "text": "Only new files start runs; overwriting a file with the same name isn't an arrival"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Only new files trigger runs. Overwriting a file with the same name does not, unless file events are enabled and the file's metadata is outside the retention period. Checks are recursive and happen about every minute.",
+      "source": "https://docs.databricks.com/aws/en/jobs/file-arrival-triggers",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.4-q7",
+      "type": "single",
+      "stem": "Team B's job must start as soon as Team A's nightly job finishes successfully. Team A's job writes to several places, not one table. Which trigger expresses this dependency directly?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A job completion trigger (Beta) on Team A's job"
+        },
+        {
+          "id": "b",
+          "text": "A scheduled trigger set one hour after Team A's usual finish time"
+        },
+        {
+          "id": "c",
+          "text": "A continuous trigger on Team B's job"
+        },
+        {
+          "id": "d",
+          "text": "A file arrival trigger on Team A's notebook folder"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A job completion trigger (Beta) starts a run when one or more upstream jobs finish with a matching result. A fixed schedule only guesses when the upstream job ends.",
+      "source": "https://docs.databricks.com/aws/en/jobs/triggers",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.4-q8",
+      "type": "single",
+      "stem": "A job should start as soon as its source table is refreshed. If the refresh never comes, the job must still run by 09:00. Which setup fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A continuous trigger with a timeout of 9 hours, so the run ends by 09:00 at the latest"
+        },
+        {
+          "id": "b",
+          "text": "A table update trigger, plus a 09:00 scheduled trigger as backup"
+        },
+        {
+          "id": "c",
+          "text": "A scheduled trigger every minute that checks whether the table has been refreshed"
+        },
+        {
+          "id": "d",
+          "text": "A file arrival trigger on the table's storage path"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A job can have more than one trigger. The triggers page suggests a table update trigger to start when data is ready, with a scheduled trigger as a backup. A file arrival path can't point at external tables or the managed locations of catalogs and schemas.",
+      "source": "https://docs.databricks.com/aws/en/jobs/triggers",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.4-q9",
+      "type": "single",
+      "stem": "A source table receives small updates all day. A job with a table update trigger now starts dozens of times an hour. The team wants at most one run per hour. Which setting fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Wait after last change of 3,600 seconds on the trigger"
+        },
+        {
+          "id": "b",
+          "text": "Trigger when set to All tables are updated"
+        },
+        {
+          "id": "c",
+          "text": "Minimum time between triggers of 3,600 seconds"
+        },
+        {
+          "id": "d",
+          "text": "A retry interval of 3,600,000 milliseconds on the job"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Minimum time between triggers sets a waiting period after a run completes; updates during it start a run only once it ends. Wait after last change resets on each update, so constant updates could keep delaying the run.",
+      "source": "https://docs.databricks.com/aws/en/jobs/trigger-table-update",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.4-q10",
+      "type": "single",
+      "stem": "A Structured Streaming job must process events all day with low latency, and restart automatically if it fails. Which trigger fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Scheduled, every minute"
+        },
+        {
+          "id": "b",
+          "text": "File arrival on the checkpoint folder"
+        },
+        {
+          "id": "c",
+          "text": "Table update on the target table"
+        },
+        {
+          "id": "d",
+          "text": "Continuous"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Continuous mode is recommended for always-on streaming workloads. It starts a new run after the previous one ends and retries failed runs with exponential backoff.",
+      "source": "https://docs.databricks.com/aws/en/jobs/continuous",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.4-q11",
+      "type": "single",
+      "stem": "A job reads from a third-party REST API. The data is not landed in a Unity Catalog volume, external location or table. Which trigger type fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Scheduled, because there is no Unity Catalog location or table to watch"
+        },
+        {
+          "id": "b",
+          "text": "File arrival, with the storage location set to the API's base URL instead of a path"
+        },
+        {
+          "id": "c",
+          "text": "Table update, watching the table that the job itself writes to"
+        },
+        {
+          "id": "d",
+          "text": "Continuous, so that each run calls the API once and then exits"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "File arrival triggers watch a Unity Catalog volume or external location, and table update triggers watch Unity Catalog tables and views. With nothing to watch, a time-based schedule fits.",
+      "source": "https://docs.databricks.com/aws/en/jobs/file-arrival-triggers",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.4-q12",
+      "type": "single",
+      "stem": "A table update trigger watches the view `eu_orders`, which filters `orders` to the EU region. The job also starts when only US rows change. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Table update triggers ignore views and watch the catalog that holds them instead"
+        },
+        {
+          "id": "b",
+          "text": "A view counts as updated when any table it depends on changes, even rows its filter excludes"
+        },
+        {
+          "id": "c",
+          "text": "The trigger is set to Any table is updated, which also watches every table in the other schemas"
+        },
+        {
+          "id": "d",
+          "text": "Views are refreshed every hour, and each refresh counts as an update"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A view counts as updated if any dependent table changes, even when the view's filter excludes those changes.",
+      "source": "https://docs.databricks.com/aws/en/jobs/trigger-table-update",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.4-q13",
+      "type": "multiple",
+      "stem": "In which situations does a time-based trigger fit better than a data-driven one? Choose two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Data lands at unpredictable times and should be processed soon after it arrives"
+        },
+        {
+          "id": "b",
+          "text": "Consumers need output at a fixed clock time, whether or not new data arrived"
+        },
+        {
+          "id": "c",
+          "text": "The source has no Unity Catalog table or storage location that a trigger can watch"
+        },
+        {
+          "id": "d",
+          "text": "The job should start only after two upstream tables have both been refreshed since its last run"
+        }
+      ],
+      "answer": [
+        "b",
+        "c"
+      ],
+      "explanation": "A schedule runs at set times whatever the data does. File arrival and table update triggers react to new files or table updates, and a table update trigger can wait for all of its tables.",
+      "source": "https://docs.databricks.com/aws/en/jobs/triggers",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.4-q14",
+      "type": "single",
+      "stem": "A Lakeflow pipeline refreshes silver tables, and a downstream notebook builds gold tables from them. Today the notebook's job is scheduled one hour after the pipeline's schedule, and it sometimes reads stale data. Which change ties the notebook to the pipeline finishing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Move the notebook's schedule to two hours after the pipeline and add retries"
+        },
+        {
+          "id": "b",
+          "text": "Give the notebook's job a continuous trigger so it reads the silver tables all the time instead"
+        },
+        {
+          "id": "c",
+          "text": "Put a pipeline task and the notebook task in one job, the notebook depending on the pipeline"
+        },
+        {
+          "id": "d",
+          "text": "Run the pipeline in continuous mode and keep the notebook on its hourly schedule"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A pipeline task runs a pipeline update inside a job and stops when it completes, so a dependent task starts only after the update finishes, instead of guessing with a clock.",
+      "source": "https://docs.databricks.com/aws/en/jobs/tasks/pipeline",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.4-q15",
+      "type": "single",
+      "stem": "Files land in a volume all day. A downstream job is expensive, so it must run at most once every 15 minutes, but soon after files arrive. Which setup fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A file arrival trigger with Wait after last change set to 900 seconds after each new file"
+        },
+        {
+          "id": "b",
+          "text": "A continuous trigger with maximum concurrent runs set to 1"
+        },
+        {
+          "id": "c",
+          "text": "A scheduled trigger every minute with a 15-minute timeout"
+        },
+        {
+          "id": "d",
+          "text": "A file arrival trigger with Minimum time between triggers set to 900 seconds"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Minimum time between triggers allows at most one run per interval, counted from when a run completes. Wait after last change resets on each new file, so a steady stream of files could keep postponing the run.",
+      "source": "https://docs.databricks.com/aws/en/jobs/file-arrival-triggers",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

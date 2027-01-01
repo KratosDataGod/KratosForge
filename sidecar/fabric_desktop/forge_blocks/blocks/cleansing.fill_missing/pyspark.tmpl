@@ -1,0 +1,29 @@
+from pyspark.sql import functions as F
+
+columns = {{columns|py}}
+column_types = dict({{source|py_ident}}.dtypes)
+
+
+def col(name):
+    """A column by its exact name, even with dots or spaces in it."""
+    return F.col("`" + name.replace("`", "``") + "`")
+
+
+{% if kind == "number" %}fill = {{number|num}}
+WHOLE = {"tinyint", "smallint", "int", "bigint"}
+for name in columns:
+    kind = column_types[name]
+    if kind not in WHOLE | {"float", "double"} and not kind.startswith("decimal"):
+        raise TypeError(f"Column {name!r} is {kind}, which isn't a number column.")
+    if kind in WHOLE and fill != int(fill):
+        raise TypeError(f"Column {name!r} holds whole numbers; fill it with a whole number, not {fill}.")
+{% else %}fill = {{text|py}}
+for name in columns:
+    if column_types[name] != "string":
+        raise TypeError(f"Column {name!r} is {column_types[name]}, which isn't text.")
+{% endif %}
+# coalesce, not fillna: fillna also replaces NaN, which other engines keep.
+counts = {{source|py_ident}}.agg(F.count(F.lit(1)), *[F.count(F.when(col(c).isNull(), 1)) for c in columns]).first()
+{{output_name|py_ident}} = {{source|py_ident}}.withColumns({c: F.coalesce(col(c), F.lit(fill).cast(column_types[c])) for c in columns})
+{{metrics_name|py_ident}} = {"rows": counts[0], "filled": dict(zip(columns, counts[1:]))}
+print({{metrics_name|py_ident}})

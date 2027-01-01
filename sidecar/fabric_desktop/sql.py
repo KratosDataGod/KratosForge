@@ -123,12 +123,38 @@ _DIFF_UNITS = frozenset({"MICROSECOND", "MILLISECOND", "SECOND", "MINUTE", "HOUR
                          "QUARTER", "YEAR"})
 
 
+def _adjacent_strings(query: str, read: str) -> str:
+    """``query`` with adjacent string literals written as the one literal Spark's parser makes of them:
+    'yyyy-MM-dd''T''HH' is 'yyyy-MM-ddTHH' and 'it''s' is 'its' in Spark and Databricks SQL (WR-1305). sqlglot
+    reads them as a concat of the parts, so date_format took the parts for an expression, not a pattern, and
+    answered with the pattern's own text. Strings with anything but spaces between them are left as written."""
+    try:
+        tokens = sqlglot.tokenize(query, read=read)
+    except TokenError:
+        return query
+    runs: list[list[Any]] = []
+    for before, token in zip([None, *tokens], tokens, strict=False):
+        if token.token_type != TokenType.STRING:
+            continue
+        if (before is not None and before.token_type == TokenType.STRING and runs and runs[-1][-1] is before
+                and not query[before.end + 1:token.start].strip()):
+            runs[-1].append(token)
+        else:
+            runs.append([token])
+    edits = [(run[0].start, run[-1].end + 1, "'" + "".join(t.text for t in run).replace("\\", "\\\\")
+              .replace("'", "\\'") + "'") for run in runs if len(run) > 1]
+    for start, end, text in reversed(edits):
+        query = query[:start] + text + query[end:]
+    return query
+
+
 def diff_spellings(query: str, databricks: bool = False) -> str:
     """``query`` with datediff(unit, start, end) and date_diff(unit, start, end), and in Databricks SQL
     timediff(unit, start, end), written as timestampdiff: Spark and Databricks read all of them as
     timestampdiff, which counts whole units elapsed. sqlglot reads the two-argument datediff(end, start)
     (days between the dates) into the same node as the three-argument DAY form, so they are told apart
     here, by their spelling."""
+    query = _adjacent_strings(query, "databricks" if databricks else "spark")
     names = ("datediff", "date_diff", "timediff") if databricks else ("datediff", "date_diff")
     try:
         tokens = sqlglot.tokenize(query, read="databricks" if databricks else "spark")
@@ -208,7 +234,7 @@ def spark_fixes(statement: exp.Expression, databricks: bool = False) -> exp.Expr
 
 
 def _spark_fixes(statement: exp.Expression, databricks: bool) -> exp.Expression:
-    statement = spark_branch_types.mark(spark_builtins_sql.mark(statement))
+    statement = spark_aggregates.name_pivot_aggregates(spark_branch_types.mark(spark_builtins_sql.mark(statement)))
     _no_reserved_names(statement)  # on the SQL as written, before any rewrite adds its own kf_ names
     _no_out_of_range_doubles(statement)
     statement = _round_places(statement)
@@ -223,6 +249,7 @@ def _spark_fixes(statement: exp.Expression, databricks: bool) -> exp.Expression:
         _spark_functions(databricks, _spark_json(databricks, spark_substring(_spark_dates(spark_integer_casts(_spark_concat_text(_spark_cast_functions(spark_strings.spark_text_results(spark_aggregates.spark_aggregate_results(spark_complex.mark_calls(spark_coercion.mark(_spark_names(spark_windows.check_windows(statement))))))))))))),
         ansi=databricks))
     statement = spark_aggregates.null_keeping_by(spark_windows.spark_window_results(spark_complex.spark_complex_results(statement, ansi=databricks)))
+    statement = spark_aggregates.spark_pivot_counts(statement)
     if databricks:
         return spark_builtins_sql.expand_concat_ws_texts(
             _guard_concat_parts(_spark_range(spark_time_zone.fix(_ansi_divisions(statement)))))
@@ -272,7 +299,9 @@ def _null_remainders(statement: exp.Expression) -> exp.Expression:
     # must be guarded before an outer one copies it, or the copies keep it unguarded (pmod(x, 0.0D) was NaN).
     for node in reversed(list(statement.find_all(exp.Mod, exp.IntDiv))):
         divisor = node.expression
-        if not (isinstance(divisor, exp.Literal) and divisor.is_number and float(divisor.name) != 0):
+        written = divisor.unnest()  # pmod's divisor sits in the parentheses holding its read-once mark: a literal
+        # left bare keeps Spark's literal type, decimal(1,0) for 2, where NULLIF(2, 0) was typed as an int (WR-1084)
+        if not (isinstance(written, exp.Literal) and written.is_number and float(written.name) != 0):
             node.set("expression", exp.Nullif(this=divisor.copy(), expression=exp.Literal.number(0)))
     return statement
 
@@ -338,7 +367,7 @@ def _ansi_divisions(statement: exp.Expression) -> exp.Expression:
     return cast(exp.Expression, holder.expressions[0])
 
 
-_DIVIDEND, _DIVISOR, _PMOD_N = spark_decimals.READ_ONCE_MARKS
+_DIVIDEND, _DIVISOR, _PMOD_N, _PMOD_A = spark_decimals.READ_ONCE_MARKS
 _DIVISION_NUMBER, _PMOD_NUMBER = "kf_division_number", "kf_pmod_number"
 # The checks _ansi_divisions and _pmod leave for _read_once_forms: DuckDB has no such function, so a CASE that
 # lost its mark on the way would stop with an error rather than answer without its check.
@@ -355,22 +384,23 @@ _READ_ONCE: dict[str, tuple[str, str, tuple[tuple[str, tuple[str, ...]], ...]]] 
                   _DIVISION_NUMBER, ((_DIVIDEND, ("n", "kf_z")), (_DIVISOR, ("d", "kf_z")))),
     # Spark's MathUtils.pmod: the remainder r = a % n, moved by the divisor only when it's negative: (r + n) % n.
     # r is pmod's own %, as the passes typed it (a FLOAT widened, a decimal's scale); a zero divisor makes it NULL
-    # with ANSI mode off, and stops with it on, as Spark's
-    _PMOD_CHECK: (("LIST_TRANSFORM([fj_arg0], kf_pn -> LIST_TRANSFORM([fj_arg1], kf_pr -> CASE WHEN kf_pr < 0 "
-                   "THEN (kf_pr + kf_pn) % NULLIF(kf_pn, 0) ELSE kf_pr END)[1])[1]"),
-                  _PMOD_NUMBER, ((_PMOD_N, ("kf_pn",)),)),
+    # with ANSI mode off, and stops with it on, as Spark's. The dividend is bound with n, outside every lambda: in
+    # a lambda's body, a nested pmod made DuckDB 2.0 take memory exponentially in the depth (16 levels, ~10 GB)
+    _PMOD_CHECK: (("LIST_TRANSFORM([{'a': fj_arg0, 'n': fj_arg1}], kf_p -> LIST_TRANSFORM([fj_arg2], kf_pr -> "
+                   "CASE WHEN kf_pr < 0 THEN (kf_pr + kf_p.n) % NULLIF(kf_p.n, 0) ELSE kf_pr END)[1])[1]"),
+                  _PMOD_NUMBER, ((_PMOD_A, ("a", "kf_p")), (_PMOD_N, ("n", "kf_p")))),
 }
 
 
 def _pmod(a: exp.Expression, n: exp.Expression) -> exp.Expression:
     """pmod(a, n) as a CASE holding (a) % (n), typed by spark_decimals by Spark's Remainder rule; _read_once_forms
-    writes out the rest, reading n and the remainder once each. Its template named n five times, so nested pmod
+    writes out the rest, reading a, n and the remainder once each. Its template named n five times, so nested pmod
     grew exponentially."""
     number = next(_READ_ONCE_NUMBERS)
-    n = exp.paren(n)
-    n.meta[_PMOD_N] = number
+    a, n = exp.paren(a), exp.paren(n)
+    a.meta[_PMOD_A], n.meta[_PMOD_N] = number, number
     written = exp.Case(ifs=[exp.If(this=exp.Anonymous(this=_PMOD_CHECK), true=exp.Null())],
-                       default=exp.Mod(this=exp.paren(a), expression=n))
+                       default=exp.Mod(this=a, expression=n))
     written.meta[SPARK_FUNCTION] = "PMOD"  # spark_decimals types pmod by Spark's Remainder rule
     written.meta[_PMOD_NUMBER] = number
     return written
@@ -426,7 +456,7 @@ def _placeholder(node: exp.Expr, check: str | None = None) -> str | None:
 _SPARK_INTS = (exp.Year, exp.Month, exp.Day, exp.DayOfMonth, exp.DayOfYear, exp.WeekOfYear, exp.DayOfWeek,
                exp.Quarter, exp.Hour, exp.Minute, exp.Second, exp.DateDiff, exp.UnixDate)
 # The units Spark's trunc(date, unit) and date_trunc(unit, ts) take (DateTimeUtils.parseTruncLevel);
-# any other is NULL with ANSI off.
+# any other is NULL, with ANSI on or off.
 _TRUNC_UNITS = {"YEAR", "YYYY", "YY", "QUARTER", "MONTH", "MM", "MON", "WEEK"}
 _DATE_TRUNC_UNITS = _TRUNC_UNITS | {"DAY", "DD", "HOUR", "MINUTE", "SECOND", "MILLISECOND", "MICROSECOND"}
 
@@ -512,13 +542,25 @@ def _dated(node: exp.Expression) -> None:
     node.meta[spark_complex.TYPED] = True
 
 
+def _unknown_trunc_unit(node: exp.Expression, statement: exp.Expression,
+                        wrap: Callable[[exp.Expression, str, list[exp.Expression]], exp.Expression]) -> None:
+    """trunc(date, unit) or date_trunc(unit, ts) as NULL where Spark doesn't take the unit, or the unit was written
+    as a letter sqlglot spells out ('Q'): Spark gives NULL there with ANSI on or off."""
+    unit = node.args.get("unit")
+    trunc = isinstance(unit, exp.Literal)  # trunc(date, 'MM'); date_trunc('MM', ts) has a Var
+    allowed = _TRUNC_UNITS if trunc else _DATE_TRUNC_UNITS
+    if isinstance(unit, (exp.Literal, exp.Var)) and node is not statement and (
+            unit.name.upper() not in allowed or _abbreviated_unit(node, 1 if trunc else 0)):
+        wrap(node, "CAST(NULL AS DATE)" if trunc else "CAST(NULL AS TIMESTAMPTZ)", [])
+
+
 def _spark_date_results(statement: exp.Expression, ansi: bool) -> exp.Expression:
     """Spark's result types and NULLs for its date and time functions (WR-106). year, month, day,
     dayofyear, weekofyear, dayofweek, quarter, hour, minute, second, datediff and unix_date are an
     int, as in Spark (Databricks SQL too). With ANSI off, the Spark SQL path only: text that isn't a
-    date gives NULL in date_add, date_sub, datediff, last_day and the functions above; a unit trunc or
-    date_trunc doesn't take, and a day name next_day doesn't know, give NULL; make_date of a day
-    that doesn't exist is NULL."""
+    date gives NULL in date_add, date_sub, datediff, last_day and the functions above; a day name
+    next_day doesn't know gives NULL; make_date of a day that doesn't exist is NULL. With ANSI on or off, a
+    unit trunc or date_trunc doesn't take gives NULL."""
     def wrap(node: exp.Expression, sql_text: str, args: list[exp.Expression]) -> exp.Expression:
         new = _with_args(sql_text, args)
         new.meta.update(spark_sql_names.kept(node))
@@ -542,18 +584,17 @@ def _spark_date_results(statement: exp.Expression, ansi: bool) -> exp.Expression
                 if node is not statement:
                     _dated(wrap(node, _NEXT_DAY, [node.this, node.expression]))
             elif isinstance(node, (exp.DateTrunc, exp.TimestampTrunc)):
-                unit = node.args.get("unit")
-                trunc = isinstance(unit, exp.Literal)  # trunc(date, 'MM'); date_trunc('MM', ts) has a Var
-                allowed = _TRUNC_UNITS if trunc else _DATE_TRUNC_UNITS
-                if isinstance(unit, (exp.Literal, exp.Var)) and node is not statement and (
-                        unit.name.upper() not in allowed or _abbreviated_unit(node, 1 if trunc else 0)):
-                    wrap(node, "CAST(NULL AS DATE)" if trunc else "CAST(NULL AS TIMESTAMPTZ)", [])
+                _unknown_trunc_unit(node, statement, wrap)
             elif node.name.upper() == "MAKE_DATE" and len(node.expressions) == 3 and node is not statement:
                 _dated(wrap(node, _MAKE_DATE, list(node.expressions)))
     else:  # Databricks SQL stops on a day that doesn't exist, or a day name it doesn't know, with Spark's message
-        for call in reversed(list(statement.find_all(exp.Anonymous, exp.NextDay))):
+        for call in reversed(list(statement.find_all(exp.Anonymous, exp.NextDay, exp.DateTrunc, exp.TimestampTrunc))):
             held = cast(exp.Expression, call)
-            if isinstance(held, exp.NextDay):  # WR-972
+            if isinstance(held, (exp.DateTrunc, exp.TimestampTrunc)):
+                # a unit trunc or date_trunc doesn't take is NULL with ANSI on too (WR-1211): DuckDB stopped with
+                # 'extract specifier "BOGUS" not recognized', and read trunc(d, 'Q') as QUARTER
+                _unknown_trunc_unit(held, statement, wrap)
+            elif isinstance(held, exp.NextDay):  # WR-972
                 # inside try() a day name it doesn't know is NULL, as Spark SQL's (TRY refuses an ERROR())
                 _dated(held if held is statement else wrap(held, _TRY_NEXT_DAY if _inside_try(held) else _ANSI_NEXT_DAY,
                                                            [held.this, held.expression]))
@@ -565,7 +606,10 @@ def _spark_date_results(statement: exp.Expression, ansi: bool) -> exp.Expression
     ints = [cast(exp.Expression, n) for n in statement.find_all(*_SPARK_INTS, exp.Anonymous)
             if not isinstance(n, exp.Anonymous) or n.name.upper() == "WEEKDAY"]
     for node in ints:
-        if node is statement or (isinstance(node, exp.DateDiff) and node.args.get("unit") is not None):
+        # Databricks' dialect reads the two-argument datediff(end, start) with a DAY unit (WR-1210: it stayed a
+        # BIGINT there); timestampdiff and the three-argument spellings are a TimestampDiff, not a DateDiff
+        unit = node.args.get("unit") if isinstance(node, exp.DateDiff) else None
+        if node is statement or (unit is not None and unit.name.upper() != "DAY"):
             continue
         if isinstance(node.parent, exp.Cast) and node.parent.to.is_type(exp.DataType.Type.INT):
             continue
@@ -662,6 +706,14 @@ _ANON_TEMPLATES = {
                "kf_c -> RPAD(LEFT(ARRAY_TO_STRING(LIST_FILTER(kf_c[2:], (kf_v, kf_i) -> kf_v <> '0' AND kf_v <> kf_c[kf_i]), "
                "''), 3), 3, '0')))[1] END))[1]",
 }
+# Databricks SQL (ANSI on): a number past an unsigned 64-bit long stops, as Spark's NumberConverter does with ANSI
+# on, where ANSI off saturates to all ones (WR-1217)
+_CONV_OVERFLOW = ("'[ARITHMETIC_OVERFLOW] Overflow in function conv(). If necessary set ansi_mode to false to bypass "
+                  "this error.'")
+_ANSI_CONV = _ANON_TEMPLATES["CONV"].replace("'u': LEAST(LIST_REDUCE(", "'u': (LIST_TRANSFORM([LIST_REDUCE(").replace(
+    "0::HUGEINT), 18446744073709551615)", "0::HUGEINT)], kf_o -> CASE WHEN kf_o > 18446744073709551615 "
+    f"THEN CAST(ERROR({_CONV_OVERFLOW.replace('{', '{{').replace('}', '}}')}) AS HUGEINT) ELSE kf_o END))[1]")
+assert _ANSI_CONV.count("kf_o") == 3
 _BROUND_PLACES = 400  # past this many places either way, a DOUBLE or DECIMAL rounds to itself or to 0
 
 
@@ -1327,6 +1379,10 @@ def _spark_functions(databricks: bool, statement: exp.Expression) -> exp.Express
                 node.replace(exp.Not(this=exp.paren(_from_template(_EXISTS, [args[0], negated]))))
             elif name == "PMOD" and len(args) == 2:
                 node.replace(_pmod(args[0], args[1]))
+            elif name == "CONV" and databricks and len(args) == 3:
+                written = _from_template(_ANSI_CONV, args)
+                written.meta[SPARK_FUNCTION] = name
+                node.replace(written)
             elif name in _ANON_TEMPLATES and len(args) == _arity(_ANON_TEMPLATES[name]):
                 written = (_from_template_once if name in _ARRAY_SETS else _from_template)(_ANON_TEMPLATES[name], args)
                 written.meta[SPARK_FUNCTION] = name  # spark_decimals types pmod by Spark's Remainder rule
@@ -1385,10 +1441,11 @@ def _written_text(arg: str) -> str | None:
 # Text that isn't one JSON document is read as Spark's Jackson reads it: its first value (an object or
 # array ending at the earliest closing bracket that makes it valid), any text after that ignored; text with
 # no such value is NULL.
-_FIRST_JSON = ("CASE WHEN JSON_VALID(fj_arg0) THEN fj_arg0 ELSE (LIST_TRANSFORM(LIST_FILTER("
-               "RANGE(1, LENGTH(fj_arg0) + 1), fj_i -> SUBSTRING(fj_arg0, fj_i, 1) IN ('}', ']') "
-               "AND JSON_VALID(LEFT(fj_arg0, fj_i)) AND REGEXP_MATCHES(fj_arg0, '^\\s*[\\{\\[]')), "
-               "fj_i -> LEFT(fj_arg0, fj_i)))[1] END")
+# The text is read once (kf_fj), so get_json_object of get_json_object grows linearly (WR-1308).
+_FIRST_JSON = ("(LIST_TRANSFORM([fj_arg0], kf_fj -> CASE WHEN JSON_VALID(kf_fj) THEN kf_fj ELSE (LIST_TRANSFORM("
+               "LIST_FILTER(RANGE(1, LENGTH(kf_fj) + 1), fj_i -> SUBSTRING(kf_fj, fj_i, 1) IN ('}', ']') "
+               "AND JSON_VALID(LEFT(kf_fj, fj_i)) AND REGEXP_MATCHES(kf_fj, '^\\s*[\\{\\[]')), "
+               "fj_i -> LEFT(kf_fj, fj_i)))[1] END))[1]")
 
 
 # get_json_object with one [*] in its path, as Spark's JsonPathParser writes what it matches: nothing is NULL,
@@ -1404,11 +1461,18 @@ _JSON_WILDCARD = ("(LIST_TRANSFORM([json_extract(fj_arg0, kf_path)], kf_m -> CAS
                   "ELSE '[' || ARRAY_TO_STRING(LIST_TRANSFORM(kf_m, kf_x -> CAST(kf_x AS VARCHAR)), ',') || ']' END))[1]")
 
 
+# A JSON null that is the whole document, or an array's element, is the text 'null' in Spark's get_json_object
+# (an object's null field is NULL); DuckDB's ->> gives NULL for each (WR-1308). The text is read once.
+_JSON_NULL_AS_TEXT = ("(LIST_TRANSFORM([fj_arg0], kf_gj -> CASE WHEN json_type(kf_gj, kf_path) = 'NULL' THEN 'null' "
+                      "ELSE kf_gj ->> kf_path END))[1]")
+
+
 def _spark_json_paths(statement: exp.Expression, databricks: bool = False) -> None:
     """get_json_object(json, path) with a path written as text, as Spark reads both: the path by Spark's
     rules (one Spark doesn't read, such as 'a' or '', is NULL, where DuckDB reads its own way), and the
     text through _FIRST_JSON (DuckDB stops on text that isn't JSON; Spark gives NULL)."""
-    for node in list(statement.find_all(exp.JSONExtractScalar)):
+    # innermost first: an outer call copies its argument, so an inner call must be rewritten before (WR-1308)
+    for node in reversed(list(statement.find_all(exp.JSONExtractScalar))):
         args = node.meta.get("fd_spark_args")
         if node.meta.get("fd_spark_name") != "get_json_object" or not args or len(args) != 2:
             continue
@@ -1424,6 +1488,8 @@ def _spark_json_paths(statement: exp.Expression, databricks: bool = False) -> No
             new = _with_args(_JSON_WILDCARD.replace("kf_path", _sql_string(path)), [text])
         elif path is None:
             new = exp.Cast(this=exp.Null(), to=exp.DataType.build("VARCHAR"))
+        elif path == "$" or path.endswith("]"):
+            new = _with_args(_JSON_NULL_AS_TEXT.replace("kf_path", _sql_string(path)), [text])
         else:
             new = exp.JSONExtractScalar(this=text, expression=exp.Literal.string(path))
         new.meta.update(spark_sql_names.kept(node))
@@ -1471,7 +1537,8 @@ def _spark_lambdas(statement: exp.Expression) -> None:
                 continue   # a struct field (x.i), a lambda's own argument, an alias or a struct key
             else:
                 target = ident
-            target.replace(exp.paren(exp.Sub(this=ident.copy(), expression=exp.Literal.number(1))))
+            # an int in Spark (DuckDB's index is a BIGINT): typeof(transform(a, (x, i) -> i)) is array<int>
+            target.replace(exp.cast(exp.Sub(this=ident.copy(), expression=exp.Literal.number(1)), "INTEGER"))
 
 
 _T = exp.DataType.Type
@@ -1517,9 +1584,14 @@ def _from_json_value(v: str, dtype: exp.DataType, depth: int) -> str:
         return (f"CASE WHEN json_type({v}) = 'VARCHAR' THEN TRY_CAST(({v}) ->> '$' AS TIMESTAMPTZ) "
                 f"WHEN json_type({v}) IN ('BIGINT', 'UBIGINT') THEN TRY(TO_TIMESTAMP(({v})::VARCHAR::BIGINT)) END")
     if t == _T.ARRAY and len(dtype.expressions) == 1:
-        element = f"fj_e{depth}"
-        inner = _from_json_value(element, dtype.expressions[0], depth + 1)
-        return f"CASE WHEN json_type({v}) = 'ARRAY' THEN LIST_TRANSFORM(CAST({v} AS JSON[]), {element} -> {inner}) END"
+        # An element that fails to read makes the whole array NULL, as Spark's reader does (WR-1215): [1, {"a": 3}]
+        # as ARRAY<INT> is NULL, not [1, NULL]. The same form as _spark_json_value's.
+        e, x, items = f"fj_e{depth}", f"fj_x{depth}", f"fj_l{depth}"
+        inner = _from_json_value(e, dtype.expressions[0], depth + 1)
+        read = f"LIST_TRANSFORM(CAST({v} AS JSON[]), {e} -> {{'j': {e}, 'v': {inner}}})"
+        return (f"CASE WHEN json_type({v}) = 'ARRAY' THEN (LIST_TRANSFORM([{read}], {items} -> CASE WHEN "
+                f"LIST_BOOL_OR(LIST_TRANSFORM({items}, {x} -> {_failed(f'{x}.j', f'{x}.v')})) THEN NULL "
+                f"ELSE LIST_TRANSFORM({items}, {x} -> {x}.v) END))[1] END")
     if t == _T.STRUCT:
         return f"CASE WHEN json_type({v}) = 'OBJECT' THEN {_from_json_struct(v, dtype, depth)} END"
     raise ValueError(f"from_json can't read a {dtype.sql('databricks')} field on this PC, so nothing ran. "
@@ -1569,23 +1641,32 @@ def _from_json_schema(schema: exp.Expression) -> exp.DataType:
         raise ValueError("from_json's schema must be written out as text (such as 'a INT, b STRING') to run on "
                          "this PC, so nothing ran.")
     ddl = schema.name.strip()
-    try:
+    error: Exception | None = None
+    dtype, whole = None, False
+    # A type ('ARRAY<INT>') first, then a field list ('a INT'): 'map INT' reads as a type only in part (a field
+    # named map), so the field list is tried whenever the type doesn't take the whole text.
+    for text in (ddl, f"STRUCT<{ddl}>"):
         try:
-            text = ddl
-            dtype = exp.DataType.build(text, dialect="databricks")
-        except (ParseError, TokenError, ValueError):
-            text = f"STRUCT<{ddl}>"
-            dtype = exp.DataType.build(text, dialect="databricks")
-        whole = _ddl_signature(text) == _ddl_signature(dtype.sql("databricks")) and (
-            text == ddl or not _top_level_colon(ddl))  # Spark's field list is 'a INT', not 'a: INT'
-    except (ParseError, TokenError, ValueError) as exc:
-        raise ValueError(f"from_json's schema {ddl!r} couldn't be read here, so nothing ran.") from exc
+            built = exp.DataType.build(text, dialect="databricks")
+        except (ParseError, TokenError, ValueError) as exc:
+            error = error or exc
+            continue
+        dtype = dtype or built
+        if _ddl_signature(text) == _ddl_signature(built.sql("databricks")) and (
+                text == ddl or not _top_level_colon(ddl)):  # Spark's field list is 'a INT', not 'a: INT'
+            dtype, whole = built, True
+            break
+    if dtype is None:
+        raise ValueError(f"from_json's schema {ddl!r} couldn't be read here, so nothing ran.") from error
     if not whole and (dtype.this != _T.STRUCT or dtype.expressions):  # struct<> is refused for having no fields
         # sqlglot reads a struct's fields leniently: 'a INT, b' and 'a INT b INT' came back as just a, and the
         # rest was dropped without a word. Spark stops on such a schema (ParseException).
         raise ValueError(f"from_json's schema {ddl!r} isn't a schema Spark reads. Spark stops on it, so nothing "
                          "ran here either. Write each field as a name and a type, with commas between them, "
                          "such as 'a INT, b STRING'.")
+    for field in dtype.find_all(exp.ColumnDef):  # a field named map or struct reads back only when quoted
+        if isinstance(field.this, exp.Identifier):
+            field.this.set("quoted", True)
     return dtype
 
 
@@ -1630,8 +1711,9 @@ def _from_json_template(schema: exp.Expression) -> str:
     else:
         raise ValueError(f"from_json reads a STRUCT or ARRAY schema on this PC, not {dtype.sql('databricks')}, "
                          "so nothing ran.")
-    return ("(LIST_TRANSFORM([CAST(fj_arg0 AS VARCHAR)], fj_t -> CASE WHEN fj_t IS NULL OR TRIM(fj_t) = '' THEN NULL "
-            f"ELSE (LIST_TRANSFORM([TRY_CAST(fj_t AS JSON)], fj_j -> {body}))[1] END))[1]")
+    # cast to the schema's type, so what reads it (to_json, WR-1214) can tell its type through the error() branches
+    return ("CAST((LIST_TRANSFORM([CAST(fj_arg0 AS VARCHAR)], fj_t -> CASE WHEN fj_t IS NULL OR TRIM(fj_t) = '' THEN NULL "
+            f"ELSE (LIST_TRANSFORM([TRY_CAST(fj_t AS JSON)], fj_j -> {body}))[1] END))[1] AS {duckdb_sql(dtype)})")
 
 
 # Spark 3.5's from_json (JsonToStructs over JacksonParser and FailureSafeParser), for spark.sql and %%sql
@@ -2482,6 +2564,9 @@ def concat_part(value: str) -> str:
             f"ELSE {v} END))[1]")
 
 
+DAYS_AS_TEXT = "kf_days_as_text"
+
+
 def _time_difference_text(source: exp.Expression) -> exp.Expression | None:
     """CAST(a - b AS STRING) of timestamps or dates, as Spark writes the interval it is: a timestamp minus a
     timestamp or a date is DAY TO SECOND (INTERVAL '1 03:04:05' DAY TO SECOND), a date minus a date is DAY
@@ -2492,6 +2577,7 @@ def _time_difference_text(source: exp.Expression) -> exp.Expression | None:
         source = source.this
     if not isinstance(source, exp.Sub):
         return None
+    source.meta[DAYS_AS_TEXT] = True  # its days are written out here, so spark_decimals leaves them a number
     operands = [source.this, source.expression]
     found = [spark_intervals.time_operand(o) for o in operands]
     if "other" in found:
@@ -3682,6 +3768,26 @@ class KfDuckDB(DuckDB):
             return super()._parse_expression()
 
     class Generator(DuckDB.Generator):  # type: ignore[misc,valid-type]  # sqlglot sets Generator per dialect at run time
+        TRANSFORMS = {**DuckDB.Generator.TRANSFORMS, exp.Lateral: lambda self, e: self.kf_lateral_sql(e)}
+
+        def kf_lateral_sql(self, expression: exp.Lateral) -> str:
+            """LATERAL VIEW [OUTER] posexplode(array) t AS pos, col: the position is Spark's int, and OUTER is a LEFT
+            JOIN, so an empty or NULL array gives one row with the position NULL too, as in Spark (WR-1301).
+            sqlglot's own form numbers that row 0 and types the position as a bigint."""
+            this, alias = expression.this, expression.args.get("alias")
+            if not (expression.args.get("view") and type(this) is exp.Posexplode and alias is not None
+                    and len(alias.columns) == 2):
+                base = DuckDB.Generator.TRANSFORMS.get(exp.Lateral)  # sqlglot's own LATERAL VIEW forms
+                return base(self, expression) if base else super().lateral_sql(expression)
+            pos, col = alias.columns
+            rows = exp.select(exp.alias_(exp.cast(exp.column(pos.copy()) - 1, "INT"), pos.copy()), exp.column(col.copy())) \
+                .from_(exp.Unnest(expressions=[this.this], offset=True,
+                                  alias=exp.TableAlias(this=exp.to_identifier("kf_px"), columns=[col.copy(), pos.copy()])))
+            joined = exp.Lateral(this=rows.subquery(alias.this.copy() if alias.this else None))  # v.pos reads it
+            if expression.args.get("outer"):
+                return self.sql(exp.Join(this=joined, side="LEFT", on=exp.true()))
+            return self.sql(exp.Join(this=joined, kind="CROSS"))
+
         def lambda_sql(self, expression: exp.Lambda, arrow_sep: str = "->", wrap: bool = True) -> str:
             if not expression.args.get("colon"):
                 expression = expression.copy()
@@ -3877,7 +3983,7 @@ def duckdb_sql(statement: exp.Expr) -> str:
     here that is a ValueError instead, and nothing runs (#1253)."""
     try:
         statement = _window_chains_resolved(statement)
-        statement = _read_once_forms(statement)
+        statement = spark_complex.own_lambda_fields_in_having(_read_once_forms(statement))
         _bracketed_concats(statement)
         _own_lambda_names(statement)
         if duckdb_major() >= 2:  # DuckDB 1.5 binds a volatile key, and sorts by the key as written

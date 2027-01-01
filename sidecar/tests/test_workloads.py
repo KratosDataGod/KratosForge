@@ -126,11 +126,11 @@ def test_downstream_and_products_are_shown_as_declared(svc, project):
 
 def _inject(svc, monkeypatch, env, rows=None, error=None, deployments=None):
     """Make one environment's run log answer with these rows, or fail with this error."""
-    real_runs, real_store = svc.meta_runs, svc._store
+    real_runs, real_store = svc.meta_runs_by_entity, svc._store
 
-    def runs(e, limit=100):
+    def runs(e, limit=100, **kw):
         if e != env:
-            return real_runs(e, limit)
+            return real_runs(e, limit, **kw)
         if error:
             raise error
         return [dict(r) for r in rows or []]
@@ -143,7 +143,7 @@ def _inject(svc, monkeypatch, env, rows=None, error=None, deployments=None):
                                                        "source_env": pl.String, "at": pl.String})
         return types.SimpleNamespace(meta=lambda table: frame)
 
-    monkeypatch.setattr(svc, "meta_runs", runs)
+    monkeypatch.setattr(svc, "meta_runs_by_entity", runs)
     monkeypatch.setattr(svc, "_store", store)
 
 
@@ -362,7 +362,7 @@ def test_owners_assigned_on_this_pc_and_declared_ones_win(svc, project):
     assert [h["field"] for h in out["assignment_history"]].count("technical_owner") == 1
     assert [r["name"] for r in svc.workloads_list(view="mine")["rows"]] == ["Daily load"]
     entity = model.meta_id("proj", sorted(project.entities)[0])
-    with pytest.raises(ValueError, match="entity file"):
+    with pytest.raises(ValueError, match=r"is set in [^ ]*entities/[^ ]+\.toml, so change it there"):
         svc.workload_assign(entity, {"technical_owner": "someone"})
     svc.workload_assign(entity, {"business_contact": "Dana"})  # project.toml has no contacts: allowed
     with pytest.raises(ValueError):

@@ -142,8 +142,9 @@ def test_position_1_is_the_first_character():
 
 
 def test_regexp_extract_takes_group_1_by_default_and_up_to_9():
-    with pytest.raises(ValueError, match="asks for group 1, and the pattern has 0 groups"):
-        written("SELECT regexp_extract('abc', 'b')")
+    with pytest.raises(Exception, match="asks for group 1, and the pattern has 0 groups"):  # a row that matches
+        run("SELECT regexp_extract('abc', 'b')")
+    assert run("SELECT regexp_extract('abc', 'z')") == ""  # WR-1361: no match is '', as in Spark
     written(f"SELECT regexp_extract('{'a' * 9}', '{'(a)' * 9}', 9)")
     assert run("SELECT regexp_extract('a1', '([a-z])([0-9])')") == "a"
 

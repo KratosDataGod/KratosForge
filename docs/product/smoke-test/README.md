@@ -2,7 +2,7 @@
 
 The live test ([Live testing on your tenant](../../live-testing.md)) checks sign-in, the Fabric API, OneLake and Delta. The smoke test (PB-002) goes further. It runs ten core flows of the app on a real tenant, which is the evidence a launch to about 5,000 people needs. Part of each flow runs unattended from the command line, and a person ticks the rest in the app.
 
-Each run's results are filed as `results-<date>.md` beside this page, such as [Run 11's](results-2026-11-17.md).
+Each run's results are filed as `results-<date>.md` beside this page, such as [Run 11's](results-2026-11-17.md). The [7 and 8 December run](results-2026-12-08.md) covers all 144 features of the inventory, not only the flows.
 
 It runs on a **workspace set aside for tests**, never on a production workspace or on the capacity that hosts one. It writes only through the live test and, with `--platform`, the platform flows. Both use the live test's guards and clean up after themselves (see [Before you start](../../live-testing.md#before-you-start)):
 
@@ -23,7 +23,7 @@ fabric-desktop smoke-test --workspace <workspace id> --run-in-fabric        # as
 - `--run-in-fabric` also runs the test notebook in Fabric (flow 6), which spends Spark capacity. Without it, that step is skipped.
 - `--platform` adds the central platform flows 11 to 16, 18 and 19 (see [The platform flows](#the-platform-flows-11-to-16)).
 - `--warehouse <warehouse id>` adds flow 17, the warehouse live check (see [Flow 17](#flow-17-the-warehouse-live-check)).
-- `--yes` skips the question. `--out` picks the results folder (default `smoke-test-results`).
+- `--yes` skips the question. Run with no terminal to answer in (a CI runner, a remote session), it never opens a sign-in window: sign in to KratosForge on that PC first, or a token it can't get without a window fails its step at once. Each step's name is printed as it starts, so a run that stops says where. `--out` picks the results folder (default `smoke-test-results`).
 - The exit code is 0 when every automated step passed, 1 when one failed, and 2 when it wasn't run.
 
 The run takes about 10 minutes, or up to 40 with `--run-in-fabric`. The by-hand part takes about an hour.
@@ -35,7 +35,7 @@ It writes `smoke-test-results/<run id>/summary.md` and `smoke.json`, with the li
 | # | Flow | Features | Automated | By hand |
 | --- | --- | --- | --- | --- |
 | 1 | Install from the Preview release and start the engine | FEAT-SHL-01, FEAT-SHL-09 | The engine's version; DuckDB, Polars, delta-rs and PyArrow load | Install the Preview on a clean PC, start the app, check Settings › About |
-| 2 | Sign in with Microsoft's Fabric CLI client, no app registration | FEAT-AUTH-01 | No App ID set; tokens for Fabric and OneLake. Tokens for Azure SQL (warehouse queries) and Kusto (warehouse Monitoring) are recorded but don't fail the flow, since those may need an app registration ([permissions](../../permissions.md)) | Sign in and out from the app |
+| 2 | Sign in with Microsoft's Fabric CLI client, no app registration | FEAT-AUTH-01 | No App ID set; tokens for Fabric and OneLake. Tokens for Azure SQL (warehouse queries) and Kusto (warehouse Monitoring) come from Microsoft's Azure CLI sign-in app for the same account; they are recorded but don't fail the flow, since a policy may block that app ([permissions](../../permissions.md)) | Sign in and out from the app |
 | 3 | List workspaces and open a lakehouse in the catalog | FEAT-FAB-02, FEAT-ONE-01 | The test workspace is in your workspace list; its items are listed | Open a lakehouse in Workspaces |
 | 4 | Create a lakehouse; refuse an invalid name | FEAT-FAB-03 | `1 bad name` is refused before Fabric is called; the live test creates and reads a schema-enabled lakehouse | The refusal and suggestion in Create › Lakehouse |
 | 5 | Notebook on the PC writes a table to OneLake | FEAT-NB-02, FEAT-ONE-05 | The live test's OneLake file and Delta checks, two writers at once through the notebook write path, a write lease on OneLake refusing a second writer, and a MERGE that keeps the table in the Fabric-safe profile (PB-003) | Run a notebook's cells on This PC and write a table |

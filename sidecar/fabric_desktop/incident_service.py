@@ -180,17 +180,25 @@ class IncidentMixin:
                 for a_id, a in self.workload_store.assignments().items()  # type: ignore[attr-defined]
                 if a_id.startswith(f"meta:{mesh_mod.project_name(project)}:") and a.get("criticality")}
         evaluated: set[str] = set()
+        unseen: set[str] = set()
         not_set_up = ""
+        specs = {n: e.spec for n, e in project.entities.items()}
         try:
-            runs = self.meta_runs(env, 2000)  # type: ignore[attr-defined]
+            runs = self.meta_runs_by_entity(env, evaluate.runs_needed(specs))  # type: ignore[attr-defined]
         except Exception as exc:  # noqa: BLE001 - can't read it: that is the finding, unless it isn't set up
             signals, not_set_up = evaluate.unreadable(env, exc)
         else:
-            specs = {n: e.spec for n, e in project.entities.items()}
+            unseen = evaluate.unseen(mesh_mod.project_name(project), specs, runs)
+            try:
+                since: dict[str, str] | None = self.meta_promised_since(env)  # type: ignore[attr-defined]
+            except Exception as exc:  # noqa: BLE001 - no reference: never-loaded tables aren't late, and late incidents stay
+                _log.warning("Couldn't read when %s's promises were promoted; its late incidents stay as they are: %s",
+                             env, describe(exc))
+                since = None
             signals = evaluate.signals(mesh_mod.project_name(project), specs, runs, env, criticality=crit,
                                        team=mesh_mod.identity(project)["team"],
-                                       promises=mesh_mod.promises(project))
-            evaluated |= evaluate.WORKLOAD_KINDS
+                                       promises=mesh_mod.promises(project), promised_since=since)
+            evaluated |= evaluate.WORKLOAD_KINDS if since is not None else evaluate.WORKLOAD_KINDS - {"late"}
         try:
             signals += evaluate.agent_signals(read_status(log.backend), env)
             evaluated.add("agent_offline")
@@ -205,7 +213,7 @@ class IncidentMixin:
         outbox = Outbox(self.root / "alerts_outbox.sqlite") if notify else None  # type: ignore[attr-defined]
         url = self._settings().get("teams_webhook", "") if notify else ""  # type: ignore[attr-defined]
         post = self._notice_post() if notify else None  # type: ignore[attr-defined]  # Teams, a flow or email
-        changes = log.sync(signals, evaluated=evaluated, by=f"KratosForge ({self._incident_user()})")
+        changes = log.sync(signals, evaluated=evaluated, by=f"KratosForge ({self._incident_user()})", unseen=unseen)
         out: dict[str, Any] = {"env": env, "evaluated": bool(evaluated & evaluate.WORKLOAD_KINDS), "signals": len(signals),
                                "changes": [{"change": c["change"], "id": c["incident"]["id"], "title": c["incident"]["title"]}
                                            for c in changes]}

@@ -195,6 +195,7 @@ def dbx_exercise(tmp_path):
     root = tmp_path / "packs"
     shutil.copytree(registry.ROOT, root)
     for part in ("exercises", "grading"):
+        shutil.rmtree(root / PACK / part / "E22", ignore_errors=True)   # the pack's own E22, replaced by the copy
         shutil.copytree(root / "dp-700" / part / "E36", root / PACK / part / "E22")
     path = root / PACK / "exercises" / "E22" / "exercise.json"
     base = json.loads(path.read_text(encoding="utf-8"))

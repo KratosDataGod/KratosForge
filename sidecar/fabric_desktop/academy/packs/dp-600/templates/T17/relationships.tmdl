@@ -1,0 +1,11 @@
+relationship 0f17aa10-1c2d-4e3f-8a4b-000000000060
+	fromColumn: Sales.OrderDate
+	toColumn: Date.Date
+
+relationship 0f17aa10-1c2d-4e3f-8a4b-000000000061
+	fromColumn: 'Exchange Rate'.Date
+	toColumn: Date.Date
+
+relationship 0f17aa10-1c2d-4e3f-8a4b-000000000062
+	fromColumn: 'Exchange Rate'.CurrencyCode
+	toColumn: Currency.Code

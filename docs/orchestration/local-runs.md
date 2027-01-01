@@ -18,6 +18,8 @@ This is Preview. The behaviour follows Microsoft's Data Factory documentation an
 | Copy, Stored procedure, Delete, Web, Webhook | Don't run. Give a mock for each one the run reaches. |
 | Dataflow Gen2, Spark job definition, semantic model refresh, Outlook, Teams, KQL and other Fabric-only activities, and unknown types | Don't run. Give a mock, or run the pipeline in Fabric. |
 
+**How much ran for real.** A passing run doesn't mean every activity ran. Each run's record has `real`: of the activities that ran, `ran` counts them, `real` counts those that ran on this PC, `mocked` names those that used a mock, and `inactive` names those marked inactive, which don't run. A ForEach's activities count once however many times they loop, and a child pipeline's activities count as the run's own. An activity a condition skipped, or that never started, isn't one that ran, because Fabric wouldn't have run it either: `skipped` only counts them. The run's notes say it in words, for example "3 of 5 activities ran for real on this PC. Mocked, so they didn't run: Ingest orders, Refresh model. Skipped by a condition or not reached: 2." The run view, the pipeline's Runs tab, Monitor, the command line and a PC schedule's result say it too. The count doesn't change whether the run passed or failed.
+
 Before anything starts, the run checks every activity it could reach, nested ones and child pipelines included. One activity that can't run here and has no mock refuses the whole run, with the activity and the reason. The pipeline's own checks ([pipeline definitions](pipeline-definitions.md)) must pass too, and every parameter without a default needs a value.
 
 ## Mocks
@@ -153,7 +155,7 @@ They take definitions as text, up to 1 MB. In the app, the **Pipelines** page ru
 
 ## Schedules
 
-A pipeline in a `<name>.DataPipeline` folder can run on a schedule on this PC. Windows Task Scheduler starts each run, like the notebook schedules: the app can be closed, but the PC must be on and you signed in to Windows.
+A pipeline in a `<name>.DataPipeline` folder can run on a schedule on this PC. Windows Task Scheduler starts each run, like the notebook schedules: the app can be closed, but the PC must be on and you signed in to Windows. Add one with the `fabric-desktop pipeline schedule` command ([how to run a command on a PC](../install.md#use-the-command-line)).
 
 ```powershell
 fabric-desktop pipeline schedule .\pl_orders_daily.DataPipeline --at 06:00 --mocks .\mocks.json --param region=emea

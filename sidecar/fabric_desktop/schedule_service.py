@@ -124,8 +124,9 @@ def _pid_alive(pid: Any, identity: Any = None) -> bool:
 
 
 def _run_thread_alive(run_id: str) -> bool:
-    """Whether the thread running a local pipeline run (pipeline_service's pipeline-run-<id>) is alive."""
-    name = f"pipeline-run-{run_id[:8]}"
+    """Whether the thread running a local pipeline run (pipeline_service's pipeline-run-<id>) is alive. The
+    whole id, so another run whose id starts the same way can't keep this one waiting."""
+    name = f"pipeline-run-{run_id}"
     return any(t.name == name and t.is_alive() for t in threading.enumerate())
 
 
@@ -489,7 +490,10 @@ class ScheduleMixin:
         record = self.pipeline_run_status(rid)  # type: ignore[attr-defined]  # with error messages
         acts = record.get("activities") or []
         mocked = sum(1 for a in acts if a.get("executed_by") == "mock")
-        what = f"{len(acts)} activit{'y' if len(acts) == 1 else 'ies'}" + (f", {mocked} mocked" if mocked else "")
+        how = record.get("real") if isinstance(record.get("real"), dict) else None
+        # How much ran for real (WR-1290); a record from before that count says how many were mocked.
+        what = (f"{how['real']} of {how['ran']} activit{'y' if how['ran'] == 1 else 'ies'} ran for real" if how and how.get("ran")
+                else f"{len(acts)} activit{'y' if len(acts) == 1 else 'ies'}" + (f", {mocked} mocked" if mocked else ""))
         if record["state"] == "succeeded":
             return {"status": "ok", "message": f"{record['pipeline']} succeeded: {what}", "run_id": rid}
         failed = next((a for a in acts if a.get("state") == "failed"), None)

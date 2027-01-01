@@ -8,6 +8,7 @@ import time
 import pytest
 
 from fabric_desktop.notebook import Kernel
+from tests.cpu_time import gc_paused
 
 
 @pytest.fixture(autouse=True)
@@ -30,11 +31,12 @@ def spark():
     ("SELECT x FROM VALUES (1) t(x) WHERE x < 1e999", "1e999"),
 ])
 def test_a_double_literal_past_its_range_is_refused_as_spark_refuses_it(spark, query, shown):
-    started = time.thread_time()
-    with pytest.raises(ValueError, match=rf"\[INVALID_NUMERIC_LITERAL_RANGE\] Numeric literal {re.escape(shown)} is outside "
-                                         r"the valid range for double"):
-        spark.sql(query).collect()
-    assert time.thread_time() - started < 2
+    with gc_paused():
+        started = time.thread_time()
+        with pytest.raises(ValueError, match=rf"\[INVALID_NUMERIC_LITERAL_RANGE\] Numeric literal {re.escape(shown)} is outside "
+                                             r"the valid range for double"):
+            spark.sql(query).collect()
+        assert time.thread_time() - started < 2
 
 
 @pytest.mark.parametrize("query, value", [
@@ -58,9 +60,10 @@ def test_a_long_number_with_no_exponent_is_checked_in_linear_time(digits):
     from fabric_desktop import sql
     from sqlglot import exp
     statement = exp.select(exp.Literal.number("1" * digits))
-    started = time.thread_time()
-    sql._no_out_of_range_doubles(statement)
-    assert time.thread_time() - started < 1
+    with gc_paused():
+        started = time.thread_time()
+        sql._no_out_of_range_doubles(statement)
+        assert time.thread_time() - started < 1
 
 
 @pytest.mark.parametrize("exponent, refused", [

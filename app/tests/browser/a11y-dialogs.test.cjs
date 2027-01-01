@@ -15,6 +15,7 @@ const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs")
 // axe covers dialogs: notebook-files.js:nbRenameWarning, notebook-files.js:nbFolderRefusal, notebook-files.js:nbFabricChangeGate
 // axe covers dialogs: notebook-files.js:nbOpenFileDialog, notebook-files.js:nbEditFromFabric, engines.js:engineSwitchDialog
 // axe covers dialogs: engines.js:engineRemoteDialog, home-notebooks.js:homeRunNotebooks, sqlplatform.js:sqlPlatformConfirm, sqlqueries.js:saveSqlQuery
+// axe covers dialogs: newsql.js:newSqlQueryDialog, newsql.js:newSqlQueryNeedsLakehouse
 // axe covers dialogs: schedules.js:editScheduleDialog, incidents.js:priorityIncident, meta.js:showGateError
 // axe covers dialogs: workloads.js:confirmWorkloadAction, platform.js:requestDialog, settings.js:usageDialog, settings.js:writeTestDialog
 // axe covers dialogs: settings.js:showMotionGallery, meta.js:newKeyTableDialog, meta.js:useKeyTableDialog, meta.js:pickEnvWorkspace
@@ -37,6 +38,7 @@ const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs")
 // axe covers dialogs: dataops.js:quarantinePanel, fabricstep.js:insertVOrderCell, governance.js:governancePolicy, mesh.js:keysPlatformCard
 // axe covers dialogs: platform.js:platformGlossaryTab, platform.js:requestTable, shortcuts.js:renderShortcuts
 // axe covers dialogs: whproject.js:whProjectDeploy, whproject.js:whProjectImport, whssms.js:ssmsNotFound, meta.js:maintainWarningDialog
+// axe covers dialogs: sqledit.js:sqlEditPickKeys, sqledit.js:sqlEditReviewDialog
 
 // "dialog: mode: finding" at 200% or in a contrast theme that needs more than a small fix (docs/ux/accessibility-zoom-contrast.md).
 const KNOWN_ZOOM_CONTRAST = new Set([]);
@@ -107,7 +109,10 @@ before(async () => {
         { kind: "added", position: 2, diff: ["+# Orders"] }] }),
       save_notebook: () => ({ saved: true }),
       notebook_publish_check: () => ({ changed: true, item_id: "i1", published_at: "2026-11-03T16:00:00Z",
-        fabric: [{ kind: "changed", position: 1, diff: ["-x = 1", "+x = 2"] }], mine: [{ kind: "changed", position: 2 }] }),
+        fabric: [{ kind: "changed", position: 1, diff: ["-x = 1", "+x = 2"] }], mine: [{ kind: "changed", position: 2 }],
+        preview: { kind: "python", local_module: [1], cells: [{ mark: "added", type: "code", source: "# KratosForge setup\n..." },
+          { position: 1, type: "code", language: "python", mark: "same", source: "from fabric_desktop import lakehouse" },
+          { position: 2, type: "code", language: "sql", mark: "changed", change: "python_sql", before: "%%sql\nSELECT 1", after: 'lakehouse.sql("SELECT 1")', after_type: "code" }] } }),
       notebook_fabric_check: () => ({ here: null, taken: false, cells: 4, lakehouse: { name: "LH_Bronze" }, notes: ["2 cells use %run, which runs here as a plain cell."] }),
       notebook_vorder_cell: () => ({ candidates: ["dbo.orders"] }),
       meta_replay: () => ({ status: "ok", rows_written: 2, held: 0, downstream: ["gold.sales"] }),
@@ -182,7 +187,7 @@ const CASES = [
   ["notebook-files.js:nbRenameWarning", "Moved, but some things didn't follow", () => {
     nbRenameWarning([{ notebook: "reports/Weekly", was: "Weekly", step: "schedule", error: "the schedule file is read-only" }]); }],
   ["notebook-files.js:nbFolderRefusal", "Can't delete reports", () => { nbFolderRefusal({ name: "reports" }, "It still holds 2 notebooks. Move or delete them first."); }],
-  ["notebook-files.js:nbFabricChangeGate", "Daily sales changed in Fabric", () => { nbFabricChangeGate(state.notebook); }],
+  ["notebook-files.js:nbFabricChangeGate", "Daily sales changed in Fabric", () => { nbFabricChangeGate(state.notebook, { publish: true }); }],  // with What Fabric will get
   ["notebook-files.js:nbOpenFileDialog", "Open a notebook file", () => {
     nbOpenFileDialog({ name: "orders.ipynb", path: "C:/Downloads/orders.ipynb", size: 4096 }, "{}", { name: "orders", cells: 4, code: 3, markdown: 1, outputs_dropped: true, notes: [] }); }],
   ["notebook-files.js:nbEditFromFabric", "Edit Daily load on this PC", () => {
@@ -196,6 +201,10 @@ const CASES = [
   ["sqlplatform.js:sqlPlatformConfirm", "Run on ANALYST_WH?", () => {
     sqlPlatformConfirm({ kind: "snowflake", connection: "profile:p:sf", name: "ANALYST_WH", where: "acme-dev", role: "ANALYST", warehouse: "ANALYST_WH" },
       { account: "acme-dev", role: "ANALYST", remember: true, warehouse: { name: "ANALYST_WH", state: "suspended", auto_suspend: 600 } }); }],
+  ["newsql.js:newSqlQueryDialog", "New SQL query", () => {
+    localStorage.setItem("kf.sql.recent", JSON.stringify([{ ref: { workspace_id: "w1", workspace_name: "Sales Dev", lakehouse_id: "lh1", name: "Sales_LH" }, at: Date.now() }]));
+    newSqlQueryDialog(); }],
+  ["newsql.js:newSqlQueryNeedsLakehouse", "New SQL query", () => { localStorage.removeItem("kf.sql.recent"); newSqlQueryNeedsLakehouse(); }],
   ["sqlqueries.js:saveSqlQuery", "Save query", () => { saveSqlQuery({ kind: "lakehouse", name: "LH_Bronze" }, { name: "Query 1", sql: "SELECT 1" }, true); }],
   ["schedules.js:editScheduleDialog", "Edit the schedule for Daily sales", () => {
     editScheduleDialog({ title: "Edit the schedule for Daily sales", text: "Every day at 06:00", fabric: false, signedOut: false,
@@ -276,6 +285,14 @@ const CASES = [
   ["sqlchanges.js:whChangeConfirm", "Change WH_Sales?", () => {
     whChangeConfirm({ name: "WH_Sales", kind: "warehouse", workspace_id: "w1" },
       { statements: [{ statement: "UPDATE dbo.orders SET x = 1", permission: "warehouse_write", reason: "Changes rows" }, { statement: "SELECT 1", permission: "warehouse_read" }] }); }],
+  ["sqledit.js:sqlEditPickKeys", "Which columns pick out one row of dbo.orders?", () => {
+    sqlEditPickKeys({ name: "WH_Sales", kind: "warehouse", workspace_id: "w1", item_id: "wh1" }, { table: "dbo.orders",
+      columns: [{ name: "order_id", key: true, edit: true }, { name: "status", key: true, edit: true }, { name: "weight", key: false, edit: true }] }); }],
+  ["sqledit.js:sqlEditReviewDialog", "Review 2 changes to dbo.orders", () => {
+    sqlEditReviewDialog({ name: "WH_Sales", kind: "warehouse", workspace_id: "w1" }, { grid_edit: { table: "dbo.orders",
+      statements: ["UPDATE [dbo].[orders] SET [status] = N'Shipped' WHERE [order_id] = 1042 AND [status] = N'Open'", "DELETE FROM [dbo].[orders] WHERE [order_id] = 1041"],
+      changes: ["Row with order_id 1042: status Open → Shipped", "Delete the row with order_id 1041"], unmatched: ["weight (float values can't be matched exactly)"] } },
+    { back: () => {}, openTab: () => {}, save: () => {} }); }],
   ["meta.js:createEnvWorkspace", "New workspace for Dev", () => { createEnvWorkspace("dev", state.meta.project); }],
   ["whproject.js:whProjectNewObject", "New object", () => {
     whProjectNewObject({ name: "WH_Sales", kind: "warehouse" }, { repo: "C:/repos/wh", folder: "WH_Sales" }, {}, () => {}); }],

@@ -79,11 +79,11 @@
         },
         {
           "id": "c",
-          "text": "Configure a Lakeflow Connect gateway"
+          "text": "Configure a Lakeflow Connect gateway and an ingestion pipeline for the file"
         },
         {
           "id": "d",
-          "text": "Build an Auto Loader stream"
+          "text": "Build an Auto Loader stream with a trigger that runs once on the folder"
         }
       ],
       "answer": [
@@ -91,9 +91,9 @@
       ],
       "explanation": "Databricks provides a UI to create a Unity Catalog managed table from a file.",
       "source": "https://docs.databricks.com/aws/en/volumes/volume-files",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.6-q4",
@@ -161,6 +161,317 @@
       "version": 1,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "2.6-q6",
+      "type": "single",
+      "stem": "Orders live in SQL Server and must reach Unity Catalog with change data capture and little code. Which ingestion method fits best?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A Lakeflow Connect database connector for SQL Server"
+        },
+        {
+          "id": "b",
+          "text": "Auto Loader reading nightly CSV exports of the orders table"
+        },
+        {
+          "id": "c",
+          "text": "A one-off file upload through the Add data UI"
+        },
+        {
+          "id": "d",
+          "text": "COPY INTO run directly against the SQL Server host"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Lakeflow Connect's database connectors cover SQL Server, MySQL and PostgreSQL and use change tracking and CDC for incremental loads.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.6-q7",
+      "type": "single",
+      "stem": "A SQL-only team loads new files from cloud storage every hour. Which option does Databricks recommend for scalable incremental ingestion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A materialized view that reads all files with a full refresh"
+        },
+        {
+          "id": "b",
+          "text": "A streaming table created with `CREATE STREAMING TABLE`"
+        },
+        {
+          "id": "c",
+          "text": "A view over the files that analysts query directly"
+        },
+        {
+          "id": "d",
+          "text": "A notebook that lists the folder and inserts every file again"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "For SQL users ingesting incrementally from cloud object storage, CREATE STREAMING TABLE is the recommended alternative to COPY INTO.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.6-q8",
+      "type": "single",
+      "stem": "A migration must backfill billions of existing files from cloud storage and then keep up with new ones. Which ingestion method is built for this scale?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The Add data upload page, which can process billions of files in one upload from storage"
+        },
+        {
+          "id": "b",
+          "text": "COPY INTO with a `FILES` list, which can name billions of files"
+        },
+        {
+          "id": "c",
+          "text": "Auto Loader, which can process billions of files for backfill and millions per hour"
+        },
+        {
+          "id": "d",
+          "text": "A JDBC read with numPartitions set to the number of files"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Auto Loader can process billions of files for migration or backfill and millions of files per hour for near real-time ingestion.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.6-q9",
+      "type": "single",
+      "stem": "A business user has a single Excel workbook to load once into a table. Which method is simplest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A Lakeflow Connect database connector, pointed at the workbook as if it were a database"
+        },
+        {
+          "id": "b",
+          "text": "Auto Loader in file notification mode, watching a folder on the user's laptop for the workbook"
+        },
+        {
+          "id": "c",
+          "text": "A Kafka topic that the workbook is published to, read by a continuous streaming pipeline"
+        },
+        {
+          "id": "d",
+          "text": "The create or modify table upload page, using a SQL warehouse or serverless compute"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The upload page creates a managed Delta table from local files, including one Excel file at a time; Excel needs a SQL warehouse, serverless compute or Databricks Runtime 17.1 and above.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/create-or-modify-table",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.6-q10",
+      "type": "single",
+      "stem": "A source has no managed connector, and the team needs custom parsing and full control over how records are processed. Which layer fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Structured Streaming, the most customizable layer"
+        },
+        {
+          "id": "b",
+          "text": "A managed source connector, the most customizable layer"
+        },
+        {
+          "id": "c",
+          "text": "The Add data UI, the most customizable layer"
+        },
+        {
+          "id": "d",
+          "text": "A standard view, the most customizable layer"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Databricks orders ingestion layers from most customizable (Structured Streaming) to most managed (managed connectors), and suggests moving down a layer only when needed.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.6-q11",
+      "type": "single",
+      "stem": "Auto Loader feeds a table where cost matters more than latency. How should it run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As a continuous stream with `Trigger.ProcessingTime`, so new files are listed and loaded all day"
+        },
+        {
+          "id": "b",
+          "text": "As a scheduled job with `Trigger.AvailableNow`, so compute runs only while files are processed"
+        },
+        {
+          "id": "c",
+          "text": "As a continuous stream in directory listing mode with a 1-second processing-time trigger for low latency"
+        },
+        {
+          "id": "d",
+          "text": "As an all-purpose cluster that is never terminated"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "If latency isn't critical and minimizing compute cost is the priority, Databricks suggests a triggered batch job with Trigger.AvailableNow. Continuous triggers in directory listing mode are especially costly.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/production",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.6-q12",
+      "type": "single",
+      "stem": "A latency-sensitive Auto Loader ingestion should notice new files as fast as possible with little setup. Which file discovery approach does Databricks suggest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Directory listing with a full listing of the bucket every few seconds"
+        },
+        {
+          "id": "b",
+          "text": "A manual job run each time someone sees a new file"
+        },
+        {
+          "id": "c",
+          "text": "File events, for low latency and simplicity"
+        },
+        {
+          "id": "d",
+          "text": "COPY INTO run in a loop with force set to true"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "For low latency and simplicity Databricks suggests file events; for very latency-sensitive applications, classic file notification mode.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/production",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.6-q13",
+      "type": "single",
+      "stem": "Engineers need to land PDF contracts and images under Unity Catalog governance before processing them. What should hold the files?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A Delta table with one STRING column per file"
+        },
+        {
+          "id": "b",
+          "text": "A materialized view defined over the cloud storage folder of files"
+        },
+        {
+          "id": "c",
+          "text": "The workspace's local driver disk"
+        },
+        {
+          "id": "d",
+          "text": "A Unity Catalog volume, which governs non-tabular data"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Volumes are Unity Catalog objects that govern non-tabular data in any format, including unstructured files.",
+      "source": "https://docs.databricks.com/aws/en/volumes/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.6-q14",
+      "type": "single",
+      "stem": "A team is choosing between managed connectors and custom code for a source that Databricks supports with a managed connector. Which benefit points to the managed connector?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Databricks maintains the source API integration over time and handles retries and schema evolution"
+        },
+        {
+          "id": "b",
+          "text": "Custom code becomes maintained by Databricks over time once it runs as a scheduled task in a Lakeflow Job"
+        },
+        {
+          "id": "c",
+          "text": "Managed connectors work without Unity Catalog, so no governance, grants or permissions need to be set up"
+        },
+        {
+          "id": "d",
+          "text": "Managed connectors copy data without using any compute, so ingestion has no compute cost at all"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Managed connectors offer source-specific authentication, CDC, edge-case handling, long-term API maintenance, automated retries and automated schema evolution.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.6-q15",
+      "type": "multiple",
+      "stem": "Which two sources are examples that Databricks gives for managed connectors? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Salesforce"
+        },
+        {
+          "id": "b",
+          "text": "CSV files landing in an S3 bucket"
+        },
+        {
+          "id": "c",
+          "text": "SQL Server"
+        },
+        {
+          "id": "d",
+          "text": "A one-off Excel file on a laptop"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "Databricks names enterprise applications like Salesforce and databases like SQL Server as managed connector sources. Files in cloud storage use Auto Loader or COPY INTO, and a local file uses the upload page.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

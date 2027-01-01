@@ -1,0 +1,48 @@
+/// Daily exchange rates: one row per day per currency, as units of that currency per 1 US dollar. In Q1 the EUR and JPY rates change on the 1st and the 16th of each month. From April they hold at the late-March rate. USD is always 1.
+table 'Exchange Rate'
+	lineageTag: 0f17aa10-1c2d-4e3f-8a4b-000000000040
+
+	/// The rate for the one day and one currency in context. Blank when there isn't exactly one rate.
+	measure 'Daily Rate' = SELECTEDVALUE('Exchange Rate'[Rate])
+		formatString: #,0.0000
+		isHidden
+		lineageTag: 0f17aa10-1c2d-4e3f-8a4b-000000000041
+
+	column Date
+		dataType: dateTime
+		isHidden
+		summarizeBy: none
+		sourceColumn: Date
+		lineageTag: 0f17aa10-1c2d-4e3f-8a4b-000000000042
+
+	column CurrencyCode
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: CurrencyCode
+		lineageTag: 0f17aa10-1c2d-4e3f-8a4b-000000000043
+
+	column Rate
+		dataType: double
+		isHidden
+		summarizeBy: none
+		sourceColumn: Rate
+		lineageTag: 0f17aa10-1c2d-4e3f-8a4b-000000000044
+
+	partition 'Exchange Rate' = m
+		mode: import
+		source =
+				let
+				    Days = List.Dates(#date(2026, 1, 1), 365, #duration(1, 0, 0, 0)),
+				    Steps = [EUR = {{0.90, 0.94}, {0.92, 0.96}, {0.88, 0.90}}, JPY = {{150, 155}, {148, 152}, {145, 150}}],
+				    RateFor = (code as text, d as date) as number =>
+				        if code = "USD" then 1
+				        else
+				            let
+				                MonthIndex = List.Min({Date.Month(d), 3}),
+				                HalfIndex = if Date.Month(d) > 3 or Date.Day(d) > 15 then 2 else 1
+				            in
+				                Record.Field(Steps, code){MonthIndex - 1}{HalfIndex - 1},
+				    Rows = List.Combine(List.Transform({"USD", "EUR", "JPY"}, (code) => List.Transform(Days, (d) => {d, code, RateFor(code, d)})))
+				in
+				    #table(type table [Date = date, CurrencyCode = text, Rate = number], Rows)

@@ -1,0 +1,70 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "quality.unique_key",
+  "version": "1.0.0",
+  "name": "Detect duplicate keys",
+  "description": "Checks that a key (one or more columns) is unique, quarantines every row of a duplicated key with how many times it appears, and stops the run when more fail than you allow.",
+  "category": "quality",
+  "tags": ["uniqueness", "duplicate keys", "primary key", "unique", "grain", "data quality"],
+  "purpose": "A table whose key isn't unique fans out every join that uses it and double counts every measure. Checking the grain before writing catches the problem where it starts.",
+  "learning_objectives": [
+    "State a table's grain as a key and test it.",
+    "Tell a uniqueness check (report) from deduplication (fix).",
+    "Quarantine every row of a duplicated key, not just the extras."
+  ],
+  "inputs": [{"name": "source", "kind": "dataframe", "description": "The data to check."}],
+  "outputs": [
+    {"name": "valid_name", "kind": "dataframe", "description": "Rows whose key appears once."},
+    {"name": "rejected_name", "kind": "dataframe", "description": "Every row of a duplicated key, with _reject_reason."},
+    {"name": "metrics_name", "kind": "dict", "description": "check, rows, failed, failed_pct, duplicate_keys, max_failure_pct, passed."}
+  ],
+  "parameters": [
+    {"name": "source", "label": "Data", "type": "dataframe", "default": "df", "help": "The DataFrame variable to check."},
+    {"name": "keys", "label": "Key columns", "type": "columns", "help": "Together these should identify one row. Missing values count as equal to each other."},
+    {"name": "max_failure_pct", "label": "Failures allowed (%)", "type": "number", "default": 0, "min": 0, "max": 100, "help": "The share of rows that may fail before the check fails."},
+    {"name": "severity", "label": "When the check fails", "type": "option", "options": ["error", "warning"], "default": "error", "help": "error stops the run with a message; warning prints it and carries on."},
+    {"name": "valid_name", "label": "Valid rows variable", "type": "variable", "default": "valid_df", "help": "Name for the rows that pass."},
+    {"name": "rejected_name", "label": "Rejected rows variable", "type": "variable", "default": "rejected_df", "help": "Name for the rows that fail."},
+    {"name": "metrics_name", "label": "Metrics variable", "type": "variable", "default": "dq_metrics", "help": "Name for the check's counts."}
+  ],
+  "implementations": {
+    "polars": {"dependencies": ["polars>=1.20"], "runtimes": ["local_polars", "fabric_python"]},
+    "duckdb": {"dependencies": ["duckdb>=1.1"], "runtimes": ["local_duckdb", "fabric_python"]},
+    "pyspark": {"dependencies": ["pyspark>=3.5"], "runtimes": ["local_spark", "fabric_spark", "databricks_spark"]}
+  },
+  "example": {"config": {"source": "customers", "keys": ["customer_id"]}},
+  "expected_results": "valid_df holds rows with a unique customer_id; rejected_df every row of a repeated one with _reject_reason like \"key appears 2 times\".",
+  "error_handling": "Raises ValueError with the counts when the check fails with severity error.",
+  "limitations": ["Keys are compared exactly: 'A' and 'a ' are different keys. Standardize text first if they shouldn't be."],
+  "performance": "One count per key (a window on Spark and DuckDB), which shuffles by the key on Spark.",
+  "security": "Column names reach the code as quoted literals. Rejected rows keep their values.",
+  "owner": "Data Governance agent (quality standards) with the Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": ["dq-unique-key"],
+  "tests": [
+    {
+      "name": "every row of a duplicated key is rejected",
+      "config": {"source": "df", "keys": ["id"], "max_failure_pct": 100},
+      "inputs": {"df": {"columns": {"id": "int", "v": "string"}, "rows": [[1, "a"], [1, "b"], [2, "c"], [null, "d"], [null, "e"]]}},
+      "expect": {
+        "tables": {
+          "valid_df": {"columns": ["id", "v"], "rows": [[2, "c"]]},
+          "rejected_df": {"columns": ["id", "v", "_reject_reason"], "rows": [[1, "a", "key appears 2 times"], [1, "b", "key appears 2 times"], [null, "d", "key appears 2 times"], [null, "e", "key appears 2 times"]]}
+        },
+        "values": {"dq_metrics": {"rows": 5, "failed": 4, "duplicate_keys": 2, "passed": true}}
+      }
+    },
+    {
+      "name": "composite key",
+      "config": {"source": "df", "keys": ["a", "b"]},
+      "inputs": {"df": {"columns": {"a": "string", "b": "int"}, "rows": [["x", 1], ["x", 2], ["y", 1]]}},
+      "expect": {"values": {"dq_metrics": {"failed": 0, "duplicate_keys": 0, "passed": true}}}
+    },
+    {
+      "name": "error severity stops",
+      "config": {"source": "df", "keys": ["a"]},
+      "inputs": {"df": {"columns": {"a": "string"}, "rows": [["x"], ["x"]]}},
+      "expect": {"raises": "Unique key check failed"}
+    }
+  ]
+}

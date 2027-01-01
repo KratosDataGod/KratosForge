@@ -1,0 +1,79 @@
+/// Chart of accounts, flattened from category, subcategory and account so one hierarchy spans all three. Sign turns stored amounts into report amounts.
+table Account
+	lineageTag: 0f02aa10-1c2d-4e3f-8a4b-000000000001
+
+	column AccountKey
+		dataType: int64
+		isHidden
+		isKey
+		isNullable: false
+		summarizeBy: none
+		sourceColumn: AccountKey
+		lineageTag: 0f02aa10-1c2d-4e3f-8a4b-000000000002
+
+	column Account
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Account
+		lineageTag: 0f02aa10-1c2d-4e3f-8a4b-000000000003
+
+	column Subcategory
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Subcategory
+		lineageTag: 0f02aa10-1c2d-4e3f-8a4b-000000000004
+
+	column Category
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Category
+		sortByColumn: 'Category Order'
+		lineageTag: 0f02aa10-1c2d-4e3f-8a4b-000000000005
+
+	/// Puts Revenue above Operating Expense, the order a profit and loss statement reads.
+	column 'Category Order'
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Category Order
+		lineageTag: 0f02aa10-1c2d-4e3f-8a4b-000000000006
+
+	column 'Account Type'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Account Type
+		lineageTag: 0f02aa10-1c2d-4e3f-8a4b-000000000007
+
+	/// +1 for revenue and -1 for expense. Amounts are stored as positive natural balances.
+	column Sign
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Sign
+		lineageTag: 0f02aa10-1c2d-4e3f-8a4b-000000000008
+
+	hierarchy 'Account Hierarchy'
+		lineageTag: 0f02aa10-1c2d-4e3f-8a4b-000000000009
+
+		level Category
+			column: Category
+			lineageTag: 0f02aa10-1c2d-4e3f-8a4b-000000000010
+
+		level Subcategory
+			column: Subcategory
+			lineageTag: 0f02aa10-1c2d-4e3f-8a4b-000000000011
+
+		level Account
+			column: Account
+			lineageTag: 0f02aa10-1c2d-4e3f-8a4b-000000000012
+
+	partition Account = m
+		mode: import
+		source =
+				#table(type table [AccountKey = Int64.Type, Account = text, Subcategory = text, Category = text,
+				                   #"Category Order" = Int64.Type, #"Account Type" = text, Sign = Int64.Type],
+				    {{1, "Product Sales", "Sales Revenue", "Revenue", 1, "Revenue", 1},
+				     {2, "Service Fees", "Service Revenue", "Revenue", 1, "Revenue", 1},
+				     {3, "Salaries", "Payroll", "Operating Expense", 2, "Expense", -1},
+				     {4, "Rent", "Facilities", "Operating Expense", 2, "Expense", -1},
+				     {5, "Cloud Hosting", "IT", "Operating Expense", 2, "Expense", -1}})

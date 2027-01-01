@@ -53,6 +53,7 @@ from typing import Any
 import duckdb
 
 from .. import warehouse_compare as wc
+from ..duckdb_rows import keep_try_cast
 from ..learn import checks
 from ..learn import labs as learn_labs
 from ..localdata import tsql
@@ -172,7 +173,7 @@ def objects(files: dict[str, str]) -> tuple[dict[tuple[str, str, str], dict[str,
 
 
 def _connect() -> duckdb.DuckDBPyConnection:
-    con = duckdb.connect(":memory:")
+    con = keep_try_cast(duckdb.connect(":memory:"))  # WR-1330: the functions translated T-SQL calls
     con.execute("SET enable_external_access = false")
     con.execute(f"SET memory_limit = '{learn_labs.MEMORY_LIMIT}'")
     con.execute("SET lock_configuration = true")

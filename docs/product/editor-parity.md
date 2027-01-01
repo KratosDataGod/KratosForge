@@ -33,22 +33,23 @@ This page is that plan. It was read against main `e9e8e3e8b` (2026-11-13), and r
 | Group | Counted rows | Have | Partial | Gap | Score |
 | --- | --- | --- | --- | --- | --- |
 | Notebook | 54 | 54 | 0 | 0 | 100% |
-| SQL editor | 45 | 39 | 4 | 2 | 91% |
-| **Both** | **99** | **93** | **4** | **2** | **96%** |
+| SQL editor | 45 | 42 | 2 | 1 | 96% |
+| **Both** | **99** | **96** | **2** | **1** | **98%** |
 
 On 2026-11-28 every row marked Have was checked against the code on main. Ten didn't hold as written
 and moved back: N09, N12, N19, N22 and N45 to Partial; S10, S36 and S37 to Partial (on the warehouse
 and SQL endpoint pages, not the lakehouse page); and S41 to Gap. Before the audit this table read 98%.
-Since then N12 (#3432), N45 (#3433), N22 (#3462), N09 (#3463) and N19 (#3511) are back to Have, and S37 is
-Have again now that the lakehouse SQL page has saved queries too.
+Since then N12 (#3432), N45 (#3433), N22 (#3462), N09 (#3463) and N19 (#3511) are back to Have, and S37 and
+S10 and S36 are Have again now that the lakehouse SQL page has saved queries, query history and templates too. S35 is
+Have now that a Fabric warehouse's rows can be edited in the result grid (WR-1371).
 
 Every notebook row is Have again. The SQL editor's editing is strong (dialects, schema-aware suggestions, hover and
 signature help, Format SQL and a compatibility check that none of the others have), and its results
 grid now sorts, filters, resizes, opens and copies over every row, with several statements and
 result sets per run. Compare data (S34) now compares the rows of two tables or queries on this PC, on the lakehouse and
-warehouse SQL pages, in Preview. Its open rows are templates and history on the lakehouse page (S10, S36), running
-queries (S41, needs a mockup), and three rows that need Chris's decision: open transactions across runs
-(S18), editing rows in the grid (S35) and the rest of other engines (S42: Databricks SQL and Snowflake now run
+warehouse SQL pages, in Preview. Its open rows are running
+queries (S41, needs a mockup), and two rows that need Chris's decision: open transactions across runs
+(S18) and the rest of other engines (S42: Databricks SQL and Snowflake now run
 there, reads only, in Preview; SQL Server and Postgres remain).
 
 ## Notebook matrix
@@ -133,7 +134,7 @@ Products: SSMS, ADS = Azure Data Studio / VS Code MSSQL, DG = DataGrip, DBv = DB
 | S07 | Hover a table, column or function for its details | P | Y | Y | Y | Y | Have | hover cards for tables, columns and functions in Spark SQL, T-SQL and DuckDB (#2598) |
 | S08 | Go to (peek) definition of a table, view or procedure | Y | Y | Y | Y | N | Have | F12 opens a table, view, procedure or function in the Explorer (#2610, #2915); Alt+F12 peeks at its definition and opens it as a script (#2915) |
 | S09 | Rename an alias everywhere | N | N | Y | N | N | Not counted | one product |
-| S10 | Snippets and templates | Y | Y | Y | Y | P | Partial | templates (`sqltemplates.js`) on the warehouse and SQL endpoint pages only; none on the lakehouse page, and no editor snippets |
+| S10 | Snippets and templates | Y | Y | Y | Y | P | Have | templates (`sqltemplates.js`) on the warehouse, SQL endpoint and lakehouse SQL pages; on a lakehouse, read-only Spark SQL and DuckDB templates and no T-SQL (Preview); no editor snippets apart from templates |
 | S11 | Signature help for functions | P | Y | Y | P | P | Have | signature help for functions (#2598) |
 | S12 | Run all or the selection; F5 and Ctrl+Enter | Y | Y | Y | Y | Y | Have | #2406 |
 | S13 | Run the statement under the cursor | N | P | Y | Y | Y | Have | Ctrl+Shift+Enter runs the statement at the cursor (#2582) |
@@ -158,8 +159,8 @@ Products: SSMS, ADS = Azure Data Studio / VS Code MSSQL, DG = DataGrip, DBv = DB
 | S32 | Diagram of tables and their relationships | Y | N | Y | Y | N | Have | Explorer › Diagram, from warehouse keys and names, read only, Preview (#2795) |
 | S33 | Schema compare and deploy | Y | Y | Y | Y | N | Have | `whproject.js` |
 | S34 | Data compare between two tables | Y | N | Y | Y | N | Have | Explorer › Compare data, or a table's menu › Compare with, on the lakehouse and warehouse SQL pages: two tables or queries, rows matched on key columns, number tolerances, read only, compared on this PC (a warehouse's runs in Fabric, after a confirm), Preview (`sqlcompare.js`, `sql_compare.py`) |
-| S35 | Edit rows in the result grid | Y | N | Y | Y | N | Gap | writes to lakehouse tables are guarded; needs a decision |
-| S36 | Query history with search | P | Y | Y | Y | Y | Partial | `whHistory` with search (`sqlhistory.js`) on the warehouse and SQL endpoint pages only |
+| S35 | Edit rows in the result grid | Y | N | Y | Y | N | Have | on a Fabric warehouse, with Allow changes checked: change, add and delete rows of a result from one table, reviewed as T-SQL and saved through the change confirm in one transaction, each statement changing exactly one row (`sqledit.js`, `sql_grid_edit.py`, WR-1371); not on a lakehouse, a SQL analytics endpoint, Databricks or Snowflake |
+| S36 | Query history with search | P | Y | Y | Y | Y | Have | `whHistory` with search (`sqlhistory.js`) on the warehouse, SQL endpoint and lakehouse SQL pages; on a lakehouse it is the Explorer's Query history tab, without query insights (Preview) |
 | S37 | Saved and shared queries | Y | Y | Y | Y | Y | Have | `sqlqueries.js` on the warehouse, SQL endpoint and lakehouse SQL pages; a lakehouse lists only the queries saved on it (Preview) |
 | S38 | Open and save .sql files on disk | Y | Y | Y | Y | P | Have | open and save `.sql` files on this PC, Preview (#2799) |
 | S39 | Estimated plan, drawn | Y | Y | Y | Y | P | Have | warehouse (`sqlplan.js`); lakehouse queries on this PC through DuckDB EXPLAIN, Preview (#2604) |
@@ -214,7 +215,7 @@ Wave 1 closes 24 Gap rows and 11 Partial rows. Afterwards: 94.5 of 99 rows, **95
 | Rich-text Markdown editing (toolbar, live preview) | N23 | Lower use; Markdown source stays the format saved |
 | Presentation (slide) mode | N49 | Lower use |
 | Data compare between two tables | S34 | Builds on the result grid and several result sets |
-| Edit rows in the result grid | S35 | Writes to lakehouse and warehouse tables are guarded on purpose; needs Chris's decision and a Security read |
+| Edit rows in the result grid | S35 | Built for a Fabric warehouse (WR-1371) after Chris's go and a Security read; lakehouse tables stay read-only on the SQL page |
 | Connect to other engines (Azure SQL Database first) | S42 | Databricks SQL and Snowflake are built (WR-1091, Preview); Azure SQL Database needs a Security read (token audience, SQL auth) and Chris's go |
 
 ## Execution plan
@@ -251,7 +252,7 @@ each its own PR and Preview until used for real:
 | F4 | `spark.catalog.listTables`, `listDatabases`, `listFunctions` from the attached lakehouse | No | Merged #2627 |
 | F5 | MERGE with schema evolution and dynamic partition overwrite, under the write lease | No | Merged #2631, #2635 (Preview) |
 | F6 | `OPTIMIZE`, `VACUUM`, `RESTORE` and `DeltaTable` maintenance from code, behind the app's guards | No | Merged #2639 (Preview) |
-| F7 | `notebookutils` writes: `lakehouse.loadTable`, `create`, `update`; `notebook.create`, `update`, `updateDefinition` | No | Done as far as it can go on this PC: `lakehouse.loadTable` runs here (#2637, Preview). Creating or changing Fabric items from code is a hand-off: the notebook is marked as needing Fabric and runs there (`fabric_run.py` `_UTILS_FABRIC`), as Publish to OneLake is the guarded way from this PC |
+| F7 | `notebookutils` writes: `lakehouse.loadTable`, `create`, `update`; `notebook.create`, `update`, `updateDefinition` | No | Done as far as it can go on this PC: `lakehouse.loadTable` runs here (#2637, Preview). Creating or changing Fabric items from code is a hand-off: the notebook is marked as needing Fabric and runs there (`fabric_run.py` `_UTILS_FABRIC`), as Publish to Fabric is the guarded way from this PC |
 | F8 | Rich-text Markdown editing (N23), after the Markdown renderer | Yes | Merged #3329 (Preview) |
 | F9 | Editor display settings (N17, Wave 1 item 16) | Yes | Merged #2791 (Preview for Vim) |
 | F10 | Dark mode applied (N60): mockup approved 2026-11-13, merged in #2585 | Yes | Merged #2585 |

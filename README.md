@@ -2,7 +2,7 @@
 
 ![KratosForge](docs/brand/kratosforge-wordmark.png)
 
-Build, test and run your Microsoft Fabric data engineering on your own Windows PC, and carry it to Fabric when you choose: notebooks, Spark SQL, jobs and a metadata-driven medallion framework. KratosForge works alongside Fabric, and results are written straight into OneLake as Delta tables. A run on this PC starts no Fabric job. Its OneLake reads and writes still use capacity.
+Build, test and run your Microsoft Fabric data engineering on your own Windows PC, and carry it to Fabric when you choose: notebooks, Spark SQL, jobs and a metadata-driven medallion framework. KratosForge works alongside Fabric, and results are written straight into OneLake as Delta tables. A run on this PC starts no Fabric job. Its OneLake reads and writes still use capacity. The same app also works alongside Azure Databricks and Snowflake: import Databricks notebooks, run SQL on Databricks and Snowflake warehouses, and browse Unity Catalog ([Engines and connection profiles](docs/engines.md), [Platforms](docs/platforms.md)).
 
 ![KratosForge in a Microsoft Fabric solution: develop locally, execute on your infrastructure, store and consume in Microsoft Fabric](docs/kratosforge-solution.png)
 
@@ -10,7 +10,7 @@ Build, test and run your Microsoft Fabric data engineering on your own Windows P
 
 ## Where it stands
 
-- **New, and not yet checked end to end on a live Fabric tenant.** What talks only to your PC is tested on every build; features that talk to Fabric and haven't been tried on a tenant are marked **Preview** in the app. See [What is tested and what isn't](docs/README.md#what-is-tested-and-what-isnt).
+- **New, and not every feature has run on a live Fabric tenant yet.** What talks only to your PC is tested on every build. Nothing in the app carries a Preview tag. The features that talk to Fabric and haven't been tried on a live tenant are listed in [What is tested and what isn't](docs/README.md#what-is-tested-and-what-isnt).
 - **The exe isn't code-signed yet,** so Windows SmartScreen warns the first time you start it.
 - **`spark` on your PC is DuckDB's PySpark-style API, not Spark.** Of PySpark's 102 DataFrame methods, 89 work, 9 are accepted and do nothing on one PC (such as `cache` and `repartition`) and 4 run only in Fabric. 15 of SparkSession's 17 work. The same notebook runs on real Spark in Fabric. The full list is in [Spark on this PC](docs/notebook-spark-on-this-pc.md).
 - **Capacity savings shown in the app are estimates** (run time × the configured CUs), not measured bills. See [Cost evidence](docs/finops/cost-evidence.md).
@@ -26,11 +26,15 @@ You need Windows 10 or 11 and a work account with Fabric, plus a lakehouse you c
 5. Run this cell with **Shift+Enter**:
 
    ```python
-   spark.createDataFrame([(1, "hello")], ["id", "msg"]).write.mode("overwrite").saveAsTable("dbo.hello_kratosforge")
+   from pyspark.sql import functions as F
+
+   sales = spark.createDataFrame([("EU", 120.0), ("US", 80.0), ("EU", 40.0)], ["region", "amount"])
+   by_region = sales.groupBy("region").agg(F.sum("amount").alias("amount"))
+   by_region.write.mode("overwrite").saveAsTable("dbo.sales_by_region")
    ```
 
-   The table is written on this PC first and uploaded in the background; the cell ends once it's in OneLake.
-6. Open the lakehouse in Fabric (or the app's OneLake page) and you'll see `hello_kratosforge`.
+   The cell makes its own rows, so it works in a new, empty lakehouse, and the same code runs in a Fabric notebook. The table is written on this PC first and uploaded in the background; the cell ends once it's in OneLake.
+6. Open the lakehouse in Fabric (or the app's OneLake page) and you'll see `sales_by_region`.
 
 Next: [Install](docs/install.md) has the details and what to do if Windows blocks the engine, and the [user guide](docs/user-guide.md) walks through the app.
 
@@ -40,9 +44,9 @@ Next: [Install](docs/install.md) has the details and what to do if Windows block
 - **No installer.** It's a single exe that updates itself ([Updates](docs/install.md#updates)).
 - **No V-Order from your PC.** Direct Lake reads V-Ordered tables faster, and only Fabric Spark writes them: [run the last cell on Fabric](docs/notebook-fabric-step.md).
 - **Tables use a conservative Delta profile** (reader 1, writer 2, no deletion vectors or column mapping) so the SQL analytics endpoint and Direct Lake can read them.
-- **Pipelines are Preview.** **Create > Pipeline** opens a Fabric pipeline and runs its control flow on your PC, with mocks for activities that only run in Fabric. It hasn't been compared with a run in Fabric yet ([Running pipelines on your PC](docs/orchestration/local-runs.md)). A Fabric pipeline asking the agent to run an environment is also Preview and not yet run on a live tenant ([Run from a Fabric pipeline](docs/agent.md#run-from-a-fabric-pipeline)).
-- **Fabric Git integration and deployment pipelines are planned, not built** ([plan](docs/git-integration-plan.md)).
-- **Preview features** are tagged in the app. **Settings > Preview features** hides them.
+- **Pipelines run on your PC with mocks.** **Create > Pipeline** opens a Fabric pipeline and runs its control flow on your PC, with stand-ins for activities that only run in Fabric. Its results haven't been compared with a run in Fabric yet ([Running pipelines on your PC](docs/orchestration/local-runs.md)). A Fabric pipeline asking the agent to run an environment hasn't been run on a live tenant yet either ([Run from a Fabric pipeline](docs/agent.md#run-from-a-fabric-pipeline)).
+- **Git is partly built.** **Source control** works with Git repositories on your PC, links a repository to a Fabric workspace, checks the workspace's Git status and runs Update from Git ([Source control](docs/source-control.md)). Committing to Fabric Git still happens in Fabric's own Source control panel, and deploying through Fabric deployment pipelines is planned ([plan](docs/git-integration-plan.md)).
+- **No Preview switch.** Every feature shows for everyone. Only an organization's policy (`show_preview` set to `false`) can turn off the features that used to carry the tag ([Configure Azure and Fabric](docs/azure-setup.md)).
 
 ## How it works
 
@@ -65,6 +69,8 @@ How the pieces fit together: [Architecture](docs/architecture.md).
 | [Notebooks](docs/notebooks.md) | Writing and running notebooks on your PC, and publishing them to Fabric |
 | [Metadata guide](docs/metadata-guide.md) | The metadata-driven medallion framework |
 | [Enterprise install](docs/enterprise-install.md), [Permissions](docs/permissions.md), [Security](docs/security.md) | IT admins rolling it out |
+| [Engines and connection profiles](docs/engines.md), [Platforms](docs/platforms.md) | Working with Fabric, Databricks, Snowflake or a mix |
+| [Source control](docs/source-control.md) | Git on your PC and Fabric workspace Git status |
 | [Headless agent](docs/agent.md) | Running the engine on a server |
 | [Contributing](CONTRIBUTING.md) | Building from source, tests and code signing |
 

@@ -1,0 +1,131 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E28",
+  "title": "Gold for BI: view, table, materialized view or streaming table",
+  "objectives": [
+    "3.6"
+  ],
+  "mode": "guided",
+  "minutes": 25,
+  "difficulty": 1,
+  "objective_text": "Understand the difference between, and how to build, gold layer objects such as materialized views, views, streaming tables and tables for BI and analytics teams in Unity Catalog.",
+  "scenario": "The BI team has asked for five gold objects in main.gold. Each comes with a note on how it is used and how fresh it must be. Choose what kind of object each one should be and how it is kept up to date.",
+  "engine_label": "A model of gold-layer object choices, checked on this PC",
+  "verifies": [
+    "Your choices give each BI need the gold object that fits it, a view, a table, a materialized view or a streaming table, with a refresh that matches the freshness asked for, as the Databricks docs on these objects describe, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "Creating or refreshing the objects: no SQL warehouse or pipeline runs here.",
+    "Incremental refresh of materialized views, compute, cost, and privileges on the new objects."
+  ],
+  "expected": {
+    "description": "daily_sales_by_store and sales_by_region: materialized views, refreshed hourly and on update. pos_events_live: a streaming table refreshed on update. customer_contacts: a view. finance_close_2026_11: a table. Views and tables have no refresh."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "The dashboard aggregate is precomputed and refreshed hourly.",
+      "fail": "daily_sales_by_store isn't the right object, or isn't refreshed the way the team asked.",
+      "rules": [
+        {
+          "path": "objects.daily_sales_by_store.object_type",
+          "equals": "materialized_view",
+          "why": "A materialized view stores the aggregate, so 500 dashboard reads don't each scan three billion rows, and it stays consistent with updates and corrections in its source."
+        },
+        {
+          "path": "objects.daily_sales_by_store.refresh",
+          "equals": "SCHEDULE EVERY 1 HOUR",
+          "why": "An hour's staleness is allowed, and silver changes every few minutes: a schedule refreshes once an hour, TRIGGER ON UPDATE would refresh after nearly every merge."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The region report recomputes when a store moves.",
+      "fail": "sales_by_region wouldn't show past sales under a store's new region.",
+      "rules": [
+        {
+          "path": "objects.sales_by_region.object_type",
+          "equals": "materialized_view",
+          "why": "Joins in a streaming table don't recompute when a dimension changes; a materialized view recomputes the join, so past sales move with the store."
+        },
+        {
+          "path": "objects.sales_by_region.refresh",
+          "equals": "TRIGGER ON UPDATE",
+          "why": "The report must catch up within minutes of a change, so refresh when a source table is updated."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The live screen processes each appended event once.",
+      "fail": "pos_events_live isn't an incremental, append-only object.",
+      "rules": [
+        {
+          "path": "objects.pos_events_live.object_type",
+          "equals": "streaming_table",
+          "why": "A streaming table processes each row of an append-only source exactly once, with low latency."
+        },
+        {
+          "path": "objects.pos_events_live.refresh",
+          "equals": "TRIGGER ON UPDATE"
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Contact details are always current and stored nowhere else.",
+      "fail": "customer_contacts could go stale, or stores a copy nobody needs.",
+      "rules": [
+        {
+          "path": "objects.customer_contacts.object_type",
+          "equals": "view",
+          "why": "A view stores no data: it runs its query each time, so it always matches silver.customers, and a cheap query read a few times a day doesn't need precomputing."
+        },
+        {
+          "path": "objects.customer_contacts.refresh",
+          "equals": null,
+          "why": "A view has no refresh; it is computed when queried."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The signed-off figures are frozen.",
+      "fail": "finance_close_2026_11 would change when silver.orders is corrected.",
+      "rules": [
+        {
+          "path": "objects.finance_close_2026_11.object_type",
+          "equals": "table",
+          "why": "A materialized view or view follows its source, so a correction in silver would change signed-off figures. A table keeps exactly what the close job wrote."
+        },
+        {
+          "path": "objects.finance_close_2026_11.refresh",
+          "equals": null,
+          "why": "Nothing refreshes it: the close job writes it once."
+        }
+      ]
+    }
+  ],
+  "explanation": "A view stores nothing and runs its query on every read, so it is always current and costs nothing to keep, which suits customer_contacts. A materialized view stores its precomputed result and refreshes it, recomputing as needed to reflect the current state of its sources, including updates, deletes and changed dimension rows. That fits the dashboard aggregate, read hundreds of times a day, and the region report, which must restate past sales when a store moves. A streaming table processes each record of an append-only source exactly once, which suits the live till events; its joins don't recompute when a dimension changes, which is why it's wrong for the region report. A table holds exactly what you write to it with INSERT or MERGE, so a signed-off month stays signed off. Standalone materialized views and streaming tables refresh on a SCHEDULE, on TRIGGER ON UPDATE when a source changes, or from a job. Hourly is what the dashboard needs; refreshing after every few-minute merge would spend compute for freshness nobody asked for.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/ldp/",
+    "https://docs.databricks.com/aws/en/sql/mv-st/materialized"
+  ],
+  "hints": [
+    "Ask of each need: must the result be stored, and must it follow later changes in its source?",
+    "Stored and following changes: a materialized view or a streaming table. Not stored: a view. Stored and never following: a table you write yourself.",
+    "A streaming table reads each row of an append-only source once. Its joins don't recompute when a dimension row changes.",
+    "SCHEDULE EVERY 1 HOUR refreshes on the clock; TRIGGER ON UPDATE refreshes when a source table changes, at most once a minute by default. A view and a table have no refresh."
+  ],
+  "cleanup": "Remove the exercise's workspace folder. Nothing was created outside it."
+}

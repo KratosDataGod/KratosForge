@@ -1,0 +1,52 @@
+/// Calculation group. Each item rewrites whichever explicit measure is in context through SELECTEDMEASURE().
+table 'Time Intelligence'
+	lineageTag: 0f10aa10-1c2d-4e3f-8a4b-000000000040
+
+	calculationGroup
+		precedence: 20
+
+		calculationItem Current = SELECTEDMEASURE()
+			ordinal: 0
+
+		calculationItem MTD = CALCULATE(SELECTEDMEASURE(), DATESMTD('Date'[Date]))
+			ordinal: 1
+
+		calculationItem QTD = CALCULATE(SELECTEDMEASURE(), DATESQTD('Date'[Date]))
+			ordinal: 2
+
+		calculationItem YTD = CALCULATE(SELECTEDMEASURE(), DATESYTD('Date'[Date]))
+			ordinal: 3
+
+		calculationItem PY = CALCULATE(SELECTEDMEASURE(), SAMEPERIODLASTYEAR('Date'[Date]))
+			ordinal: 4
+
+		calculationItem YoY =
+				VAR CurrentValue = SELECTEDMEASURE()
+				VAR PriorValue = CALCULATE(SELECTEDMEASURE(), SAMEPERIODLASTYEAR('Date'[Date]))
+				RETURN
+				    IF(NOT ISBLANK(CurrentValue) && NOT ISBLANK(PriorValue), CurrentValue - PriorValue)
+			ordinal: 5
+
+		/// Always a percentage, whatever the format of the measure it is applied to.
+		calculationItem 'YoY %' =
+				VAR CurrentValue = SELECTEDMEASURE()
+				VAR PriorValue = CALCULATE(SELECTEDMEASURE(), SAMEPERIODLASTYEAR('Date'[Date]))
+				RETURN
+				    IF(NOT ISBLANK(CurrentValue), DIVIDE(CurrentValue - PriorValue, PriorValue))
+			ordinal: 6
+			formatStringDefinition = "#,##0.00%"
+
+	column 'Time Calculation'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Name
+		sortByColumn: Ordinal
+		lineageTag: 0f10aa10-1c2d-4e3f-8a4b-000000000041
+
+	column Ordinal
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: Ordinal
+		lineageTag: 0f10aa10-1c2d-4e3f-8a4b-000000000042

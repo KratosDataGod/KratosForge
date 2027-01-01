@@ -1,0 +1,380 @@
+{
+  "_about": "A model of the orders bundle's databricks.yml as JSON, plus the on-call notes for one incident. Edit bundle, variables, resources, targets, repair and runbook; needs, incident and run_history are records and aren't graded. A job's tasks list each task: task_key, depends_on (each entry a task_key, plus outcome \"true\" or \"false\" when it depends on an If/else task), run_if, one task type (notebook_task, sql_task, pipeline_task, condition_task or for_each_task) and retry settings (max_retries, min_retry_interval_millis, retry_on_timeout, timeout_seconds). The checks compare a for_each_task and a condition_task as whole objects, so give them only the fields the needs ask for. Tasks, parameters and rerun_tasks may be in any order. ${var.name} reads a bundle variable and ${resources.<type>.<name>.id} a resource the same target deploys; {{...}} references are filled in when the job runs. A target's mode is development or production; run_as names user_name or service_principal_name (an application ID). repair is the body of a repair run request: run_id, rerun_tasks, and the optional rerun_all_failed_tasks, rerun_dependent_tasks and latest_repair_id.",
+  "needs": {
+    "parameters": "The job has three job parameters. run_date defaults to the date the run started, {{job.start_time.iso_date}}, so a backfill can pass another date. catalog defaults to the target's catalog through the catalog variable. publish defaults to \"true\"; backfills set it to \"false\".",
+    "list_regions": "Notebook ./src/list_regions.py. It calls the partner's region API, which sometimes fails for a few minutes and then recovers: retry it up to 3 more times, at least 5 minutes apart. It sets the task value regions, a JSON array of region codes.",
+    "ingest_regions": "A For each task over the regions list_regions sets, never a typed list. Each iteration (task_key ingest_region) runs ./src/ingest_region.py with the parameters region (the current region) and run_date (the job parameter). The regional API allows 2 connections, so run 2 at a time. It appends to bronze.",
+    "build_silver": "Refreshes the orders_silver pipeline this bundle deploys, after ingest_regions. It has grown to about 45 minutes, which is what timed out in the incident. Give it a timeout of 1 hour.",
+    "build_gold": "SQL task: runs ./src/build_gold.sql on the target's SQL warehouse (the warehouse_id variable), after build_silver.",
+    "check_publish": "If/else task after build_gold: true when the publish job parameter equals \"true\".",
+    "publish_report": "Notebook ./src/publish_report.py. Runs only when check_publish is true.",
+    "schedule": "Every day at 05:00 Amsterdam time, running from now on. Email data-oncall@example.com when a run fails.",
+    "variables": "catalog defaults to dev and warehouse_id to the dev warehouse aaaa1111bbbb2222. The pipeline writes to the target's catalog.",
+    "dev": "The default target, so a deploy with no -t lands here, in development mode, on https://orders-dev.cloud.databricks.com.",
+    "test": "CI deploys to https://orders-test.cloud.databricks.com with catalog test and warehouse bbbb2222cccc3333.",
+    "prod": "Deployed only from main, in production mode, on https://orders-prod.cloud.databricks.com, running as the service principal kf-deployer (application ID 6f1c2a9e-3b7d-4e8a-9c21-5d0b7a4e1f33), with catalog prod and warehouse cccc3333dddd4444.",
+    "repair": "Repair run 88411 (its first repair) after the job is fixed, so the report goes out. Don't append the day's regions to bronze a second time. List the tasks to rerun yourself.",
+    "runbook": "From run_history: judge each task's latest successful run against its baseline, the median of the 7 successful runs before it. A task more than 1.5 times its baseline has regressed. Give the regressed task, its latest and baseline seconds, the job's failure rate over finished runs (a Canceled run didn't finish; Failed and Timed Out both count as failures) as a percentage to 1 decimal, and the task that caused incident 88411."
+  },
+  "bundle": {
+    "name": "orders"
+  },
+  "variables": {
+    "catalog": {
+      "description": "The catalog the pipeline and job write to",
+      "default": "dev"
+    },
+    "warehouse_id": {
+      "description": "The SQL warehouse build_gold runs on",
+      "default": "aaaa1111bbbb2222"
+    }
+  },
+  "resources": {
+    "pipelines": {
+      "orders_silver": {
+        "name": "orders_silver",
+        "catalog": "${var.catalog}",
+        "schema": "silver",
+        "serverless": true,
+        "libraries": [
+          {
+            "file": {
+              "path": "src/orders_silver.sql"
+            }
+          }
+        ]
+      }
+    },
+    "jobs": {
+      "orders_daily": {
+        "name": "orders_daily",
+        "parameters": [
+          {
+            "name": "run_date",
+            "default": "{{job.start_time.iso_date}}"
+          },
+          {
+            "name": "catalog",
+            "default": "${var.catalog}"
+          },
+          {
+            "name": "publish",
+            "default": "true"
+          }
+        ],
+        "schedule": {
+          "quartz_cron_expression": "0 0 5 * * ?",
+          "timezone_id": "Europe/Amsterdam",
+          "pause_status": "UNPAUSED"
+        },
+        "email_notifications": {
+          "on_failure": [
+            "data-oncall@example.com"
+          ]
+        },
+        "tasks": [
+          {
+            "task_key": "list_regions",
+            "notebook_task": {
+              "notebook_path": "./src/list_regions.py"
+            },
+            "max_retries": 3,
+            "min_retry_interval_millis": 300000
+          },
+          {
+            "task_key": "ingest_regions",
+            "depends_on": [
+              {
+                "task_key": "list_regions"
+              }
+            ],
+            "for_each_task": {
+              "inputs": "{{tasks.list_regions.values.regions}}",
+              "concurrency": 2,
+              "task": {
+                "task_key": "ingest_region",
+                "notebook_task": {
+                  "notebook_path": "./src/ingest_region.py",
+                  "base_parameters": {
+                    "region": "{{input}}",
+                    "run_date": "{{job.parameters.run_date}}"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "task_key": "build_silver",
+            "depends_on": [
+              {
+                "task_key": "ingest_regions"
+              }
+            ],
+            "pipeline_task": {
+              "pipeline_id": "${resources.pipelines.orders_silver.id}"
+            },
+            "timeout_seconds": 3600
+          },
+          {
+            "task_key": "build_gold",
+            "depends_on": [
+              {
+                "task_key": "build_silver"
+              }
+            ],
+            "sql_task": {
+              "warehouse_id": "${var.warehouse_id}",
+              "file": {
+                "path": "./src/build_gold.sql"
+              }
+            }
+          },
+          {
+            "task_key": "check_publish",
+            "depends_on": [
+              {
+                "task_key": "build_gold"
+              }
+            ],
+            "condition_task": {
+              "op": "EQUAL_TO",
+              "left": "{{job.parameters.publish}}",
+              "right": "true"
+            }
+          },
+          {
+            "task_key": "publish_report",
+            "depends_on": [
+              {
+                "task_key": "check_publish",
+                "outcome": "true"
+              }
+            ],
+            "notebook_task": {
+              "notebook_path": "./src/publish_report.py"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "targets": {
+    "dev": {
+      "default": true,
+      "mode": "development",
+      "workspace": {
+        "host": "https://orders-dev.cloud.databricks.com"
+      }
+    },
+    "test": {
+      "workspace": {
+        "host": "https://orders-test.cloud.databricks.com"
+      },
+      "variables": {
+        "catalog": "test",
+        "warehouse_id": "bbbb2222cccc3333"
+      }
+    },
+    "prod": {
+      "mode": "production",
+      "git": {
+        "branch": "main"
+      },
+      "workspace": {
+        "host": "https://orders-prod.cloud.databricks.com"
+      },
+      "run_as": {
+        "service_principal_name": "6f1c2a9e-3b7d-4e8a-9c21-5d0b7a4e1f33"
+      },
+      "variables": {
+        "catalog": "prod",
+        "warehouse_id": "cccc3333dddd4444"
+      }
+    }
+  },
+  "incident": {
+    "run_id": 88411,
+    "start": "2026-12-24 05:00",
+    "run_status": "Timed Out",
+    "this_is_the_first_repair": true,
+    "tasks": {
+      "list_regions": "Succeeded after 40 s.",
+      "ingest_regions": "Succeeded after 620 s. It appended the day's regions to bronze.",
+      "build_silver": "Timed Out after 2700 s, the timeout it had then.",
+      "build_gold": "Upstream failed: it never started.",
+      "check_publish": "Upstream failed: it never started.",
+      "publish_report": "Upstream failed: it never started."
+    }
+  },
+  "run_history": {
+    "about": "Every run of orders_daily in the last 12 days, oldest first, as the job's Runs tab showed them. task_seconds is how long each task ran. task_status lists the tasks that didn't succeed.",
+    "runs": [
+      {
+        "run_id": 88400,
+        "start": "2026-12-13 05:00",
+        "run_status": "Succeeded",
+        "task_seconds": {
+          "list_regions": 40,
+          "ingest_regions": 600,
+          "build_silver": 1490,
+          "build_gold": 300
+        }
+      },
+      {
+        "run_id": 88401,
+        "start": "2026-12-14 05:00",
+        "run_status": "Succeeded",
+        "task_seconds": {
+          "list_regions": 41,
+          "ingest_regions": 2950,
+          "build_silver": 1500,
+          "build_gold": 310
+        }
+      },
+      {
+        "run_id": 88402,
+        "start": "2026-12-15 05:00",
+        "run_status": "Canceled",
+        "task_seconds": {
+          "list_regions": 40,
+          "ingest_regions": 210,
+          "build_silver": null,
+          "build_gold": null
+        },
+        "task_status": {
+          "ingest_regions": "Canceled",
+          "build_silver": "Canceled",
+          "build_gold": "Canceled",
+          "check_publish": "Canceled",
+          "publish_report": "Canceled"
+        }
+      },
+      {
+        "run_id": 88403,
+        "start": "2026-12-16 05:00",
+        "run_status": "Succeeded",
+        "task_seconds": {
+          "list_regions": 39,
+          "ingest_regions": 615,
+          "build_silver": 1520,
+          "build_gold": 305
+        }
+      },
+      {
+        "run_id": 88404,
+        "start": "2026-12-17 05:00",
+        "run_status": "Failed",
+        "task_seconds": {
+          "list_regions": 40,
+          "ingest_regions": 605,
+          "build_silver": 1505,
+          "build_gold": 20
+        },
+        "task_status": {
+          "build_gold": "Failed",
+          "check_publish": "Upstream failed",
+          "publish_report": "Upstream failed"
+        }
+      },
+      {
+        "run_id": 88405,
+        "start": "2026-12-18 05:00",
+        "run_status": "Succeeded",
+        "task_seconds": {
+          "list_regions": 42,
+          "ingest_regions": 620,
+          "build_silver": 1510,
+          "build_gold": 300
+        }
+      },
+      {
+        "run_id": 88406,
+        "start": "2026-12-19 05:00",
+        "run_status": "Succeeded",
+        "task_seconds": {
+          "list_regions": 40,
+          "ingest_regions": 610,
+          "build_silver": 1530,
+          "build_gold": 315
+        }
+      },
+      {
+        "run_id": 88407,
+        "start": "2026-12-20 05:00",
+        "run_status": "Succeeded",
+        "task_seconds": {
+          "list_regions": 41,
+          "ingest_regions": 600,
+          "build_silver": 1500,
+          "build_gold": 310
+        }
+      },
+      {
+        "run_id": 88408,
+        "start": "2026-12-21 05:00",
+        "run_status": "Succeeded",
+        "task_seconds": {
+          "list_regions": 40,
+          "ingest_regions": 625,
+          "build_silver": 1980,
+          "build_gold": 305
+        }
+      },
+      {
+        "run_id": 88409,
+        "start": "2026-12-22 05:00",
+        "run_status": "Succeeded",
+        "task_seconds": {
+          "list_regions": 39,
+          "ingest_regions": 610,
+          "build_silver": 2280,
+          "build_gold": 300
+        }
+      },
+      {
+        "run_id": 88410,
+        "start": "2026-12-23 05:00",
+        "run_status": "Succeeded",
+        "task_seconds": {
+          "list_regions": 41,
+          "ingest_regions": 615,
+          "build_silver": 2610,
+          "build_gold": 310
+        }
+      },
+      {
+        "run_id": 88411,
+        "start": "2026-12-24 05:00",
+        "run_status": "Timed Out",
+        "task_seconds": {
+          "list_regions": 40,
+          "ingest_regions": 620,
+          "build_silver": 2700,
+          "build_gold": null
+        },
+        "task_status": {
+          "build_silver": "Timed Out",
+          "build_gold": "Upstream failed",
+          "check_publish": "Upstream failed",
+          "publish_report": "Upstream failed"
+        }
+      }
+    ]
+  },
+  "repair": {
+    "run_id": 88411,
+    "rerun_tasks": [
+      "build_silver",
+      "build_gold",
+      "check_publish",
+      "publish_report"
+    ]
+  },
+  "runbook": {
+    "regressed_task": "build_silver",
+    "latest_seconds": 2610,
+    "baseline_seconds": 1520,
+    "failure_rate_pct": 18.2,
+    "incident_root_task": "build_silver"
+  }
+}

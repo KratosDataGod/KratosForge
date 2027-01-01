@@ -21,7 +21,7 @@
         },
         {
           "id": "d",
-          "text": "Deletes rows from storage"
+          "text": "Deletes the rows the function rejects from storage, the next time OPTIMIZE runs on the table"
         }
       ],
       "answer": [
@@ -29,9 +29,9 @@
       ],
       "explanation": "A row filter is a SQL function evaluated per row at query time that decides which rows are returned.",
       "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "7.3-q2",
@@ -40,7 +40,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Removes the column from storage"
+          "text": "Removes the column from storage for users outside the function's group"
         },
         {
           "id": "b",
@@ -48,7 +48,7 @@
         },
         {
           "id": "c",
-          "text": "Encrypts the whole table file"
+          "text": "Encrypts the whole table file with a key that Unity Catalog keeps for the owner"
         },
         {
           "id": "d",
@@ -60,9 +60,9 @@
       ],
       "explanation": "A column mask is a function that returns either the real value or a masked one at query time.",
       "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "7.3-q3",
@@ -79,7 +79,7 @@
         },
         {
           "id": "c",
-          "text": "ALTER TABLE patients SET ROW FILTER mask_phone ON (phone)"
+          "text": "ALTER TABLE patients ALTER COLUMN phone SET ROW FILTER mask_phone"
         },
         {
           "id": "d",
@@ -92,9 +92,9 @@
       "explanation": "ALTER COLUMN ... SET MASK attaches a mask function to a column.",
       "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/",
       "case": "fernhill-health",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "7.3-q4",
@@ -107,7 +107,7 @@
         },
         {
           "id": "b",
-          "text": "A view per analyst in Excel"
+          "text": "A view per analyst, exported to Excel each night"
         },
         {
           "id": "c",
@@ -115,7 +115,7 @@
         },
         {
           "id": "d",
-          "text": "A column mask on the name column"
+          "text": "A column mask on the region column that blanks other regions' names"
         }
       ],
       "answer": [
@@ -124,9 +124,9 @@
       "explanation": "A row filter decides per user which rows they see, here based on region.",
       "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/",
       "case": "fernhill-health",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "7.3-q5",
@@ -159,6 +159,320 @@
       "version": 1,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "7.3-q6",
+      "type": "single",
+      "stem": "A data engineer writes the function shown and wants each analyst to see only rows for departments the function allows. Which statement applies it to the `employees` table?",
+      "snippet": "spark.sql(\"\"\"\nCREATE FUNCTION hr.salary_filter(dept STRING)\nRETURNS BOOLEAN\nRETURN is_account_group_member('hr_admins') OR dept = 'Sales'\n\"\"\")",
+      "language": "pyspark",
+      "snippet_label": "Row filter function",
+      "options": [
+        {
+          "id": "a",
+          "text": "`ALTER TABLE employees SET ROW FILTER hr.salary_filter ON (department)`"
+        },
+        {
+          "id": "b",
+          "text": "`ALTER TABLE employees ALTER COLUMN department SET MASK hr.salary_filter`"
+        },
+        {
+          "id": "c",
+          "text": "`GRANT SELECT ON TABLE employees TO hr.salary_filter`"
+        },
+        {
+          "id": "d",
+          "text": "`CREATE VIEW employees AS SELECT * FROM employees WHERE hr.salary_filter`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A row filter is a SQL UDF that returns BOOLEAN; rows where it returns FALSE are excluded. It is applied with ALTER TABLE ... SET ROW FILTER `<function>` ON `(<columns>`).",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.3-q7",
+      "type": "single",
+      "stem": "A column mask function for `salary DECIMAL(10,2)` returns the string `'****'` for most users. What does the documentation require of a mask's return type?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It must always be STRING, because masked values are shown as text"
+        },
+        {
+          "id": "b",
+          "text": "It must match the column's type or be castable to it, so '****' can't mask a DECIMAL column"
+        },
+        {
+          "id": "c",
+          "text": "It can be any type, because the mask replaces the column's type for the users who are masked"
+        },
+        {
+          "id": "d",
+          "text": "It must be BOOLEAN, because the mask decides whether to show the value"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A column mask returns the original or a masked value, and its return type must match or be castable to the column type.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.3-q8",
+      "type": "single",
+      "stem": "A security team wants different masks on the same `ssn` column for two groups. What does Unity Catalog allow on one column?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Up to three masks per column, applied in the order they were set"
+        },
+        {
+          "id": "b",
+          "text": "One mask per group, each set with its own ALTER COLUMN statement"
+        },
+        {
+          "id": "c",
+          "text": "One mask per column; the function can branch on the user's groups"
+        },
+        {
+          "id": "d",
+          "text": "Any number of masks, combined with AND at query time"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each column can have one mask, and masks can take other columns as inputs, so one function handles the different cases.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.3-q9",
+      "type": "single",
+      "stem": "A team wants to apply a row filter to the view `sales_eu_v`. What does the documentation say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Row filters on views work only on materialized views, not on standard views"
+        },
+        {
+          "id": "b",
+          "text": "A view inherits a row filter only if it is created with the `WITH ROW FILTER` clause on the view"
+        },
+        {
+          "id": "c",
+          "text": "Row filters on views need Databricks Runtime 12.2 LTS or above to apply"
+        },
+        {
+          "id": "d",
+          "text": "Row filters can't be applied to a view; filter the base table or use a dynamic view"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Row-level security and column masks can't be applied to a view. Dynamic views are the option for sharing a curated version of the data.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.3-q10",
+      "type": "single",
+      "stem": "A job on Databricks Runtime 11.3 LTS reads a table that has a row filter. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It fails securely and returns no data, because the runtime is below 12.2 LTS"
+        },
+        {
+          "id": "b",
+          "text": "It returns all rows, because the older runtime ignores the filter"
+        },
+        {
+          "id": "c",
+          "text": "It returns only the filtered rows, because filters are applied in storage"
+        },
+        {
+          "id": "d",
+          "text": "It returns every row, with every column of the table masked to NULL"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Databricks Runtime below 12.2 LTS doesn't support row filters or column masks; these runtimes fail securely and return no data.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.3-q11",
+      "type": "single",
+      "stem": "A row filter casts a string argument to INT. With ANSI mode off, bad values become NULL and the filter can return all rows. What does Databricks recommend?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Turn off ANSI mode on all compute so casts never fail"
+        },
+        {
+          "id": "b",
+          "text": "Enable ANSI mode so failed casts raise errors instead of turning into NULL"
+        },
+        {
+          "id": "c",
+          "text": "Wrap the filter in a Python UDF so casts are checked"
+        },
+        {
+          "id": "d",
+          "text": "Add a mapping table so every value has a known INT"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With ANSI mode off, uncastable values silently become NULL, which can make filters return all rows. Databricks recommends enabling ANSI mode.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.3-q12",
+      "type": "multiple",
+      "stem": "Which practices does the documentation recommend for fast row filters and column masks on large tables? Choose two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use simple SQL UDFs with simple CASE expressions"
+        },
+        {
+          "id": "b",
+          "text": "Look up each user's access in a mapping table with a correlated subquery per row"
+        },
+        {
+          "id": "c",
+          "text": "Pass every column of the table to the filter function"
+        },
+        {
+          "id": "d",
+          "text": "Reuse masking functions and limit the number of distinct masks"
+        }
+      ],
+      "answer": [
+        "a",
+        "d"
+      ],
+      "explanation": "Prefer simple SQL UDFs and CASE expressions over mapping tables or subqueries, reuse masks, and reduce UDF arguments, since referenced columns can't be optimized away.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.3-q13",
+      "type": "single",
+      "stem": "A data engineer tries to query yesterday's version of a table with a row filter, using time travel. What does the documentation say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Time travel works, and the filter that was active at yesterday's version is applied to the rows"
+        },
+        {
+          "id": "b",
+          "text": "Time travel works, but returns the rows without the filter"
+        },
+        {
+          "id": "c",
+          "text": "Time travel isn't supported on tables with table-level row filters or column masks"
+        },
+        {
+          "id": "d",
+          "text": "Time travel works only with `VERSION AS OF`, not with timestamps"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Time travel is not supported with table-level row filters and column masks. Deep and shallow clones are not supported either.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.3-q14",
+      "type": "single",
+      "stem": "A column mask function looks up allowed users in the table `sec.mask_rules`, which has its own row filter. What does the documentation say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It works, and the lookup table's own row filter is skipped while the mask function runs"
+        },
+        {
+          "id": "b",
+          "text": "It works only when both the filter and the mask are written in Python"
+        },
+        {
+          "id": "c",
+          "text": "It works as long as the mask's owner also owns the lookup table"
+        },
+        {
+          "id": "d",
+          "text": "It isn't supported, because masks can't reference tables with active filters or masks"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Filters and masks cannot reference tables that also have active filters or masks, and circular policy dependencies aren't supported.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.3-q15",
+      "type": "single",
+      "stem": "A user on dedicated access mode compute with Databricks Runtime 15.3 can't read a table that has a column mask. What does the documentation say is needed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Runtime 15.4 LTS or above, with serverless compute enabled in the workspace"
+        },
+        {
+          "id": "b",
+          "text": "Any runtime, once the user is also granted MANAGE on the table"
+        },
+        {
+          "id": "c",
+          "text": "Standard access mode, because dedicated compute can never read masked tables"
+        },
+        {
+          "id": "d",
+          "text": "Photon turned off on the compute, so the mask runs in the JVM"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Dedicated access mode on Databricks Runtime 15.3 or below can't access tables with filters or masks. On 15.4 LTS or above it needs serverless compute enabled in the workspace; filtering runs on serverless compute.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

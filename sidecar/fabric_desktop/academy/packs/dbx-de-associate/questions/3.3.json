@@ -21,7 +21,7 @@
         },
         {
           "id": "d",
-          "text": "df.rename(\"cust\", \"customer_id\")"
+          "text": "df.withColumn(\"cust\", F.lit(\"customer_id\"))"
         }
       ],
       "answer": [
@@ -29,9 +29,9 @@
       ],
       "explanation": "withColumnRenamed returns a DataFrame with the column renamed.",
       "source": "https://docs.databricks.com/aws/en/getting-started/dataframes",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "3.3-q2",
@@ -40,7 +40,7 @@
       "options": [
         {
           "id": "a",
-          "text": "F.explode(\"full_name\")"
+          "text": "F.explode(\"full_name\", \" \")"
         },
         {
           "id": "b",
@@ -60,9 +60,9 @@
       ],
       "explanation": "split splits a string around matches of a pattern and returns an array.",
       "source": "https://docs.databricks.com/aws/en/sql/language-manual/functions/split",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "3.3-q3",
@@ -161,6 +161,320 @@
       "version": 1,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "3.3-q6",
+      "type": "single",
+      "stem": "What does `split('oneAtwoBthreeC', '[ABC]', 2)` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`[one,two]`"
+        },
+        {
+          "id": "b",
+          "text": "`[one,twoBthreeC]`"
+        },
+        {
+          "id": "c",
+          "text": "`[one,two,three,]`"
+        },
+        {
+          "id": "d",
+          "text": "`[one,two,three]`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With a positive limit, the array has at most limit entries and the last entry holds the rest of the input after the last match.",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/functions/split",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.3-q7",
+      "type": "single",
+      "stem": "The column `tags` holds words separated by one or more spaces, such as 'the   quick  brown'. Which expression returns `[the,quick,brown]`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`split(tags, '+')`"
+        },
+        {
+          "id": "b",
+          "text": "`explode(tags, ' ')`"
+        },
+        {
+          "id": "c",
+          "text": "`split(tags, r'\\s+')`"
+        },
+        {
+          "id": "d",
+          "text": "`substring_index(tags, ' ', 3)`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "split takes a regular expression, so a pattern matching one or more whitespace characters splits on each run of spaces. The documented example split('the   quick  brown', r'\\s+') returns [the,quick,brown].",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/functions/split",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.3-q8",
+      "type": "single",
+      "stem": "The struct column `address` has fields `street`, `city` and `zip`. Analysts must not see `zip`, but every other column and field must stay. Which query fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`SELECT * EXCEPT (zip) FROM customers`"
+        },
+        {
+          "id": "b",
+          "text": "`SELECT * FROM customers WHERE address.zip IS NULL`"
+        },
+        {
+          "id": "c",
+          "text": "`SELECT *, NULL AS zip FROM customers`"
+        },
+        {
+          "id": "d",
+          "text": "`SELECT * EXCEPT (address.zip) FROM customers`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The EXCEPT clause of the star can remove fields from a struct, for example * EXCEPT (c1.x). Naming zip alone fails because no top-level column has that name.",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-star",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.3-q9",
+      "type": "single",
+      "stem": "`SELECT * EXCEPT (temp_note) FROM orders` fails, and `orders` has no column `temp_note`. What error does Databricks raise?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`UNRESOLVED_COLUMN`, because an excepted column must exist"
+        },
+        {
+          "id": "b",
+          "text": "No error: missing columns in EXCEPT are skipped"
+        },
+        {
+          "id": "c",
+          "text": "`EXCEPT_OVERLAPPING_COLUMNS`, because the column is missing"
+        },
+        {
+          "id": "d",
+          "text": "`CANNOT_RESOLVE_STAR_EXPAND`, because the column is missing"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Naming a column in EXCEPT that isn't in the referenceable set raises UNRESOLVED_COLUMN. EXCEPT_OVERLAPPING_COLUMNS is for overlapping names, and CANNOT_RESOLVE_STAR_EXPAND for an unknown table before .*.",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-star",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.3-q10",
+      "type": "single",
+      "stem": "A PySpark cell calls `sf.explode` on two different array columns inside one `select`, and it fails. What is the fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Wrap both columns in one `sf.explode(sf.array(a, b))` call, because only one array column is allowed per DataFrame at a time"
+        },
+        {
+          "id": "b",
+          "text": "Explode one column per `select` and chain two `select` calls, because only one explode is allowed per SELECT clause"
+        },
+        {
+          "id": "c",
+          "text": "Use `withColumn` for both, because explode works only inside `withColumn`"
+        },
+        {
+          "id": "d",
+          "text": "Cast both arrays to strings first, because explode works only on string columns"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Only one explode is allowed per SELECT clause. The documented workaround chains two select calls, each with one explode.",
+      "source": "https://docs.databricks.com/aws/en/pyspark/reference/functions/explode",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.3-q11",
+      "type": "single",
+      "stem": "A DataFrame has a MAP column `attributes`. What does `df.select(sf.explode(\"attributes\"))` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One row per map entry, in one column named `col`"
+        },
+        {
+          "id": "b",
+          "text": "One row per DataFrame row, with the whole map turned into a string"
+        },
+        {
+          "id": "c",
+          "text": "One row per map entry, in two columns named `key` and `value`"
+        },
+        {
+          "id": "d",
+          "text": "One column per map key, with one row per DataFrame row"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "explode returns a new row for each element of an array or map. Array elements go in a column named col; map entries in columns named key and value.",
+      "source": "https://docs.databricks.com/aws/en/pyspark/reference/functions/explode",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.3-q12",
+      "type": "single",
+      "stem": "What columns does this PySpark code return?",
+      "snippet": "df.selectExpr(\"Count\", \"upper(County) as big_name\")",
+      "language": "pyspark",
+      "snippet_label": "Notebook cell",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Count`, `County` and `big_name`, where `big_name` is County in upper case"
+        },
+        {
+          "id": "b",
+          "text": "Only `big_name`, because selectExpr keeps just the computed columns"
+        },
+        {
+          "id": "c",
+          "text": "`Count` and `County`, with County changed to upper case in place"
+        },
+        {
+          "id": "d",
+          "text": "`Count` and `big_name`, where `big_name` is County in upper case"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "selectExpr takes SQL expressions, and only the listed expressions become columns, so the result has Count and the new big_name column.",
+      "source": "https://docs.databricks.com/aws/en/getting-started/dataframes",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.3-q13",
+      "type": "multiple",
+      "stem": "Which two PySpark calls keep only the rows where `Count` is greater than 50? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "`df.filter(df[\"Count\"] > 50)`"
+        },
+        {
+          "id": "b",
+          "text": "`df.where(df[\"Count\"] > 50)`"
+        },
+        {
+          "id": "c",
+          "text": "`df.select(df[\"Count\"] > 50)`"
+        },
+        {
+          "id": "d",
+          "text": "`df.drop(df[\"Count\"] > 50)`"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "filter and where do the same thing: they keep the rows where the condition is true. select would return a boolean column instead of filtering rows.",
+      "source": "https://docs.databricks.com/aws/en/getting-started/dataframes",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.3-q14",
+      "type": "single",
+      "stem": "A DataFrame already has a column `amount` in dollars. What does `df.withColumn(\"amount\", sf.col(\"amount\") * 100)` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Replaces the existing `amount` column with the new values"
+        },
+        {
+          "id": "b",
+          "text": "Adds a second column also named `amount`"
+        },
+        {
+          "id": "c",
+          "text": "Fails, because withColumn can only add new, unused column names"
+        },
+        {
+          "id": "d",
+          "text": "Adds a column named `amount_1` and keeps the original"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "withColumn returns a new DataFrame that adds a column, or replaces the existing column that has the same name.",
+      "source": "https://docs.databricks.com/aws/en/pyspark/reference/classes/dataframe/withColumn",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "3.3-q15",
+      "type": "single",
+      "stem": "A notebook adds 300 derived columns by calling `withColumn` in a loop, and planning becomes very slow. What does the documentation recommend?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Call `withColumn` inside a `foreach` over the rows, because looping over rows keeps the query plan small and fast"
+        },
+        {
+          "id": "b",
+          "text": "Build the columns in a single `select` with multiple columns, because repeated withColumn calls create big plans"
+        },
+        {
+          "id": "c",
+          "text": "Cache the DataFrame after every `withColumn` call, because caching each intermediate step keeps the query plan small"
+        },
+        {
+          "id": "d",
+          "text": "Increase `spark.sql.shuffle.partitions`, because more shuffle partitions keep the query plan small"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Calling withColumn many times, for example in a loop, can generate big plans that cause performance issues or even a StackOverflowException. Use select with multiple columns instead.",
+      "source": "https://docs.databricks.com/aws/en/pyspark/reference/classes/dataframe/withColumn",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

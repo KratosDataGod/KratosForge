@@ -195,7 +195,8 @@ def test_nonzero_number_of_text_that_isnt_a_number():
     ("SELECT BITAND_AGG(DISTINCT x) FROM t", "translated", "SELECT BIT_AND(DISTINCT x) FROM t"),
     ("SELECT CAST(APPROX_PERCENTILE(x, 0.5) AS DOUBLE) FROM t", "difference",
      "SELECT CAST(APPROX_QUANTILE(x, 0.5) AS DOUBLE) FROM t"),
-    ("SELECT TO_DATE(1)", "translated", None),
+    # WR-1078: DuckDB has no TO_DATE of a number (a raw catalog error), so it is refused by name
+    ("SELECT TO_DATE(1)", "not_translatable", None),
 ])
 def test_rewrites_left_as_they_are_or_refused(code, verdict, want):
     st = one(code)

@@ -67,7 +67,7 @@ test("broken shortcuts are grouped by the lakehouse they lost, which is found ag
   await card.locator("text=A lakehouse called LH_Gold is now in Sales New, and 2 of 3 tables are there.").waitFor();
   assert.strictEqual(await card.locator(".sc-item").count(), 3);
   assert.strictEqual(await card.getByRole("button", { name: "Remove" }).count(), 3, "each item can be removed");
-  assert.ok(await card.locator(".preview-tag").count() >= 2, "the new actions are tagged Preview");
+  assert.strictEqual(await card.locator(".preview-tag").count(), 0, "the actions carry no Preview tag (WR-1375)");
   await card.getByRole("button", { name: /Repoint all 2 there/ }).click();
   await dialog().waitFor();
   assert.match(await dialog().textContent(), /Repoint 2 shortcuts\?.*now points at LH_Gold in Sales New.*put back as it was, and the rest carry on/s);

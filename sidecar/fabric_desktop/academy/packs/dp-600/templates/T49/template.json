@@ -1,0 +1,29 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T49",
+  "title": "Composite model with aggregations",
+  "objectives": [
+    "3.1.7"
+  ],
+  "files": [
+    "README.md",
+    "expressions.tmdl",
+    "relationships.tmdl",
+    "tables/Customer.tmdl",
+    "tables/Date.tmdl",
+    "tables/Product.tmdl",
+    "tables/Sales Agg.tmdl",
+    "tables/Sales.tmdl"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/power-bi/transform-model/aggregations-advanced",
+    "https://learn.microsoft.com/en-us/power-bi/transform-model/desktop-composite-models",
+    "https://learn.microsoft.com/en-us/power-bi/transform-model/desktop-storage-mode",
+    "https://learn.microsoft.com/en-us/power-bi/transform-model/desktop-relationships-understand",
+    "https://learn.microsoft.com/en-us/dotnet/api/microsoft.analysisservices.tabular.column.alternateof",
+    "https://learn.microsoft.com/en-us/dotnet/api/microsoft.analysisservices.tabular.summarizationtype",
+    "https://learn.microsoft.com/en-us/dotnet/api/microsoft.analysisservices.tabular.table.alternatesourceprecedence",
+    "https://learn.microsoft.com/en-us/analysis-services/tmdl/tmdl-overview"
+  ],
+  "label": "Native local: TMDL files you copy into a Power BI project"
+}

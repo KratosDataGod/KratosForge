@@ -2,7 +2,7 @@
 
 ![KratosForge](docs/brand/kratosforge-wordmark.png)
 
-Build and run your Microsoft Fabric data engineering on your own Windows PC: notebooks, Spark SQL, jobs and a metadata-driven medallion framework. Results are written straight into OneLake as Delta tables. A run on this PC starts no Fabric job, which cuts Fabric CU use; its OneLake reads and writes still use capacity.
+Build, test and run your Microsoft Fabric data engineering on your own Windows PC, and carry it to Fabric when you choose: notebooks, Spark SQL, jobs and a metadata-driven medallion framework. KratosForge works alongside Fabric, and results are written straight into OneLake as Delta tables. A run on this PC starts no Fabric job. Its OneLake reads and writes still use capacity.
 
 ![KratosForge in a Microsoft Fabric solution: develop locally, execute on your infrastructure, store and consume in Microsoft Fabric](docs/kratosforge-solution.png)
 
@@ -26,11 +26,15 @@ You need Windows 10 or 11 and a work account with Fabric, plus a lakehouse you c
 5. Run this cell with **Shift+Enter**:
 
    ```python
-   spark.createDataFrame([(1, "hello")], ["id", "msg"]).write.mode("overwrite").saveAsTable("dbo.hello_kratosforge")
+   from pyspark.sql import functions as F
+
+   sales = spark.createDataFrame([("EU", 120.0), ("US", 80.0), ("EU", 40.0)], ["region", "amount"])
+   by_region = sales.groupBy("region").agg(F.sum("amount").alias("amount"))
+   by_region.write.mode("overwrite").saveAsTable("dbo.sales_by_region")
    ```
 
-   The table is written on this PC first and uploaded in the background; the cell ends once it's in OneLake.
-6. Open the lakehouse in Fabric (or the app's OneLake page) and you'll see `hello_kratosforge`.
+   The cell makes its own rows, so it works in a new, empty lakehouse, and the same code runs in a Fabric notebook. The table is written on this PC first and uploaded in the background; the cell ends once it's in OneLake.
+6. Open the lakehouse in Fabric (or the app's OneLake page) and you'll see `sales_by_region`.
 
 Next: [Install](docs/install.md) has the details and what to do if Windows blocks the engine, and the [user guide](docs/user-guide.md) walks through the app.
 

@@ -125,7 +125,7 @@ NOTEBOOK = """
     from fabric_desktop import lakehouse, onelake, publish
     root, started, zorder = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3] == "zorder"
     onelake.TableRef.uri = property(lambda self: (root / "Tables" / self.schema / self.table).as_posix())
-    publish.storage_options = lakehouse.storage_options = lambda token: {}
+    publish.storage_options = lakehouse.storage_options = lambda token, *_where: {}
     lakehouse.maintenance_guard = lambda op, ws, t: None
     lakehouse.attach(lakehouse.Attached("ws1", "lh1", "Sales", lambda: "tok", root))
     started.touch()

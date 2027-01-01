@@ -9,7 +9,7 @@ const skip = !playwright && "Playwright is not installed";
 const SHOTS = process.env.FD_SCREENSHOTS;  // a folder: save what the splash looks like
 
 test("the first start after the update shows the new name, once, and Escape closes it", { skip }, async () => {
-  const app = await openApp({ storage: { "fd.rename.kratosforge.seen": "" } });
+  const app = await openApp({ storage: { "fd.rename.kratosforge.seen": "", "fd.whatsnew.seen": "c0" } });
   try {
     const { page } = app;
     await page.waitForSelector(".overlay.splash");
@@ -38,8 +38,31 @@ test("the first start after the update shows the new name, once, and Escape clos
   } finally { await app.close(); }
 });
 
-test("the button closes it, and the command palette shows it again", { skip }, async () => {
+test("a new install shows neither the old name nor What's new: there is nothing to announce", { skip }, async () => {
   const app = await openApp({ storage: { "fd.rename.kratosforge.seen": "" } });
+  try {
+    const { page } = app;
+    await page.waitForFunction(() => localStorage.getItem("fd.rename.kratosforge.seen") === "1");
+    // The first start on build c4, with notes and history that an update would announce.
+    const shown = await page.evaluate(() => {
+      localStorage.removeItem("fd.rename.kratosforge.seen");
+      Object.assign(state, { commit: "c4", build: "c4c4c4c", release: { commit: "c4", notes: "Pipelines run notebook steps",
+        history: [{ date: "2026-10-20", title: "Pipelines run notebook steps", pr: 319, commit: "c4" }] } });
+      return showRenameSplash(() => showWhatsNew()) || showUpdateSplash();
+    });
+    assert.strictEqual(shown, false);
+    assert.strictEqual(await page.$(".overlay"), null);
+    assert.strictEqual(await page.evaluate(() => localStorage.getItem("fd.rename.kratosforge.seen")), "1");
+    assert.strictEqual(await page.evaluate(() => localStorage.getItem("fd.whatsnew.seen")), "c4");
+    // Asked for from the command palette, it still shows.
+    await page.evaluate(() => showRenameSplash(() => {}, true));
+    await page.waitForSelector(".overlay.splash");
+    assert.deepStrictEqual(app.errors, []);
+  } finally { await app.close(); }
+});
+
+test("the button closes it, and the command palette shows it again", { skip }, async () => {
+  const app = await openApp({ storage: { "fd.rename.kratosforge.seen": "", "fd.whatsnew.seen": "c0" } });
   try {
     const { page } = app;
     await page.waitForSelector(".overlay.splash");
@@ -53,7 +76,7 @@ test("the button closes it, and the command palette shows it again", { skip }, a
 });
 
 test("with reduced motion nothing animates", { skip }, async () => {
-  const app = await openApp({ storage: { "fd.rename.kratosforge.seen": "" } });
+  const app = await openApp({ storage: { "fd.rename.kratosforge.seen": "", "fd.whatsnew.seen": "c0" } });
   try {
     const { page } = app;
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -68,7 +91,7 @@ test("with reduced motion nothing animates", { skip }, async () => {
 // Motion & effects, read when the splash opens: Off and Minimal show it still, Forge sparks off takes
 // out the sparks and embers, and someone who chose motion although Windows reduces it sees it move.
 async function splashWith(settings, reducedMotion = "no-preference") {
-  const app = await openApp({ storage: { "fd.rename.kratosforge.seen": "" }, mocks: { app_settings: () => settings } });
+  const app = await openApp({ storage: { "fd.rename.kratosforge.seen": "", "fd.whatsnew.seen": "c0" }, mocks: { app_settings: () => settings } });
   await app.page.emulateMedia({ reducedMotion });
   await app.page.waitForFunction(() => typeof showRenameSplash === "function" && !!document.querySelector(".rail-item"));
   await app.page.evaluate(async () => { closeDialog(); await loadSettings(); showRenameSplash(() => {}, true); });

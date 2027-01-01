@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from fabric_desktop import proof, spark_local, validate
 from fabric_desktop.fabric_run import compute_check
+from tests.cpu_time import gc_paused
 
 LH = {"name": "Sales", "workspace_id": "ws1", "lakehouse_id": "lh1", "workspace_name": "Sales"}
 
@@ -202,7 +203,8 @@ def test_the_on_one_line_checks_give_the_regex_s_answer_in_linear_time():
             got = check.search(text)
             assert (got and got.group()) == (want and want.group()), (check.pattern, text)
     for text in (".read" * 20000, ".write" * 20000, "readStream " * 10000, ".jdbc(" * 20000, ".read" * 20000 + ".jdbc("):
-        started = time.thread_time()
-        for check in checks:
-            check.search(text)
-        assert time.thread_time() - started < 1.0, text[:20]
+        with gc_paused():
+            started = time.thread_time()
+            for check in checks:
+                check.search(text)
+            assert time.thread_time() - started < 1.0, text[:20]

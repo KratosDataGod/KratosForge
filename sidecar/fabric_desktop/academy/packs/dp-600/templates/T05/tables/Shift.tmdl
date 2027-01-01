@@ -1,0 +1,30 @@
+table Shift
+	lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000020
+
+	column ShiftKey
+		dataType: int64
+		isHidden
+		isKey
+		isNullable: false
+		summarizeBy: none
+		sourceColumn: ShiftKey
+		lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000021
+
+	column Shift
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Shift
+		sortByColumn: ShiftKey
+		lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000022
+
+	column Hours
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Hours
+		lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000023
+
+	partition Shift = m
+		mode: import
+		source =
+				#table(type table [ShiftKey = Int64.Type, Shift = text, Hours = text],
+				    {{1, "Day", "06:00 to 18:00"}, {2, "Night", "18:00 to 06:00"}})

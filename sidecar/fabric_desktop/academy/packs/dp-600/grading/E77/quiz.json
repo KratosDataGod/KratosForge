@@ -1,0 +1,88 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "What does Query 1 return for East?",
+      "options": [
+        {
+          "id": "a",
+          "text": "150"
+        },
+        {
+          "id": "b",
+          "text": "166.67"
+        },
+        {
+          "id": "c",
+          "text": "1,050"
+        },
+        {
+          "id": "d",
+          "text": "146.39"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "East has 7 orders worth 1,050 in all: 150 per order.",
+      "source": "https://learn.microsoft.com/dax/summarizecolumns-function-dax"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "What does Query 2 return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "144.56"
+        },
+        {
+          "id": "b",
+          "text": "146.39"
+        },
+        {
+          "id": "c",
+          "text": "2,635"
+        },
+        {
+          "id": "d",
+          "text": "117"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With no grouping the measure sees every order: 2,635 over 18 orders. The average of the three regional values is a different number.",
+      "source": "https://learn.microsoft.com/dax/dax-queries"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "After running Query 1, what has changed in the semantic model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model now has an Avg Order Value measure in Sales"
+        },
+        {
+          "id": "b",
+          "text": "The Sales table has a new column"
+        },
+        {
+          "id": "c",
+          "text": "The query fails because Avg Order Value isn't in the model"
+        },
+        {
+          "id": "d",
+          "text": "Nothing: the measure exists only for the query, until you choose to add it to the model"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "DEFINE MEASURE is query-scoped. DAX query view can add it to the model, but only when you ask it to.",
+      "source": "https://learn.microsoft.com/power-bi/transform-model/dax-query-view"
+    }
+  ]
+}

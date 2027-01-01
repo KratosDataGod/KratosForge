@@ -272,11 +272,17 @@ def test_a_macro_in_the_database_is_a_known_function(engine):
 # list has a query here that the local engine must refuse; an item added to the list without one, or a query here
 # whose item left the list, fails. The other backticked text in the list is advice or a skipped option.
 REFUSED_IN_THE_DOCS = {
+    "DELETE": "DELETE t FROM dbo.t AS t JOIN dbo.u AS u ON t.s = u.s",  # WR-1031
+    "DELETE t FROM dbo.t AS t JOIN ...": "DELETE t FROM dbo.t AS t JOIN dbo.u AS u ON t.s = u.s",  # WR-1031
     "CREATE TABLE ... AS CLONE OF": "CREATE TABLE dbo.c AS CLONE OF dbo.t",
     "ALTER DATABASE ... SET TIMESTAMP": "ALTER DATABASE s SET TIMESTAMP = CURRENT_TIMESTAMP",
     "JOIN ... USING": "SELECT * FROM dbo.t JOIN dbo.u USING (s)",
     "REGEXP_INSTR": "SELECT REGEXP_INSTR('abc', 'b(c)', 1, 1, 0, 'i', 1)",
     "POWER": "SELECT POWER(2.5, 2)",
+    "%": "SELECT 5.5E0 % 2",  # WR-748: a float, which language-elements/modulo-transact-sql doesn't take
+    "DELETE TOP (n)": "DELETE TOP (1) FROM dbo.t",  # WR-748
+    "UPDATE TOP (n)": "UPDATE TOP (1) dbo.t SET a = 1",  # WR-748
+    "INSERT TOP (n)": "INSERT TOP (1) INTO dbo.t SELECT 1",  # WR-748
     "DEGREES": "SELECT DEGREES(1.0)",
     "RADIANS": "SELECT RADIANS(-45.01)",
     "SYSDATETIMEOFFSET": "SELECT SYSDATETIMEOFFSET()",
@@ -288,7 +294,7 @@ REFUSED_IN_THE_DOCS = {
     "TODATETIMEOFFSET": "SELECT TODATETIMEOFFSET(SYSUTCDATETIME(), '+01:00')",
     "CURRENT_TIMEZONE": "SELECT CURRENT_TIMEZONE()",
     "JARO_WINKLER_SIMILARITY": "SELECT JARO_WINKLER_SIMILARITY('Colour', 'Color')",
-    "HASHBYTES": "SELECT HASHBYTES('SHA2_256', 'a')",
+    "HASHBYTES": "SELECT HASHBYTES('SHA2_512', 'a')",  # WR-1032: MD5, SHA1 and SHA2_256 run
     "CURRENT_USER": "SELECT CURRENT_USER",
     "USER": "SELECT USER",
     "SESSION_USER": "SELECT SESSION_USER",
@@ -359,7 +365,7 @@ REFUSED_IN_THE_DOCS = {
 ADVICE_IN_THE_DOCS = {"&", "|", "JSON_VALUE", "JSON_QUERY", "JSON_OBJECT", "JSON_ARRAY", "TRY_CAST(x AS FLOAT) IS NOT NULL", "POWER(2.5, 2)", "FLOAT", "SYSUTCDATETIME()",
                       "DECIMAL(19, 4)", "DECIMAL(10, 4)",
                       "SET NOCOUNT ON", "SET DATEFIRST 7", "SET ANSI_NULLS ON", "SELECT", "INSERT", "#temp",
-                      "OPTION (FOR TIMESTAMP AS OF ...)"}
+                      "OPTION (FOR TIMESTAMP AS OF ...)", "DECIMAL", "WHERE"}
 
 
 def _docs_refused_list() -> str:
@@ -422,12 +428,11 @@ def test_timefromparts_takes_fractions_from_a_column(engine):
     assert first(engine, "SELECT DATEPART(millisecond, TIMEFROMPARTS(1, 2, s, f, 3)) FROM dbo.parts") == 250
 
 
-@pytest.mark.parametrize("sql", ["SELECT HASHBYTES('MD5', 'a')", "SELECT HASHBYTES('SHA1', 'a')",
-                                 "SELECT CASE WHEN HASHBYTES('MD5', 'a') = 0x0CC175B9C0F1B6A831C399E269772661 THEN 1 END",
-                                 "SELECT id FROM dbo.orders WHERE SUSER_SNAME() = 'x'"])
+@pytest.mark.parametrize("sql", ["SELECT id FROM dbo.orders WHERE SUSER_SNAME() = 'x'"])
 def test_a_function_duckdb_has_with_another_meaning_is_refused_by_name(engine, sql):
-    """WR-203: each of these gave another answer here (hex text for HASHBYTES' bytes, the engine's user name)."""
-    with pytest.raises(Exception, match="local engine: (HASHBYTES|CURRENT_USER) isn't mapped yet"):
+    """WR-203: these gave another answer here (the engine's user name). HASHBYTES, which gave hex text, runs as T-SQL's
+    bytes from WR-1032 (test_tsql_hashbytes_values)."""
+    with pytest.raises(Exception, match="local engine: CURRENT_USER isn't mapped yet"):
         engine.execute(sql, dialect="tsql")
 
 

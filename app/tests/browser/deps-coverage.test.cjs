@@ -100,7 +100,7 @@ test("a graph that can't be read says so under each cell, and Run stale cells sa
   await strip(0).getByText("Couldn't read dependencies: The dependency reader stopped.").waitFor();
   await page().evaluate(() => { state.ribbonTab = "run"; renderNotebook(); });
   const run = page().locator("button[data-deps-run]");
-  assert.match(await run.innerText(), /^Run stale cells\s*Preview$/, "no count without a graph");
+  assert.match(await run.innerText(), /^Run stale cells$/, "no count without a graph");
   await run.click();
   await toastSays(/^Couldn't read the notebook's dependencies: The dependency reader stopped\./);
 });

@@ -25,7 +25,7 @@ def test_a_side_the_check_cant_read_is_marked_unknown():
               "fabric": {"ok": True, "reasons": []}}
     out = advisor.advise("nb", REV, compat, [])
     first = out["reasons"][0]
-    assert first["text"] == "Unknown whether it runs on this PC: the check can't read cell 3: uses exec"
+    assert first["text"] == "It isn't known whether it runs on this PC, because the check can't read cell 3: uses exec"
     assert first["evidence"]["unknown"] is True and first["evidence"]["side"] == "pc"
     assert out["place"] == advisor.FABRIC
 
@@ -47,9 +47,10 @@ def test_cu_is_unknown_when_its_class_is_unknown_even_with_a_value():
 def test_cu_names_its_label_or_else_its_class():
     m = ms.make(ms.ESTIMATED, "fabric_job_cu", ms.CU_SECONDS, 3600.0, method="m", assumptions=["1 CU"])
     m["label"] = "From The Job Log"
-    assert "1 CU hours of Fabric job CU (from the job log)" in _cu(m)["text"]
+    assert "1 CU hours of Fabric job compute (from the job log)" in _cu(m)["text"]
+    assert "(from the job log). A run on this PC starts no Fabric job. This is capacity use, not money saved." in _cu(m)["text"]
     m.pop("label")
-    assert f"1 CU hours of Fabric job CU ({ms.ESTIMATED.lower()})" in _cu(m)["text"]
+    assert f"1 CU hours of Fabric job compute ({ms.ESTIMATED.lower()})" in _cu(m)["text"]
 
 
 def _proof_text(verification):

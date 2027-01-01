@@ -39,6 +39,7 @@ NOT_CALLED: dict[str, str] = {
     "openlineage.io": _SCHEMA,  # OpenLineage schemaURL / _schemaURL values in exported events (meta/openlineage.py)
     "docs.databricks.com": _LINK,
     "docs.snowflake.com": _LINK,  # snowflake_sql: SQL reference links in its conversion notes
+    "app.snowflake.com": _LINK,  # platform_profile: the SQL page's "Open in Snowflake" link to a query's own profile
     "duckdb.org": _LINK,
     "kratosdatagod.github.io": _LINK,  # the KratosForge docs site, cited in assessment findings
     "learn.microsoft.com": _LINK,
@@ -49,6 +50,7 @@ NOT_CALLED: dict[str, str] = {
     "evil.example": _EXAMPLE,  # a docstring on how a lookalike host is refused
     "files.contoso.com": _EXAMPLE,  # engine_download_url
     "contoso.com": _EXAMPLE,  # orchestration/coverage.py: the reference's encodeUriComponent examples
+    "lineage.example": _EXAMPLE,  # meta/lineage_push.py: the openlineage_url example in its docs and messages
     "www.snowflake.com": _EXAMPLE,  # snowflake_sql_parity: PARSE_URL's documented example URLs, parsed as text
 }
 

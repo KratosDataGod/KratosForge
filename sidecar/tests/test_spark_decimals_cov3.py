@@ -1,5 +1,5 @@
 """spark_decimals.py's remaining paths: operands too wide for Spark's rule (DuckDB's type is kept), whole
-numbers past BIGINT, avg with FILTER and OVER, round/ceil/floor places that can't be read, ceil/floor places that don't fit,
+numbers past BIGINT, avg with FILTER (refused over a window, as in Spark), round/ceil/floor places that can't be read, ceil/floor places that don't fit,
 a bare expression as the statement, and pmod/bround CASEs whose ELSE isn't what sql.parse writes."""
 
 from __future__ import annotations
@@ -48,11 +48,22 @@ def test_a_whole_number_literal_past_bigint_keeps_duckdbs_sum(conn):
     assert run(conn, "i + 99999999999999999999")[1] == 100000000000000000006
 
 
-def test_avg_with_filter_and_over_keeps_both_and_gives_sparks_type(conn):
-    kind, value = run(conn, "avg(x) FILTER (WHERE x > 0) OVER ()")
+def test_avg_with_filter_and_over_is_refused_as_in_spark(conn):
+    # Spark stops on a FILTER over a window (WR-1050); sql.parse refuses it before spark_decimals sees it
+    with pytest.raises(ValueError, match=r"^avg\(\) has a FILTER clause over a window"):
+        run(conn, "avg(x) FILTER (WHERE x > 0) OVER ()")
+
+
+def test_avg_with_filter_keeps_it_and_gives_sparks_type(conn):
+    kind, value = run(conn, "avg(x) FILTER (WHERE x > 0)")
     assert kind == "DECIMAL(14,6)" and str(value) == "2.250000"
-    kind, value = run(conn, "avg(y) FILTER (WHERE y > 0) OVER ()")
+    kind, value = run(conn, "avg(y) FILTER (WHERE y > 0)")
     assert kind == "DECIMAL(14,6)" and value is None   # the filter leaves no rows
+
+
+def test_avg_over_a_window_of_a_case_gives_sparks_type(conn):
+    kind, value = run(conn, "avg(CASE WHEN x > 0 THEN x END) OVER ()")
+    assert kind == "DECIMAL(14,6)" and str(value) == "2.250000"
 
 
 def test_places_that_arent_a_literal_number_leave_round_as_it_was(conn):

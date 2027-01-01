@@ -128,7 +128,9 @@ test("a passed write test is remembered for this account and the card says so; a
   // A card drawn now reads it: Capacity is ok and the remembered write passed, so it's down to one line.
   await page().evaluate(() => { const card = readinessCard(); card.id = "kf-ready-test"; document.querySelector(".page").prepend(card); });
   await page().waitForFunction(() => /Ready to work\.[\s\S]*Checked /.test(document.getElementById("kf-ready-test")?.innerText || ""));
-  assert.strictEqual(await page().locator("#kf-ready-test").getByRole("button", { name: "Test again" }).count(), 1);
+  await page().locator("#kf-ready-test").getByRole("button", { name: "More" }).click();
+  assert.strictEqual(await page().locator("#menu [role=menuitem]", { hasText: "Test a write again" }).count(), 1);
+  await page().evaluate(() => closeMenu());
   await page().evaluate(() => document.getElementById("kf-ready-test").remove());
 
   assert.strictEqual(await page().evaluate(() => {
@@ -148,7 +150,7 @@ test("Help and about opens the user guide and the IT admins' guide; the account 
 
   await page().evaluate(() => accountMenu(document.getElementById("account")));
   const items = (await page().locator("#menu [role=menuitem]").allInnerTexts()).map((t) => t.trim());
-  assert.ok(items.includes("Profile (Preview)") && items.includes("Help and user guide") && items.includes("Sign out"), items.join(" | "));
+  assert.ok(items.includes("Profile") && items.includes("Help and user guide") && items.includes("Sign out"), items.join(" | "));
   await page().locator("#menu [role=menuitem]", { hasText: "Help and user guide" }).click();
   await page().waitForFunction(() => window.__fdShellCalls.filter((c) => c.cmd === "open_doc").length === 3);
   await page().evaluate(() => closeMenu());
@@ -183,9 +185,10 @@ test("Hide takes Ready to work off Home and keeps it off", { skip }, async () =>
   await page().evaluate(() => { localStorage.removeItem("fd.ready.hidden"); localStorage.removeItem("fd.ready.write"); go("workspaces"); go("home"); });
   const card = page().locator("section.ready");
   // Since the Home status strip (#3420), Hide sits with the full list of checks: open it first if it's shut.
-  await card.getByRole("button", { name: /^(Show|Hide) checks$/ }).waitFor();
-  const show = card.getByRole("button", { name: "Show checks", exact: true });
-  if (await show.count()) await show.click();
+  // Show checks is in the strip's More menu (WR-548).
+  await card.getByRole("button", { name: "More" }).click();
+  const show = page().locator("#menu [role=menuitem]", { hasText: "Show checks" });
+  if (await show.count()) await show.click(); else await page().evaluate(() => closeMenu());
   await card.getByRole("button", { name: "Hide", exact: true }).click();
   await card.waitFor({ state: "detached" });
   assert.strictEqual(await page().evaluate(() => localStorage.getItem("fd.ready.hidden")), "1");

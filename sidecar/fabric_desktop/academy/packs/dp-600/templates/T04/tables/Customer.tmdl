@@ -1,0 +1,87 @@
+/// Customer dimension, type 2 for Segment. Each row is a version of a customer. CustomerKey is the surrogate key and is unique per version. CustomerID is the business key and repeats across versions. Current Segment is type 1 (always the latest value) so reports can group all history by today's segment.
+table Customer
+	lineageTag: 4e8f1c63-72b5-4d2a-8c8f-000000000020
+
+	column CustomerKey
+		dataType: int64
+		isHidden
+		isKey
+		isNullable: false
+		summarizeBy: none
+		sourceColumn: CustomerKey
+		lineageTag: 4e8f1c63-72b5-4d2a-8c8f-000000000021
+
+	column CustomerID
+		dataType: string
+		summarizeBy: none
+		sourceColumn: CustomerID
+		lineageTag: 4e8f1c63-72b5-4d2a-8c8f-000000000022
+
+	column Customer
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Customer
+		lineageTag: 4e8f1c63-72b5-4d2a-8c8f-000000000023
+
+	column 'Customer Version'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Customer Version
+		lineageTag: 4e8f1c63-72b5-4d2a-8c8f-000000000024
+
+	column Segment
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Segment
+		lineageTag: 4e8f1c63-72b5-4d2a-8c8f-000000000025
+
+	column 'Current Segment'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Current Segment
+		lineageTag: 4e8f1c63-72b5-4d2a-8c8f-000000000026
+
+	column ValidFrom
+		dataType: dateTime
+		formatString: yyyy-mm-dd
+		summarizeBy: none
+		sourceColumn: ValidFrom
+		lineageTag: 4e8f1c63-72b5-4d2a-8c8f-000000000027
+
+	column ValidTo
+		dataType: dateTime
+		formatString: yyyy-mm-dd
+		summarizeBy: none
+		sourceColumn: ValidTo
+		lineageTag: 4e8f1c63-72b5-4d2a-8c8f-000000000028
+
+	column IsCurrent
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: IsCurrent
+		lineageTag: 4e8f1c63-72b5-4d2a-8c8f-000000000029
+
+	hierarchy 'Customer Versions'
+		lineageTag: 4e8f1c63-72b5-4d2a-8c8f-000000000030
+
+		level Customer
+			column: Customer
+			lineageTag: 4e8f1c63-72b5-4d2a-8c8f-000000000031
+
+		level 'Customer Version'
+			column: 'Customer Version'
+			lineageTag: 4e8f1c63-72b5-4d2a-8c8f-000000000032
+
+	partition Customer = m
+		mode: import
+		source =
+				#table(type table [CustomerKey = Int64.Type, CustomerID = text, Customer = text, Segment = text, #"Current Segment" = text,
+				     ValidFrom = date, ValidTo = date, IsCurrent = logical, #"Customer Version" = text],
+				    {
+				     {1, "C001", "Harbor Goods", "Retail", "Wholesale", #date(2025, 1, 1), #date(2025, 5, 31), false, "Harbor Goods (2025-01-01 to 2025-05-31)"},
+				     {2, "C001", "Harbor Goods", "Wholesale", "Wholesale", #date(2025, 6, 1), #date(9999, 12, 31), true, "Harbor Goods (2025-06-01 to Current)"},
+				     {3, "C002", "Lumen Supply", "Wholesale", "Wholesale", #date(2025, 1, 1), #date(9999, 12, 31), true, "Lumen Supply (2025-01-01 to Current)"},
+				     {4, "C003", "Pine Outfitters", "Retail", "Online", #date(2025, 1, 1), #date(2025, 8, 31), false, "Pine Outfitters (2025-01-01 to 2025-08-31)"},
+				     {5, "C003", "Pine Outfitters", "Online", "Online", #date(2025, 9, 1), #date(9999, 12, 31), true, "Pine Outfitters (2025-09-01 to Current)"},
+				     {6, "C004", "Cobalt Market", "Online", "Online", #date(2025, 1, 1), #date(9999, 12, 31), true, "Cobalt Market (2025-01-01 to Current)"}
+				    })

@@ -28,6 +28,13 @@ def _column_type(select: str, table: str, column: str = "v") -> dict:
 
 
 CLAIMS: list[Claim] = [
+    # WR-1111: binary conversions, the bytes read back as text with style 1
+    Claim(P, "CONVERT(BINARY(8), 'Name', 0)", "local-tsql",
+          query="SELECT CONVERT(VARCHAR(MAX), CONVERT(BINARY(8), 'Name', 0), 1)"),
+    _ts("CONVERT(CHAR(8), 0x4E616d65, 1)"),
+    _ts("DATALENGTH(CAST('ab' AS BINARY(6)))"),
+    _ts("CAST(0xC3A9 AS VARCHAR)"),
+    Claim(P, "CAST(123456 AS BINARY(2))", "local-tsql", query="SELECT CONVERT(VARCHAR(MAX), CAST(123456 AS BINARY(2)), 1)"),
     # T-SQL fractions made a bigint and DATETRUNC by its value's type; Spark dates past the year 9999
     _ts("SUBSTRING('abcdef', 2.7, 2.9)"),
     _ts("CHARINDEX('c', 'abcabc', 3.9)"),
@@ -99,6 +106,11 @@ CLAIMS: list[Claim] = [
         note="the page escapes | for its table, and writes the array as ['', 'b', '', 'b']"),
     Claim("sql-compatibility.md", "REGEXP_LIKE('a' + CHAR(10) + 'b', '^b$', 'm')", "local-tsql",
           query="SELECT CASE WHEN REGEXP_LIKE('a' + CHAR(10) + 'b', '^b$', 'm') THEN 1 ELSE 0 END = 1"),
+    # WR-747: ABS of a smallint is an int; GREATEST converts to the highest precedence (Learn's example A)
+    _ts("ABS(CAST(-32768 AS SMALLINT))"),
+    _ts("GREATEST('6.62', 3.1415, N'7')"),
+    # WR-748: % of a decimal (a float is refused by name)
+    _ts("5.5 % 2"),
     # CASE, coalesce and UNION result types (WR-259)
     _nb("coalesce(1.0D, 'x')"),
     _nb("coalesce(1L, 2.5)", typeof=True),
@@ -136,6 +148,11 @@ CLAIMS: list[Claim] = [
         query="SELECT CAST(DATETIME2FROMPARTS(2011, 8, 15, 14, 23, 44, 50, 2) AS varchar(30))"),
     _ts("SMALLDATETIMEFROMPARTS(2010, 12, 31, 23, 59)",
         query="SELECT CAST(SMALLDATETIMEFROMPARTS(2010, 12, 31, 23, 59) AS varchar(30))"),
+    # WR-744: DATETIMEFROMPARTS, and YEAR of a time
+    _ts("DATETIMEFROMPARTS(2010, 12, 31, 23, 59, 59, 0)",
+        query="SELECT CONVERT(varchar(30), DATETIMEFROMPARTS(2010, 12, 31, 23, 59, 59, 0), 121)"),
+    _ts("YEAR(CAST('12:00' AS time))"),
+    _ts("YEAR(0)"),
     # WR-741: ISDATE as a warehouse reads dates (us_english, mdy)
     _ts("ISDATE('04/15/2008')"),
     _ts("ISDATE('15/04/2008')"),
@@ -180,7 +197,11 @@ CLAIMS: list[Claim] = [
     _ts("CONCAT('a', 1.50)"),
     _ts("N'a' + N'b'"),
     _ts("DATALENGTH(N'ab')"),
-    _ts("DATALENGTH(N'a' + N'b')"),
+    # WR-723, WR-724 (revived as WR-1112): char(n) padding, nvarchar's UTF-16 bytes
+    _ts("DATALENGTH(N'é😀')"),
+    _ts("DATALENGTH(CAST('ab' AS NVARCHAR(4)))"),
+    _ts("DATALENGTH(CAST('ab' AS NCHAR(4)))"),
+    _ts("DATALENGTH(CAST('é' AS CHAR(3)))"),
     # Local T-SQL tables: CREATE TABLE AS SELECT / SELECT INTO keep the select's types
     _ts("1", **_column_type("SELECT 1 AS v", "t_int")),
     # Local T-SQL decimals
@@ -225,6 +246,7 @@ CLAIMS: list[Claim] = [
     _ts("ISNUMERIC('1' + CHAR(9))"),
     _ts("LOWER(1)"),  # WR-278
     _ts("ABS('-1.5')"),
+    _ts("ASCII('æ')"),  # WR-1030
     _ts("REGEXP_REPLACE(12, '1', 'z')"),  # WR-280
     _ts("QUOTENAME(12)"),
     _ts("DATALENGTH(12)"),
@@ -271,9 +293,13 @@ CLAIMS: list[Claim] = [
 
 # (page, expression) -> why it isn't run here
 ILLUSTRATIVE: dict[tuple[str, str], str] = {
+    (P, "GROUPING(x)"): "a rule, not a value: test_tsql_grouping_values checks it on rolled-up rows (WR-746)",
+    (P, "GROUPING_ID(a, b)"): "a formula, not a value: test_tsql_grouping_values checks 1, 2 and 3 (WR-746)",
     (P, "SELECT *"): "a fragment: a view made with SELECT *, not a statement",
     (P, "SELECT 2147483647 + 1"): "an error example: it stops with Msg 8115 (test_tsql_arithmetic_errors)",
     (P, "regexp_replace('aaa', 'a*', 'X')"): "Spark's answer; this PC refuses that pattern by name (WR-257)",
+    (P, "coalesce(int_column, '3000000000')"): "names a column: test_databricks_text_branch_types runs it as "
+    "COALESCE(CAST(NULL AS INT), '3000000000'), Spark's bigint 3000000000 (WR-933)",
 }
 
 # Inline `SELECT ...` statements run as written (see Statement)

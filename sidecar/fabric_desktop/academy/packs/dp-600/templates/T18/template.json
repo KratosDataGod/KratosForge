@@ -1,0 +1,28 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T18",
+  "title": "Customer retention",
+  "objectives": [
+    "3.1.4"
+  ],
+  "files": [
+    "README.md",
+    "relationships.tmdl",
+    "tables/Customer.tmdl",
+    "tables/Date.tmdl",
+    "tables/Sales.tmdl"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/dax/values-function-dax",
+    "https://learn.microsoft.com/en-us/dax/calculatetable-function-dax",
+    "https://learn.microsoft.com/en-us/dax/dateadd-function-dax",
+    "https://learn.microsoft.com/en-us/dax/intersect-function-dax",
+    "https://learn.microsoft.com/en-us/dax/except-function-dax",
+    "https://learn.microsoft.com/en-us/dax/divide-function-dax",
+    "https://learn.microsoft.com/en-us/dax/hasonevalue-function-dax",
+    "https://learn.microsoft.com/en-us/dax/best-practices/dax-variables",
+    "https://learn.microsoft.com/en-us/power-bi/guidance/model-date-tables",
+    "https://learn.microsoft.com/en-us/analysis-services/tmdl/tmdl-overview"
+  ],
+  "label": "Native local: TMDL files you copy into a Power BI project"
+}

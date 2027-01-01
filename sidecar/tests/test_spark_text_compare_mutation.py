@@ -57,10 +57,12 @@ def test_numbers_compared_with_numbers_are_left_alone():
 
 
 def test_text_compared_with_something_not_a_number_is_left_alone():
-    for query in ["SELECT s IN (1, DATE '2024-01-01') FROM t", "SELECT s IN (DATE '2024-01-01', '1') FROM t",
+    for query in ["SELECT s IN (1, DATE '2024-01-01') FROM t",
                   "SELECT CASE s WHEN 1 THEN 'a' WHEN 1.5 THEN 'b' END FROM t",
                   "SELECT CASE s WHEN 1 THEN 'a' WHEN 'x' THEN 'b' END FROM t"]:
         assert rewrite(query) == unchanged(query), query
+    # text and dates in IN are compared as text, Spark's wider type for them (WR-1219)
+    assert "CAST(CAST('2024-01-01' AS DATE) AS TEXT)" in rewrite("SELECT s IN (DATE '2024-01-01', '1') FROM t")
 
 
 def test_a_decimal_is_compared_with_text_as_a_double_and_a_whole_number_as_it_is():
@@ -92,7 +94,7 @@ def test_in_compares_a_double_as_spark_writes_it_and_a_decimal_as_written(conn):
 
 def test_between_with_ends_of_two_types_casts_the_text_to_each(conn):
     sql = rewrite("SELECT s BETWEEN 1 AND 2.5 FROM t")
-    assert "LIST_TRANSFORM([s], LAMBDA kf_text_cmpx" in sql
+    assert 'LIST_TRANSFORM([s], LAMBDA "=text_cmpx"' in sql
     assert ">= 1 AND" in sql and "<= CAST(2.5 AS DOUBLE)" in sql
     assert answer(conn, "SELECT s BETWEEN 1 AND 2.5 FROM t ORDER BY n") == [(True,), (False,)]
 

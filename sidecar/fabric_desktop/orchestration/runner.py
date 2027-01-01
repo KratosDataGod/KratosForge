@@ -576,6 +576,8 @@ class PipelineRun:
                 "notes": (self.notebooks.notes() if self.notebooks is not None else [])
                 or ["Ran on this PC; no Fabric job was started."],
             }
+            out["real"] = _how_real(self.records)
+            out["notes"].append(real_note(out["real"]))
             if any(r["type"] in DATA_TYPES and r.get("executed_by") == "adapter" and r.get("started") for r in self.records):
                 out["notes"].append("Lookup, Get Metadata and Script steps ran here; those that read a lakehouse "
                                     "read OneLake, which uses a little capacity.")
@@ -588,6 +590,58 @@ class PipelineRun:
             else:
                 out["parameters"] = sorted(self.parameters)
         return out
+
+
+def _how_real(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """How much of a run ran for real (WR-1290): of the activities that ran, by path (a ForEach's
+    iterations count once), how many ran on this PC and which used a mock instead. A child pipeline's
+    activities count as the run's own, as its record says. Marked inactive is named too: it didn't run.
+    An activity a condition skipped, or that never started, isn't one that ran (Fabric wouldn't run it
+    either), so only how many there were is kept, so the numbers add up. Mocked and inactive list names
+    once each, so a child's step that shares a name with a parent's step is listed once (counts are by path)."""
+    ran: dict[str, bool] = {}
+    unrun: set[str] = set()
+    mocked: list[str] = []
+    inactive: list[str] = []
+    real = total = skipped = 0
+    for r in records:
+        how, path = r.get("executed_by"), str(r.get("path") or r.get("name"))
+        if how == "inactive" and r["name"] not in inactive:
+            inactive.append(r["name"])
+        if how == "not_started":
+            unrun.add(path)
+        if how not in ("adapter", "mock"):
+            continue
+        if path in ran:
+            ran[path] = ran[path] and how == "adapter"
+        else:
+            ran[path] = how == "adapter"
+        if how == "mock" and r["name"] not in mocked:
+            mocked.append(r["name"])
+        child = r.get("child_run")
+        if isinstance(child, dict) and isinstance(child.get("real"), dict):
+            got = child["real"]
+            real, total = real + got["real"], total + got["ran"]
+            mocked += [m for m in got["mocked"] if m not in mocked]
+            inactive += [m for m in got["inactive"] if m not in inactive]
+            skipped += got.get("skipped", 0)
+    real += sum(1 for v in ran.values() if v)
+    total += len(ran)
+    skipped += len(unrun - set(ran))
+    return {"ran": total, "real": real, "mocked": mocked, "inactive": inactive, "skipped": skipped}
+
+
+def real_note(how: dict[str, Any]) -> str:
+    """The run's note on how many activities ran for real, and which didn't (after the note on where it ran)."""
+    text = (f"{how['real']} of {how['ran']} activit{'y' if how['ran'] == 1 else 'ies'} ran for real on this PC."
+            if how["ran"] else "No activity ran.")
+    if how["mocked"]:
+        text += f" Mocked, so they didn't run: {', '.join(how['mocked'])}."
+    if how["inactive"]:
+        text += f" Marked inactive, so they didn't run: {', '.join(how['inactive'])}."
+    if how.get("skipped"):
+        text += f" Skipped by a condition or not reached: {how['skipped']}."
+    return text
 
 
 def _matches(state: str, conditions: list[str]) -> bool:

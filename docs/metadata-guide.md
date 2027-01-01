@@ -565,7 +565,7 @@ business_key = "order_id"
 | | `entity` | One other entity it reads, by name (to combine tables, see [Where custom logic goes](#where-custom-logic-goes)) |
 | | `table` | An existing Delta table, by OneLake URI (adopted tables) |
 | | `rename` | Source column names mapped to the contract's names |
-| | `mirrors` | The Databricks or Snowflake table this source copies, as `"databricks:catalog.schema.table"` or `"snowflake:DATABASE.SCHEMA.TABLE"`, so column lineage can carry on into that platform ([Lineage from Unity Catalog and Snowflake](#lineage-from-unity-catalog-and-snowflake-preview)) |
+| | `mirrors` | The Databricks or Snowflake table this source copies, as `"databricks:catalog.schema.table"` or `"snowflake:DATABASE.SCHEMA.TABLE"`, so column lineage can carry on into that platform ([Lineage from Unity Catalog and Snowflake](#lineage-from-unity-catalog-and-snowflake)) |
 | | `new_files_only` | `false` makes an incremental or dimension load read every file each run ([Loads from files](#loads-from-files-read-only-new-files)) |
 | `[load]` | `mode` | `full`, `incremental`, `scd1` or `scd2` |
 | | `watermark` | The column incremental loads move forward on |
@@ -644,7 +644,7 @@ Tables that read the entity but not this column are counted apart. Notebooks out
 
 **Rename and fix them (Preview).** Pick **Rename it** in Impact and type the new name to see the fixes KratosForge can make, file by file, with each line that changes. The table's own file takes the new name everywhere it names the column (a column read from the source keeps reading it, through `[source] rename`). Each table that reads it as its source gets one `[source] rename` line back to the old name, so it and everything built from it read the column as before. Clear any file you'd rather fix yourself, except the table's own. What it can't fix, such as your Python, a lookup or check in another table, or the semantic model, is listed under **Left for you**. **Rename and fix** writes only those entity files, keeps every other line, comment and line ending as it was, and runs nothing. If a file changed since the preview, nothing is written. The save gate checks every file afterward.
 
-### Lineage from Unity Catalog and Snowflake (Preview)
+### Lineage from Unity Catalog and Snowflake
 
 When an entity's source is a copy of a Databricks or Snowflake table, `[source] mirrors` names that table. Column lineage then carries on past the project, into the steps the platform itself recorded: Unity Catalog's lineage, or Snowflake's access history. Each of those steps is marked **platform** and labelled **recorded**, with which platform recorded it and when it was last read. A read that stopped at one of its limits says there may be more.
 

@@ -263,6 +263,7 @@ KratosForge is new, and it's honest about what has been proven.
 | Query parameters (:name and {{name}}) on the SQL page | SQL query or Warehouse page, Run on a query with parameters ([sql-execution.md](sql-execution.md#query-parameters-preview)) |
 | Open and save .sql files from the SQL page | SQL query or Warehouse page, Open .sql... and Save as .sql... in the toolbar ([sql-execution.md](sql-execution.md#sql-files-on-this-pc-preview)) |
 | Result history and pinned results on the SQL page | SQL query or Warehouse page, History beside Results ([sql-execution.md](sql-execution.md#result-history-and-pinned-results-preview)) |
+| Edit rows in the SQL result grid, on a Fabric warehouse | Warehouse page, Edit rows in the results toolbar with Allow changes checked ([warehouse.md](warehouse.md#edit-rows-in-the-result-grid-preview)) |
 | Scratch console in notebooks | Notebook > View > Scratch ([user-guide.md](user-guide.md#scratch-console-preview)) |
 | Notebook as a report | Notebook > Share > Open as report ([user-guide.md](user-guide.md#notebook-as-a-read-only-report-preview)) |
 | Notebook Present mode | Notebook > View > Present, or Ctrl+Shift+F5 ([notebooks.md](notebooks.md#present-mode-preview)) |

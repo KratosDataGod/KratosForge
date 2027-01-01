@@ -555,6 +555,7 @@ aren't recorded.
 | `sql_export` | app | execution, format, name, part, raw |  |
 | `sql_export_cancel` | app | export |  |
 | `sql_file_write` | app | path, text (given), expect, encoding, newline, overwrite | When aimed at Prod or given a go-ahead |
+| `sql_grid_edit` | app | execution, keys, changes (given), confirm, confirm_name, dry_run | When aimed at Prod or given a go-ahead |
 | `sql_pin` | app | execution, pinned |  |
 | `sql_query_delete` | sql_queries | place, name |  |
 | `sql_query_save` | sql_queries | place, title, sql (given), warehouse, description (given), name, expect, lakehouse, lakehouse_id, platform |  |

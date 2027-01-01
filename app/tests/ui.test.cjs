@@ -6705,7 +6705,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
       "Snowpark on this PC", "One answer from every connection check", "Snowflake tasks, streams and dynamic tables",
       "Snowflake in Workspaces, Monitor and Optimize > Cost", "Snowflake stages, file formats and COPY INTO",
       "Unity Catalog browser", "Unity Catalog in Workspaces"],
-    embedStudio: ["Embed Studio"], sqlStatements: ["Several statements in one run"], sqlParams: ["Query parameters"], sqlCompare: ["Compare data"],
+    embedStudio: ["Embed Studio"], sqlStatements: ["Several statements in one run"], sqlParams: ["Query parameters"], sqlCompare: ["Compare data"], sqlGridEdit: ["Edit rows in the result grid"],
     sqlHistory: ["Result history and pinned results"], sqlFiles: [".sql files on this PC"],
     sqlPlatforms: ["SQL on Databricks and Snowflake", "Runs on a Databricks or Snowflake warehouse"],
     sqlLocal: ["SQL on files on this PC", "Local data projects"],

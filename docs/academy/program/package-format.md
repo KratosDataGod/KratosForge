@@ -17,6 +17,7 @@ dp-600/
   grading/<E-id>/         reference solution, wrong answers, hidden checks (never copied to a workspace)
   questions/<objective>.json
   cases.json
+  exams.json              fixed practice exam forms (optional), kratosforge/academy-exams@1
   flashcards/<objective>.json
   datasets/               dataset recipes (generator name, industry, scale, seed), not data
   arena/<C-id>/           challenge.json (+ grading/)
@@ -43,6 +44,28 @@ dp-600/
 | `files` | path → SHA-256 | Every file listed; an unlisted or changed file fails install |
 | `signature` | detached signature over `package.json` | Required for packages not bundled with the app |
 | `locales` | `["en"]` | |
+
+## Practice exam forms and weights (WR-894)
+
+`exams.json` fixes which questions each practice exam uses, so every learner taking "Practice exam 1" gets
+the same questions and the exams share none:
+
+```json
+{"schema": "kratosforge/academy-exams@1", "minutes": 100,
+ "exams": [{"id": "p1", "title": "Practice exam 1", "domains": {"1": 13, "2": 24, "3": 13},
+            "questions": ["1.1.1-q3", "..."], "case": "<cases.json id>"}]}
+```
+
+`exam.problems()` checks it:
+- Every id is a live question of the pack, and no question is in two exams.
+- Each exam's count by domain matches `domains`.
+- Each exam's case-study questions all belong to its one `case`.
+
+`exam.build(form=...)` takes exactly a form's questions. The seed still sets their order and the order of the options. A retake's history doesn't change which questions come, and the session says so.
+
+A pack may declare `knowledge_weights` in `pack.json`: one weight per domain, each within the study guide's
+range, such as `{"1": 27.5, "2": 47.5, "3": 27.5}`. With those, readiness adds an overall knowledge estimate
+weighted by them, still labeled as KratosForge's estimate. Packs without weights show none.
 
 ## Install rules
 

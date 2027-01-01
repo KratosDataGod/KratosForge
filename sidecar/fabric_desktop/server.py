@@ -219,6 +219,11 @@ from .academy_exam_service import METHODS as ACADEMY_EXAM_METHODS  # noqa: E402
 
 METHODS |= ACADEMY_EXAM_METHODS
 
+# Academy > Portfolio > Certificates (Preview, WR-1242): completion certificates (academy_certificate_service.py).
+from .academy_certificate_service import METHODS as ACADEMY_CERTIFICATE_METHODS  # noqa: E402
+
+METHODS |= ACADEMY_CERTIFICATE_METHODS
+
 # Fabric App Studio (Preview): projects, Design changes and the local preview (appstudio_service.py).
 from .appstudio_service import METHODS as APPSTUDIO_METHODS  # noqa: E402
 

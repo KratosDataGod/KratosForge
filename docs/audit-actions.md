@@ -98,6 +98,7 @@ aren't recorded.
 
 | Action | Area | `target` holds | Started line |
 | --- | --- | --- | --- |
+| `academy_certificate_save` | academy_certificate | certificate_id |  |
 | `academy_exam_answer` | academy_exam | session_id, q, choice |  |
 | `academy_exam_check` | academy_exam | session_id, q |  |
 | `academy_exam_finish` | academy_exam | session_id |  |

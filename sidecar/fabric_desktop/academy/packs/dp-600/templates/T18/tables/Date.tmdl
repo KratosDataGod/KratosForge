@@ -1,0 +1,70 @@
+/// One row per day for 2025 and 2026, full years with no gaps. Year Month is unique across years, so the retention measures use it to check for a single month.
+table Date
+	lineageTag: 0f18aa18-1c2d-4e3f-8a4b-000000000001
+
+	column Date
+		dataType: dateTime
+		isKey
+		formatString: Long Date
+		summarizeBy: none
+		sourceColumn: Date
+		lineageTag: 0f18aa18-1c2d-4e3f-8a4b-000000000002
+
+	column Year
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: Year
+		lineageTag: 0f18aa18-1c2d-4e3f-8a4b-000000000003
+
+	column Quarter
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Quarter
+		lineageTag: 0f18aa18-1c2d-4e3f-8a4b-000000000004
+
+	column 'Year Month Number'
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Year Month Number
+		lineageTag: 0f18aa18-1c2d-4e3f-8a4b-000000000005
+
+	column 'Year Month'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Year Month
+		sortByColumn: 'Year Month Number'
+		lineageTag: 0f18aa18-1c2d-4e3f-8a4b-000000000006
+
+	hierarchy Calendar
+		lineageTag: 0f18aa18-1c2d-4e3f-8a4b-000000000007
+
+		level Year
+			column: Year
+			lineageTag: 0f18aa18-1c2d-4e3f-8a4b-000000000008
+
+		level Quarter
+			column: Quarter
+			lineageTag: 0f18aa18-1c2d-4e3f-8a4b-000000000009
+
+		level 'Year Month'
+			column: 'Year Month'
+			lineageTag: 0f18aa18-1c2d-4e3f-8a4b-000000000010
+
+		level Date
+			column: Date
+			lineageTag: 0f18aa18-1c2d-4e3f-8a4b-000000000011
+
+	partition Date = m
+		mode: import
+		source =
+				let
+				    Days = List.Dates(#date(2025, 1, 1), 730, #duration(1, 0, 0, 0)),
+				    AsTable = Table.FromList(Days, Splitter.SplitByNothing(), {"Date"}),
+				    Typed = Table.TransformColumnTypes(AsTable, {{"Date", type date}}),
+				    WithYear = Table.AddColumn(Typed, "Year", each Date.Year([Date]), Int64.Type),
+				    WithQuarter = Table.AddColumn(WithYear, "Quarter", each "Q" & Text.From(Date.QuarterOfYear([Date])), type text),
+				    WithYmNo = Table.AddColumn(WithQuarter, "Year Month Number", each Date.Year([Date]) * 100 + Date.Month([Date]), Int64.Type),
+				    WithYm = Table.AddColumn(WithYmNo, "Year Month", each Date.ToText([Date], "MMM yyyy"), type text)
+				in
+				    WithYm

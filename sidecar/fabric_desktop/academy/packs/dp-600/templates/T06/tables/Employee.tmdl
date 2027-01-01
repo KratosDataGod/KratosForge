@@ -1,0 +1,111 @@
+/// Employee dimension: one row per person. TerminationDate is blank for current staff. Salary is secured by OLS in the HR Viewer role.
+table Employee
+	lineageTag: 6e0a1b2c-3d4e-4f50-8a61-000000000001
+
+	/// Active headcount on the last day in the filter context. A person counts from their HireDate and stops counting on their TerminationDate.
+	measure Headcount =
+			VAR EndDate = MAX('Date'[Date])
+			RETURN
+			    COUNTROWS(
+			        FILTER(
+			            Employee,
+			            Employee[HireDate] <= EndDate
+			                && (ISBLANK(Employee[TerminationDate]) || Employee[TerminationDate] > EndDate)
+			        )
+			    )
+		formatString: #,##0
+		displayFolder: Headcount
+		lineageTag: 6e0a1b2c-3d4e-4f50-8a61-000000000002
+
+	/// Active headcount on the day before the first day in the filter context.
+	measure 'Opening Headcount' =
+			VAR StartDate = MIN('Date'[Date]) - 1
+			RETURN
+			    COUNTROWS(
+			        FILTER(
+			            Employee,
+			            Employee[HireDate] <= StartDate
+			                && (ISBLANK(Employee[TerminationDate]) || Employee[TerminationDate] > StartDate)
+			        )
+			    )
+		formatString: #,##0
+		displayFolder: Headcount
+		lineageTag: 6e0a1b2c-3d4e-4f50-8a61-000000000003
+
+	measure Hires = CALCULATE(COUNTROWS(Employee), USERELATIONSHIP(Employee[HireDate], 'Date'[Date]))
+		formatString: #,##0
+		displayFolder: Movement
+		lineageTag: 6e0a1b2c-3d4e-4f50-8a61-000000000004
+
+	measure Terminations = CALCULATE(COUNTROWS(Employee), USERELATIONSHIP(Employee[TerminationDate], 'Date'[Date]))
+		formatString: #,##0
+		displayFolder: Movement
+		lineageTag: 6e0a1b2c-3d4e-4f50-8a61-000000000005
+
+	/// Terminations divided by average headcount (opening plus closing, halved). DIVIDE returns blank when there is no headcount.
+	measure 'Attrition %' = DIVIDE([Terminations], DIVIDE([Opening Headcount] + [Headcount], 2))
+		formatString: 0.0%
+		displayFolder: Movement
+		lineageTag: 6e0a1b2c-3d4e-4f50-8a61-000000000006
+
+	/// References the secured Salary column, so the HR Viewer role can't use it either.
+	measure 'Average Salary' = AVERAGE(Employee[Salary])
+		formatString: #,##0
+		displayFolder: Pay
+		lineageTag: 6e0a1b2c-3d4e-4f50-8a61-000000000007
+
+	column EmployeeKey
+		dataType: int64
+		isHidden
+		isKey
+		isNullable: false
+		summarizeBy: none
+		sourceColumn: EmployeeKey
+		lineageTag: 6e0a1b2c-3d4e-4f50-8a61-000000000008
+
+	column Employee
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Employee
+		lineageTag: 6e0a1b2c-3d4e-4f50-8a61-000000000009
+
+	column DepartmentKey
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: DepartmentKey
+		lineageTag: 6e0a1b2c-3d4e-4f50-8a61-000000000010
+
+	column HireDate
+		dataType: dateTime
+		formatString: Short Date
+		summarizeBy: none
+		sourceColumn: HireDate
+		lineageTag: 6e0a1b2c-3d4e-4f50-8a61-000000000011
+
+	column TerminationDate
+		dataType: dateTime
+		formatString: Short Date
+		summarizeBy: none
+		sourceColumn: TerminationDate
+		lineageTag: 6e0a1b2c-3d4e-4f50-8a61-000000000012
+
+	/// Sensitive. Secured with object-level security (metadataPermission none) in the HR Viewer role.
+	column Salary
+		dataType: decimal
+		formatString: #,##0
+		summarizeBy: none
+		sourceColumn: Salary
+		lineageTag: 6e0a1b2c-3d4e-4f50-8a61-000000000013
+
+	partition Employee = m
+		mode: import
+		source =
+				#table(type table [EmployeeKey = Int64.Type, Employee = text, DepartmentKey = Int64.Type, HireDate = date,
+				                   TerminationDate = nullable date, Salary = Currency.Type],
+				    {{1, "Ana Ruiz", 1, #date(2024, 3, 1), null, 62000},
+				     {2, "Ben Okafor", 1, #date(2025, 2, 10), #date(2025, 9, 30), 58000},
+				     {3, "Chloe Park", 2, #date(2023, 7, 15), null, 71000},
+				     {4, "Dev Patel", 2, #date(2025, 6, 1), null, 66000},
+				     {5, "Eva Lind", 3, #date(2022, 1, 10), #date(2025, 3, 31), 90000},
+				     {6, "Finn Hale", 3, #date(2025, 4, 14), null, 88000}})

@@ -51,7 +51,7 @@ While preview features are shown, the bar is called **Find** and also finds tabl
 
 - **Fabric**: items and lakehouse tables in the [OneLake catalog](#onelake), once you've opened it.
 - **Databricks**: tables, views and volumes in a schema you've opened in Workspaces > Databricks > [Catalog](engines.md#unity-catalog-in-workspaces-preview).
-- **Snowflake**: tables and views in a schema you've opened in Workspaces > [Snowflake](engines.md#snowflake-in-workspaces-monitor-and-optimize-cost-preview).
+- **Snowflake**: tables and views in a schema you've opened in Workspaces > [Snowflake](engines.md#snowflake-in-workspaces-monitor-and-optimize-cost-preview), and the tasks listed in Monitor > Snowflake > **Tasks**. **Enter** on a task opens that list with the task's row selected.
 
 It searches only the lists this PC has already read in this session. Nothing is sent as you type, and the lists aren't saved to disk. The chips under the box (**All**, **This PC**, **Fabric**, **Databricks**, **Snowflake**, **Pages and commands**) keep one kind of result. **Enter** opens a table where its own page shows it. For a Unity Catalog or Snowflake table on a connection with a SQL warehouse, **Shift+Enter**, or **Open in SQL editor** beside it, opens a new SQL tab with a SELECT on it, as **Open in SQL editor** on its page does. Below the list, the bar says when each platform's lists were read. **Read lists again** sends the same reads those pages send for Unity Catalog and Snowflake: GETs and SHOW, so no cluster or warehouse starts. The OneLake catalog reads its own lists on its page. A connection that Settings points at another workspace, account or role, and a change of Fabric account, drop what was read before.
 
@@ -749,7 +749,7 @@ A repository's **Deploy** tab (Preview) shows what deploying a folder of the rep
 
 ## Settings
 
-Open Settings from the gear at the bottom of the left rail, or from the account menu. Settings has tabs: **General**, below; **Connections** (Preview), for Databricks and Snowflake connection profiles; **Environment** (Preview), the [KratosForge Environment](#kratosforge-environment-preview) this PC uses; **Integrations** (Preview), which connects [external AI tools](#external-ai-tools); and **Platform parity** (Preview), how close KratosForge comes to Fabric, Databricks and Snowflake ([Platform parity in Settings](parity.md#platform-parity-in-settings-preview)).
+Open Settings from the gear at the bottom of the left rail, or from the account menu. Settings has tabs: **General**, below; **Connections** (Preview), for Databricks and Snowflake connection profiles; **Environment** (Preview), the [KratosForge Environment](#kratosforge-environment-preview) this PC uses; **Integrations** (Preview), which connects [external AI tools](#external-ai-tools); **Platform parity** (Preview), how close KratosForge comes to Fabric, Databricks and Snowflake ([Platform parity in Settings](parity.md#platform-parity-in-settings-preview)); and **Editions** (Preview), below.
 
 | Section | What's there |
 | --- | --- |
@@ -768,6 +768,24 @@ Open Settings from the gear at the bottom of the left rail, or from the account 
 **Several work accounts (Preview).** If you work for more than one organization, each with its own work account, the account menu (your picture or initial, top right) lists every account saved on this PC and says which one KratosForge works in. The app bar shows that organization and account as text, such as "Contoso · chris@contoso.com", and a confirm for a Prod or destructive action names it too. **Switch to** another account reloads your workspaces as that account and forgets the Fabric view's sign-in, so nothing of one account is used as another. **Add account** opens Microsoft's sign-in so you can pick or add an account. **Sign out of this account** forgets only that one, and your other accounts stay signed in. A schedule on this PC always runs as the account it was made under, shown as **Runs as**, whichever account you work in later. Schedules made before this version run as your one saved account. If several were saved, each says **Needs an account** and doesn't run until you choose one. An account whose organization IT doesn't allow (policy `allowed_tenants`) is never added, and no policy chooses the account for you.
 
 Anything your organization has set shows "Set by your organization's policy" and can't be changed there.
+
+### Editions (Preview)
+
+Settings > Editions shows **My KratosForge**: your edition, license, organization and membership. While
+KratosForge is in Community Preview, everything that exists stays available to you, whatever the edition,
+and no prices are set.
+
+**View as** lists every edition and plan. Pick one to see what it includes and what it doesn't. It's a
+preview only and changes nothing you can use. **Compare editions** lists what one edition adds over
+another. Learning is free in every edition. A license never changes your Fabric, Databricks or Snowflake
+permissions. How editions work: [commercial foundation](product/commercial/README.md).
+
+**License** adds a license you bought. Open the license file from your purchase email (this works
+offline), or enter your order number. KratosForge checks the license on this PC and keeps it only if it
+checks out. If it can't use a file, it says why: the file was changed, it wasn't issued by KratosForge,
+or your PC's clock is behind. Offline, a license keeps working for 30 days from its last check, then 30
+more days with a reminder to reconnect. **Remove license** returns you to Community and doesn't touch
+your work. Licenses aren't on sale yet: order numbers start working once the license service is set up.
 
 ### KratosForge Environment (Preview)
 

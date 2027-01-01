@@ -1,0 +1,76 @@
+/// Sales fact: one row per order. CustomerKey points at the customer version that was valid on the order date (the load process looks it up by date).
+table Sales
+	lineageTag: 4e8f1c63-72b5-4d2a-8c8f-000000000040
+
+	measure 'Sales Amount' = SUM(Sales[SalesAmount])
+		formatString: #,##0.00
+		displayFolder: Sales
+		lineageTag: 4e8f1c63-72b5-4d2a-8c8f-000000000041
+
+	/// Distinct customers who bought in the current filter context. Counts the business key, so a customer with two versions counts once. Using Sales as a filter keeps only customers with sales.
+	measure Customers = CALCULATE(DISTINCTCOUNT(Customer[CustomerID]), Sales)
+		formatString: #,##0
+		displayFolder: Customers
+		lineageTag: 4e8f1c63-72b5-4d2a-8c8f-000000000042
+
+	/// Customers who bought in the period and whose first purchase ever falls in the period. ALLEXCEPT keeps the customer but ignores segment and version filters, so a version change doesn't make a customer new again.
+	measure 'New Customers' =
+			VAR PeriodStart = MIN('Date'[Date])
+			VAR CustomersInPeriod = CALCULATETABLE(VALUES(Customer[CustomerID]), Sales)
+			RETURN
+			    COUNTROWS(
+			        FILTER(
+			            CustomersInPeriod,
+			            CALCULATE(MIN(Sales[OrderDate]), REMOVEFILTERS('Date'), ALLEXCEPT(Customer, Customer[CustomerID])) >= PeriodStart
+			        )
+			    )
+		formatString: #,##0
+		displayFolder: Customers
+		lineageTag: 4e8f1c63-72b5-4d2a-8c8f-000000000043
+
+	/// DIVIDE returns blank, not an error, when there are no customers.
+	measure 'Sales per Customer' = DIVIDE([Sales Amount], [Customers])
+		formatString: #,##0.00
+		displayFolder: Customers
+		lineageTag: 4e8f1c63-72b5-4d2a-8c8f-000000000044
+
+	column OrderNumber
+		dataType: string
+		summarizeBy: none
+		sourceColumn: OrderNumber
+		lineageTag: 4e8f1c63-72b5-4d2a-8c8f-000000000045
+
+	column OrderDate
+		dataType: dateTime
+		isHidden
+		summarizeBy: none
+		sourceColumn: OrderDate
+		lineageTag: 4e8f1c63-72b5-4d2a-8c8f-000000000046
+
+	column CustomerKey
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: CustomerKey
+		lineageTag: 4e8f1c63-72b5-4d2a-8c8f-000000000047
+
+	column SalesAmount
+		dataType: decimal
+		isHidden
+		summarizeBy: none
+		sourceColumn: SalesAmount
+		lineageTag: 4e8f1c63-72b5-4d2a-8c8f-000000000048
+
+	partition Sales = m
+		mode: import
+		source =
+				#table(type table [OrderNumber = text, OrderDate = date, CustomerKey = Int64.Type, SalesAmount = Currency.Type],
+				    {
+				     {"SO-2001", #date(2025, 2, 10), 1, 300},
+				     {"SO-2002", #date(2025, 3, 5), 3, 500},
+				     {"SO-2003", #date(2025, 4, 12), 4, 200},
+				     {"SO-2004", #date(2025, 7, 8), 2, 400},
+				     {"SO-2005", #date(2025, 8, 20), 3, 250},
+				     {"SO-2006", #date(2025, 10, 2), 5, 150},
+				     {"SO-2007", #date(2025, 11, 15), 6, 350}
+				    })

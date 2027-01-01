@@ -48,7 +48,9 @@ test("scrolling to the end draws the rest, in order, up to the last item", { ski
 });
 
 test("a redraw of the page keeps the rows already drawn", { skip }, async () => {
-  await page().getByRole("button", { name: "Hide items" }).first().click();
+  // Look in the workspace's own row: a role query over the whole page reads the names of all 15,000
+  // buttons in the 5,000 drawn rows, which takes 15 s or more and outlasts the click's wait on a busy runner.
+  await page().locator(".ws-list > tbody > tr").first().getByRole("button", { name: "Hide items" }).click();
   await page().getByRole("button", { name: "Show items" }).first().click();
   await page().locator(".ws-items tr").first().waitFor();
   assert.strictEqual(await drawn(), ITEMS);

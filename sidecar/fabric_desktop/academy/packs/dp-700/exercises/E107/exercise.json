@@ -1,0 +1,62 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E107",
+  "version": 1,
+  "status": "draft",
+  "title": "Speed up a warehouse view: a sargable date range, named columns and no per-row subquery",
+  "objectives": [
+    "3.3.3"
+  ],
+  "objective_text": "Rewrite a slow warehouse view so its date filter can use the column directly, it returns only the columns the report needs, and a count is worked out once per customer instead of once per row, without changing its results.",
+  "scenario": "The 2026 orders view behind the account managers' report gets slower every month. It wraps the order time in YEAR(), returns every column of the orders table, and counts each customer's orders again for every row.",
+  "prerequisites": [],
+  "minutes": 25,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "orders_2026.sql",
+  "verifies": [
+    "Your view ran on DuckDB on this PC, returned the same rows as the reference, and none of SQ001, SQ002 or SQ015 found anything in it."
+  ],
+  "does_not_verify": [
+    "Speed: these tables are far too small to time, and a Fabric Warehouse's own plan and data skipping aren't run here.",
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint. The T-SQL spelling may differ."
+  ],
+  "datasets": [],
+  "expected": {
+    "description": "4 rows: orders 101, 102, 103 and 104; Alder 2 orders in 2026, Birch 1, Cedar 1."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "pass": "The view returns the same 2026 orders and counts as before.",
+      "fail": "The view's rows changed: check the range covers all of 2026 and the count only counts 2026 orders."
+    },
+    {
+      "kind": "no_findings",
+      "rules": [
+        "SQ001",
+        "SQ002",
+        "SQ015"
+      ],
+      "pass": "No SELECT *, no function on a filtered column and no per-row subquery.",
+      "fail": "A practice rule still finds something: see which one."
+    }
+  ],
+  "hints": [
+    "order_ts >= TIMESTAMP '2026-01-01' AND order_ts < TIMESTAMP '2027-01-01' covers the whole year, 31 December evening included.",
+    "Name the five columns instead of o.*.",
+    "COUNT(*) OVER (PARTITION BY o.customer_id) counts the rows left after WHERE, which are exactly the customer's 2026 orders."
+  ],
+  "explanation": "The half-open range keeps all four 2026 orders, including the one at 18:20 on 31 December, and lets the warehouse compare order_ts directly. Naming the five columns stops the view from shipping notes and status to a report that doesn't use them. The window function counts each customer's rows after the filter, so it's worked out once per customer instead of once per row, and it only counts 2026 orders. Keeping YEAR() or the subquery leaves the slow parts, `<= '2026-12-31'` drops order 104, and an unfiltered count includes other years.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/data-warehouse/guidelines-warehouse-performance",
+    "https://learn.microsoft.com/sql/t-sql/queries/select-over-clause-transact-sql",
+    "https://learn.microsoft.com/sql/t-sql/statements/create-view-transact-sql"
+  ],
+  "reset": "Reset rebuilds the tables from setup.sql and puts the slow view back.",
+  "parity": null
+}

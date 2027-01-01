@@ -1,0 +1,64 @@
+{
+  "_about": "A model of a Lakeflow Connect managed ingestion from Salesforce, as a bundle would define it but in JSON: the pipeline's ingestion_definition, the job that schedules it, and the Unity Catalog privileges the person who creates it holds (grants: {privilege, on} entries). Fill the nulls, add or remove entries and keys as the needs say.",
+  "needs": {
+    "source": "Salesforce, through the connection sfdc_prod that the platform team already created in Unity Catalog. Credentials stay in the connection, never in the pipeline.",
+    "objects": "Account and Opportunity, both into main.sales_bronze. Sales operations needs the history of every change to an Opportunity; for Account, current values are enough.",
+    "schedule": "Refresh the destination tables once a day.",
+    "access": "The engineer who creates the pipeline gets only the privileges they need, nothing broader. The connection already exists."
+  },
+  "pipeline": {
+    "name": "sfdc_sales_ingest",
+    "ingestion_definition": {
+      "connection_name": "sfdc_prod",
+      "objects": [
+        {
+          "table": {
+            "source_table": "Account",
+            "destination_catalog": "main",
+            "destination_schema": "sales_bronze",
+            "table_configuration": {
+              "scd_type": "SCD_TYPE_2"
+            }
+          }
+        },
+        {
+          "table": {
+            "source_table": "Opportunity",
+            "destination_catalog": "main",
+            "destination_schema": "sales_bronze",
+            "table_configuration": {
+              "scd_type": "SCD_TYPE_1"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "job": {
+    "name": "sfdc_sales_ingest_daily",
+    "trigger": {
+      "periodic": {
+        "interval": 1,
+        "unit": "DAYS"
+      }
+    }
+  },
+  "grants": [
+    {
+      "privilege": "USE CONNECTION",
+      "on": "sfdc_prod"
+    },
+    {
+      "privilege": "USE CATALOG",
+      "on": "main"
+    },
+    {
+      "privilege": "USE SCHEMA",
+      "on": "main.sales_bronze"
+    },
+    {
+      "privilege": "CREATE TABLE",
+      "on": "main.sales_bronze"
+    }
+  ]
+}

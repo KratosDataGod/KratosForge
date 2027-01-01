@@ -27,7 +27,7 @@ four original exam questions (ACD-013).
 | 1.1.3 | Configure OneLake workspace settings | E04, E86 | SIM | Yes | LM-07 |
 | 1.1.4 | Configure data workflow workspace settings | E05, E87 | SIM | Yes | |
 | 1.2.1 | Configure version control | E06, E07, C3 | LV | Yes | |
-| 1.2.2 | Implement database projects | E08, E77 | LV | Yes | LM-23 |
+| 1.2.2 | Implement database projects | E08, E77, E105 | LV | Yes | LM-23 |
 | 1.2.3 | Create and configure deployment pipelines | E09, E88, C3 | SIM | Yes | |
 | 1.3.1 | Implement workspace-level access controls | E10, E81, C3 | SIM | Yes | |
 | 1.3.2 | Implement item-level access controls | E11, E82, C3 | SIM | Yes | LM-24 |
@@ -36,7 +36,7 @@ four original exam questions (ACD-013).
 | 1.3.5 | Apply sensitivity labels to items | E16, E76 | SIM | Yes | |
 | 1.3.6 | Endorse items | E16, E76 | SIM | Yes | |
 | 1.4.1 | Choose between a pipeline and a notebook | E17, E73 | SIM | No | LM-08 |
-| 1.4.2 | Design and implement schedules and event-based triggers | E18, E83 | SIM | Yes | |
+| 1.4.2 | Design and implement schedules and event-based triggers | E18, E83, E112 | SIM | Yes | |
 | 1.4.3 | Implement orchestration patterns with notebooks and pipelines, including parameters and dynamic expressions | E19, E20, C1 | LV | No | |
 
 ## 2. Ingest and transform data (30–35%)
@@ -44,7 +44,7 @@ four original exam questions (ACD-013).
 | Id | Objective | Exercises | Best local | Fabric | Lessons |
 | --- | --- | --- | --- | --- | --- |
 | 2.1.1 | Design and implement full and incremental data loads | E21, E22, E57, E67, C1 | LV | No | LM-12, LM-21 |
-| 2.1.2 | Prepare data for loading into a dimensional model | E23, E24, E25, C1 | LV | No | LAB-03, LAB-05 |
+| 2.1.2 | Prepare data for loading into a dimensional model | E23, E24, E25, E104, C1 | LV | No | LAB-03, LAB-05 |
 | 2.1.3 | Design and implement a loading pattern for streaming data | E26, E93, C2 | LV | Yes | |
 | 2.2.1 | Choose an appropriate data store | E27, E74 | SIM | No | LM-06, LM-23 |
 | 2.2.2 | Choose between dataflows, notebooks, and T-SQL for data transformation | E17, E28 | KO | No | |
@@ -52,21 +52,21 @@ four original exam questions (ACD-013).
 | 2.2.4 | Implement mirroring | E30, E94 | SIM | Yes | |
 | 2.2.5 | Ingest data by using pipelines | E31, E89 | LV | Yes | |
 | 2.2.6 | Transform data by using PySpark, SQL, and KQL | E32, E33, E34, E69, C1 | LV (PySpark API, SQL); KO (KQL) | Yes (KQL) | LM-08, LM-19 |
-| 2.2.7 | Denormalize data | E35, E78, C1 | LV | No | LAB-07 |
-| 2.2.8 | Group and aggregate data | E36, E70, C1 | LV | No | LM-04 |
+| 2.2.7 | Denormalize data | E35, E78, E102, C1 | LV | No | LAB-07 |
+| 2.2.8 | Group and aggregate data | E36, E70, E101, C1 | LV | No | LM-04 |
 | 2.2.9 | Handle duplicate, missing, and late-arriving data | E25, E37, E38, E39, E57, E58, E68, C1, C2 | LV | No | LM-13, LM-17, LAB-04, LAB-06 |
 | 2.3.1 | Choose an appropriate streaming engine | E40, E75 | SIM | No | |
 | 2.3.2 | Process data by using eventstreams | E41, E95 | SIM | Yes | |
 | 2.3.3 | Process data by using Spark structured streaming | E26, E42, C2 | LV (availableNow only) | Yes | |
 | 2.3.4 | Process data by using KQL | E34, E96 | SIM (SQL equivalent of KQL) | Yes | |
-| 2.3.5 | Create windowing functions | E43, E79, C2 | LV (SQL windows); KO (KQL, Eventstream) | Yes | LM-15 |
+| 2.3.5 | Create windowing functions | E43, E79, E103, C2 | LV (SQL windows); KO (KQL, Eventstream) | Yes | LM-15 |
 
 ## 3. Monitor and optimize an analytics solution (30–35%)
 
 | Id | Objective | Exercises | Best local | Fabric | Lessons |
 | --- | --- | --- | --- | --- | --- |
-| 3.1.1 | Monitor data ingestion | E44, E72 | SIM | Yes | |
-| 3.1.2 | Monitor data transformation | E44, E47 | SIM | Yes | |
+| 3.1.1 | Monitor data ingestion | E44, E72, E109 | SIM | Yes | |
+| 3.1.2 | Monitor data transformation | E44, E47, E110 | SIM | Yes | |
 | 3.1.3 | Monitor semantic model refresh | E45, E90 | SIM | Yes | LM-09 |
 | 3.1.4 | Configure alerts | E46, E91 | SIM | Yes | |
 | 3.2.1 | Identify and resolve pipeline errors | E48, E49, E58 | LV (local runner) | No | |
@@ -74,13 +74,13 @@ four original exam questions (ACD-013).
 | 3.2.3 | Identify and resolve notebook errors | E51, E52, E68 | LV | No | |
 | 3.2.4 | Identify and resolve eventhouse errors | E53, E98 | SIM | Yes | |
 | 3.2.5 | Identify and resolve eventstream errors | E54, E99 | SIM | Yes | |
-| 3.2.6 | Identify and resolve T-SQL errors | E55, E65 | LV | Yes | LAB-09 |
+| 3.2.6 | Identify and resolve T-SQL errors | E55, E65, E106 | LV | Yes | LAB-09 |
 | 3.3.1 | Optimize a lakehouse table | E56, E80 | LV (OPTIMIZE, Z-order, VACUUM); KO (V-Order) | Yes | LM-25 |
 | 3.3.2 | Optimize a pipeline | E60, E92 | SIM | Yes | |
-| 3.3.3 | Optimize a data warehouse | E61, E66 | LV | Yes | |
+| 3.3.3 | Optimize a data warehouse | E61, E66, E107 | LV | Yes | |
 | 3.3.4 | Optimize eventstreams and eventhouses | E62, E100 | SIM | Yes | |
-| 3.3.5 | Optimize Spark performance | E52, E63 | LV (file layout and pruning on Delta); KO (Spark settings) | Yes | LM-27 |
-| 3.3.6 | Optimize query performance | E59, E64 | LV | No | LM-18, LAB-02 |
+| 3.3.5 | Optimize Spark performance | E52, E63, E111 | LV (file layout and pruning on Delta); KO (Spark settings) | Yes | LM-27 |
+| 3.3.6 | Optimize query performance | E59, E64, E108 | LV | No | LM-18, LAB-02 |
 
 ## Totals
 

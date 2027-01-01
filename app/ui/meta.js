@@ -162,7 +162,7 @@ function meshPage({ intro, context, actions, tabs, banners, groupSeg, body }) {
 
 async function renderMetadata() {
   const hero = typeof pageHero === "function" ? pageHero("datamesh", "Data mesh") : null;
-  setView(h("div", { class: hero ? "page living-head" : "page" }, hero || h("h1", {}, "Data mesh"), h("p", { class: "muted-text" }, "Loading the metadata project...")));
+  setView(h("div", { class: hero ? "page living-head" : "page" }, hero || h("h1", {}, "Data mesh"), h("p", { class: "muted-text" }, "Loading the metadata project…")));
   const p = await loadMetaProject();
   if (state.view !== "metadata") return;
   // The mesh's own tabs need no project, so they show even when the project couldn't be read.
@@ -484,7 +484,7 @@ function stepsFor(e) {
 
 async function renderEntity() {
   const name = state.meta.entity?.name;
-  setView(h("div", { class: "page" }, h("p", { class: "muted-text" }, `Loading ${name}...`)));
+  setView(h("div", { class: "page" }, h("p", { class: "muted-text" }, `Loading ${name}…`)));
   const e = await metaCall("meta_entity", { name, env: state.meta.env });
   if (state.view !== "entity" || !e) return;
   state.meta.entity = e;
@@ -660,9 +660,9 @@ async function runEntities(names, opts = {}) {
   const only = go === true ? names : go;
   if (only !== names) label = only.join(", ");  // only those that can start
   if (inFabric(p, env)) {
-    toast(`Sending ${label} to Fabric for ${ENV_LABEL[env]}...`);
+    toast(`Sending ${label} to Fabric for ${ENV_LABEL[env]}…`);
   } else {
-    toast(`Running ${label} in ${ENV_LABEL[env]}...`);
+    toast(`Running ${label} in ${ENV_LABEL[env]}…`);
   }
   forgeEvent("mesh.run.started", trigger?.isConnected ? trigger : document.querySelector(".page-head .head-actions .tool.primary"));
   const results = await metaCall("meta_run", { names: only, env, backfill: opts.backfill || null, cascade: !!opts.cascade }, "Run blocked");
@@ -948,7 +948,7 @@ async function renderEnvTab(body, p) {
     for (const e of doc.environments || []) capacitySlots[e.env]?.replaceWith((capacityLine(e) && preview("capacity", capacityLine(e))) || h("div"));
   }).catch(() => {});
   const promoteRow = (source, target) => {
-    const box = h("div", { class: "muted-text" }, "Checking the promote gate...");
+    const box = h("div", { class: "muted-text" }, "Checking the promote gate…");
     attempt(() => rpc("meta_promote_check", { source, target })).then((res) => {
       if (!res) return;
       checks[target] = res;
@@ -968,7 +968,7 @@ async function renderEnvTab(body, p) {
             target === "prod" ? `This puts ${ENV_LABEL[source]}'s metadata on ${prodName}, the Prod workspace, and its next runs use it.`
               : `This puts ${ENV_LABEL[source]}'s metadata on ${prodName}, and its next runs use it. ${prodName} is another project's Prod workspace on this PC.`,
             "Promote", { danger: true, typeToConfirm: prodName }))) return;
-          toast(`Promoting to ${ENV_LABEL[target]}...`);
+          toast(`Promoting to ${ENV_LABEL[target]}…`);
           let cancelled = false;
           const res = await metaCall("meta_promote", { source, target, ...(prodName ? { confirm_name: prodName } : {}) }, "Promote blocked", (err) => { cancelled = friendlyError(err).cancelled; });
           // Anvil Strike on the message once the target is on the new version; the ember beside the
@@ -1091,7 +1091,7 @@ function scheduleMetaRuns(env) {
     fabric: {
       unavailable: fabric ? "" : `${ENV_LABEL[env]} runs on this PC. Set Runs on to Fabric in Environments to schedule it there.`,
       intro: `Fabric runs every entity in ${ENV_LABEL[env]}, in layer order, on its own capacity, using the project as it was last uploaded (each run or promote from this app uploads it).`,
-      adding: `Uploading the project and adding the schedule for ${ENV_LABEL[env]}...`,
+      adding: `Uploading the project and adding the schedule for ${ENV_LABEL[env]}…`,
       added: "Scheduled. Fabric runs every entity on its own capacity, even when this PC is off.",
       list: () => rpc("meta_schedules", { env }),
       add: (schedule) => rpc("meta_add_schedule", { env, schedule }),
@@ -1103,7 +1103,7 @@ function scheduleMetaRuns(env) {
 // Every environment has a workspace, whether this PC or Fabric runs it: pick one, or create one.
 async function pickEnvWorkspace(env, p) {
   const current = p.environments?.[env]?.workspace_id;
-  const list = h("div", { class: "scroll" }, h("p", { class: "muted-text" }, state.user ? "Loading workspaces..." : "Sign in to pick a Fabric workspace."));
+  const list = h("div", { class: "scroll" }, h("p", { class: "muted-text" }, state.user ? "Loading workspaces…" : "Sign in to pick a Fabric workspace."));
   showDialog(`Workspace for ${ENV_LABEL[env]}`, list, [btn("Cancel", null, closeDialog, "tool outline")]);
   if (!state.user && !(await signIn())) return;
   const workspaces = await loadWorkspaces();
@@ -1129,11 +1129,11 @@ function suggestedWorkspaceName(env, p) {
 
 async function createEnvWorkspace(env, p) {
   const name = h("input", { value: suggestedWorkspaceName(env, p) });
-  const capacity = h("select", {}, h("option", { value: "" }, "Loading capacities..."));
+  const capacity = h("select", {}, h("option", { value: "" }, "Loading capacities…"));
   const note = h("p", { class: "muted-text small" }, "Lakehouses need a Fabric capacity, so pick an active one.");
   const create = async () => {
     if (!name.value.trim()) { name.focus(); return; }
-    toast(`Creating ${name.value.trim()}...`);
+    toast(`Creating ${name.value.trim()}…`);
     const res = await metaCall("meta_create_workspace", { env, name: name.value.trim(), capacity_id: capacity.value }, "Workspace not created");
     if (!res) return;
     closeDialog();
@@ -1308,7 +1308,7 @@ function newKeyTableDialog(done) {
 }
 
 async function pickKeysWorkspace(env) {
-  const list = h("div", { class: "scroll" }, h("p", { class: "muted-text" }, state.user ? "Loading workspaces..." : "Sign in to pick a Fabric workspace."));
+  const list = h("div", { class: "scroll" }, h("p", { class: "muted-text" }, state.user ? "Loading workspaces…" : "Sign in to pick a Fabric workspace."));
   showDialog(`Keys workspace for ${ENV_LABEL[env]}`, list, [btn("Cancel", null, closeDialog, "tool outline")]);
   if (!state.user && !(await signIn())) return;
   const workspaces = await loadWorkspaces();
@@ -1525,12 +1525,12 @@ function maintainWarningDialog(check, start) {
 
 async function renderHealthTab(body) {
   const m = state.meta;
-  body.replaceChildren(h("p", { class: "muted-text" }, "Reading every table's Delta log..."));
+  body.replaceChildren(h("p", { class: "muted-text" }, "Reading every table's Delta log…"));
   if (m.env !== "dev" && !state.user && !(await signIn())) return;
   const hl = await metaCall("meta_health", { env: m.env });
   if (!hl || state.view !== "metadata" || m.tab !== "health") return;
   const run = async (entities, riskIds, check) => {
-    toast(hl.local ? "Compacting on this PC..." : "Starting Fabric's table maintenance...");
+    toast(hl.local ? "Compacting on this PC…" : "Starting Fabric's table maintenance…");
     const res = await metaCall("meta_optimize", { env: m.env, entities, risk_ids: riskIds || null }, "Optimize failed");
     if (!res) return;
     // WR-957: a table nothing was started on (another run has it, or its capacity stopped it) is Skipped, which
@@ -1626,7 +1626,7 @@ async function renderModelTab(body) {
       "A Direct Lake semantic model reads its tables straight from OneLake, and Dev keeps its tables on this PC. Switch the environment above to Test or Prod, where promote has put the tables in Fabric."));
     return;
   }
-  body.replaceChildren(h("p", { class: "muted-text" }, "Reading the layer's tables and relationships..."));
+  body.replaceChildren(h("p", { class: "muted-text" }, "Reading the layer's tables and relationships…"));
   if (!state.user && !(await signIn())) return;
   const plan = await metaCall("meta_model_plan", { env: m.env, layer: m.modelLayer || null }, "Semantic model not checked");
   if (state.view !== "metadata" || m.tab !== "model") return;
@@ -1639,7 +1639,7 @@ async function renderModelTab(body) {
   const name = h("input", { value: m.modelName || plan.name, oninput: (e) => { m.modelName = e.target.value; } });
   const result = h("div", {});
   const build = async (replace = false) => {
-    toast(`Building ${name.value} in ${plan.workspace_name || "the workspace"}...`);
+    toast(`Building ${name.value} in ${plan.workspace_name || "the workspace"}…`);
     let cancelled = false;
     const res = await metaCall("meta_build_model", { env: m.env, layer: plan.layer, name: name.value, replace }, "Model not built",
       (err) => { cancelled = friendlyError(err).cancelled; });
@@ -1702,7 +1702,7 @@ const DICTIONARY_SHOWN = 12;
 function dictionaryCard(plan) {
   const title = preview("dataDictionary", h("b", {}, "Data dictionary "));
   if (!title) return null;
-  const body = h("div", { class: "dict-body" }, h("p", { class: "muted-text" }, "Reading the descriptions..."));
+  const body = h("div", { class: "dict-body" }, h("p", { class: "muted-text" }, "Reading the descriptions…"));
   const load = async () => {
     const out = await metaCall("meta_model_dictionary", { layer: plan.layer }, "Data dictionary not read");
     if (!out) { fill(body); return; }
@@ -1719,7 +1719,7 @@ function dictionaryCard(plan) {
   }, "tool outline small");
   return h("div", { class: "card pad dict-card" },
     h("div", { class: "row wrap" }, title, h("span", { class: "spacer" }),
-      btn("Import descriptions...", "arrowUpload", () => dictionaryImportDialog(plan, load), "tool outline small"), save, exportCsv),
+      btn("Import descriptions…", "arrowUpload", () => dictionaryImportDialog(plan, load), "tool outline small"), save, exportCsv),
     h("p", { class: "muted-text" }, `Every table, column and measure in ${plan.name}, with the description people see in the catalog. Export it to edit in Excel, then import it back: the descriptions are saved to the catalog, and Update model writes them into the model, where they show in Power BI's field list.`),
     body,
     howItWorks("dataDictionary", {
@@ -1769,7 +1769,7 @@ function dictionaryImportDialog(plan, reload) {
     if (!f) return;
     if (f.size > DICTIONARY_MAX_BYTES) { fill(out, h("p", { class: "error-text" }, "The file is larger than 5 MB, so it isn't a data dictionary.")); return; }
     Object.assign(picked, { text: await f.text(), name: f.name });
-    fill(out, h("p", { class: "muted-text" }, "Reading the file..."));
+    fill(out, h("p", { class: "muted-text" }, "Reading the file…"));
     const res = await metaCall("meta_model_dictionary_preview", { text: picked.text, layer: plan.layer }, "Not read");
     if (!res) { fill(out); return; }
     const field = { description: "Description", classification: "Classification" };
@@ -1818,8 +1818,8 @@ function directLakeCard(plan, updateModel) {
   const m = state.meta;
   const result = h("div", { class: "dl-result", "aria-live": "polite" });
   const model = h("select", { "aria-label": "Model to check" },
-    h("option", { value: plan.existing ? plan.name : "" }, plan.existing ? `${plan.name} (this layer's model)` : "Reading the workspace's models..."));
-  const sku = h("select", { "aria-label": "Capacity limits" }, h("option", { value: "" }, "Reading the capacity..."));
+    h("option", { value: plan.existing ? plan.name : "" }, plan.existing ? `${plan.name} (this layer's model)` : "Reading the workspace's models…"));
+  const sku = h("select", { "aria-label": "Capacity limits" }, h("option", { value: "" }, "Reading the capacity…"));
   const behavior = h("select", { "aria-label": "Fallback setting", disabled: true }, h("option", {}, "Read from the model when you check"));
   const keys = h("input", { type: "checkbox" });
   const checkBtn = btn("Check now", "search", () => run(), "tool primary small");
@@ -1841,7 +1841,7 @@ function directLakeCard(plan, updateModel) {
   const run = async () => {
     if (!model.value) { toast("Pick a model to check"); return; }
     checkBtn.disabled = true;
-    fill(result, h("p", { class: "muted-text" }, `Reading ${model.value}'s definition and its Delta tables...`));
+    fill(result, h("p", { class: "muted-text" }, `Reading ${model.value}'s definition and its Delta tables…`));
     let out;
     try {
       out = await rpc("meta_model_directlake_check", { env: m.env, name: model.value, sku: sku.value, keys: keys.checked });
@@ -2018,7 +2018,7 @@ function ossieCard(plan) {
   // Values say where the model is read from: "fabric:<name>" in the environment's workspace, "git:<folder>" in
   // the project's folder (semantic/<name>.SemanticModel, read on this PC with no Fabric call).
   const model = h("select", { "aria-label": "Model to export" },
-    h("option", { value: plan.existing ? `fabric:${plan.name}` : "" }, plan.existing ? `${plan.name} (this layer's model)` : "Reading the models..."));
+    h("option", { value: plan.existing ? `fabric:${plan.name}` : "" }, plan.existing ? `${plan.name} (this layer's model)` : "Reading the models…"));
   const sql = h("input", { type: "checkbox", checked: true });
   Promise.all([
     rpc("meta_model_ossie_models", { env: m.env }).catch((err) => ({ error: err.message || String(err) })),
@@ -2044,15 +2044,15 @@ function ossieCard(plan) {
     const [where, ...rest] = model.value.split(":");
     const target = rest.join(":");
     fill(result, h("p", { class: "muted-text" }, where === "git"
-      ? `Reading ${target} on this PC and converting it...` : `Reading ${target} from Fabric and converting it on this PC...`));
+      ? `Reading ${target} on this PC and converting it…` : `Reading ${target} from Fabric and converting it on this PC…`));
     const out = where === "git"
       ? await metaCall("meta_model_ossie_export_folder", { path: target, translate_dax: sql.checked }, "Not exported")
       : await metaCall("meta_model_ossie_export", { env: m.env, name: target, translate_dax: sql.checked }, "Not exported");
     if (!out) { fill(result); return; }
     fill(result, ossieExportResult(out));
   };
-  const importBtn = btn("Import from Ossie...", "arrowUpload", () => ossieImportDialog(plan, result), "tool outline small");
-  const tmdlBtn = btn("Ossie file to TMDL...", "document", () => ossieToTmdlDialog(result), "tool outline small");
+  const importBtn = btn("Import from Ossie…", "arrowUpload", () => ossieImportDialog(plan, result), "tool outline small");
+  const tmdlBtn = btn("Ossie file to TMDL…", "document", () => ossieToTmdlDialog(result), "tool outline small");
   const exportBtn = btn("Export to Ossie", "arrowDownload", exportModel, "tool primary small");
   return h("div", { class: "card pad ossie-card" },
     h("div", { class: "row wrap" }, title, h("span", { class: "spacer" }),
@@ -2123,7 +2123,7 @@ function ossieImportDialog(plan, result) {
     go.disabled = true;
     nameField.hidden = mode.value !== "new";
     if (!picked.text) return;
-    fill(out, h("p", { class: "muted-text" }, "Checking what changes..."));
+    fill(out, h("p", { class: "muted-text" }, "Checking what changes…"));
     const res = await metaCall("meta_model_ossie_preview", { env: m.env, text: picked.text, name: target(), mode: mode.value, layer: plan.layer }, "Not checked");
     if (!res) { fill(out); return; }
     keep.clear();
@@ -2140,7 +2140,7 @@ function ossieImportDialog(plan, result) {
             h("td", {}, r.change === "remove" ? h("span", {}, res.removable.includes(r.object) ? "Not in the Ossie file. " : "", kept) : r.detail));
         }))) : h("p", { class: "muted-text" }, "Nothing changes: the model already matches the file."),
       lost.length ? h("div", { class: "card pad warn-box" }, h("b", {}, `Can't carry over (${lost.length})`), ossieReportList(lost)) : null);
-    go.textContent = `${{ update: "Update", replace: "Replace", new: "Create" }[mode.value]} ${res.name}...`;
+    go.textContent = `${{ update: "Update", replace: "Replace", new: "Create" }[mode.value]} ${res.name}…`;
     go.disabled = false;
   };
   input.onchange = async () => {
@@ -2175,7 +2175,7 @@ function ossieImportDialog(plan, result) {
           : `${c.name} in ${c.workspace_name || "the workspace"} gets ${parts} from ${picked.name}. Its roles, hierarchies and the measures you kept stay as they are.${blanks} No refresh runs.`,
       `${{ update: "Update", replace: "Replace", new: "Create" }[c.mode]} ${c.name}`, { danger: c.mode === "replace" });
     if (!ok) return;
-    toast(`Writing ${c.name} in Fabric...`);
+    toast(`Writing ${c.name} in Fabric…`);
     const res = await metaCall("meta_model_ossie_import", { ...params, confirmed: true }, "Not imported");
     if (res) fill(result, ossieImportResult(res, picked.name));
   };
@@ -2222,7 +2222,7 @@ function ossieToTmdlDialog(result) {
     go.disabled = true;
     last = null;
     if (!picked.text) return;
-    fill(out, h("p", { class: "muted-text" }, "Converting on this PC..."));
+    fill(out, h("p", { class: "muted-text" }, "Converting on this PC…"));
     let res;
     try {
       res = (await rpc("meta_model_ossie_to_tmdl", { text: picked.text, name: folder.value.trim(), remove: [...keep.keys()] })).confirm;
@@ -2254,7 +2254,7 @@ function ossieToTmdlDialog(result) {
       h("p", {}, h("b", {}, "Round-trip check "), h("span", { class: "muted-text" }, "What the TMDL will hold. Nothing is dropped without being listed here.")),
       ossieRoundTrip(res),
       res.removed.length ? h("p", { class: "muted-text" }, `Removes ${res.removed.length} TMDL file${res.removed.length === 1 ? "" : "s"} for what you chose to take out: `, h("span", { class: "mono" }, res.removed.join(", "))) : null);
-    go.textContent = res.exists ? `Replace TMDL in ${res.name}...` : "Write TMDL";
+    go.textContent = res.exists ? `Replace TMDL in ${res.name}…` : "Write TMDL";
     go.disabled = false;
   };
   input.onchange = async () => {
@@ -2541,7 +2541,7 @@ function semanticViewCard(plan) {
   const title = preview("semanticView", h("b", { class: "sv-title" }, name, " "));
   if (!title) return null;
   const pick = h("select", { "aria-label": "Semantic view", hidden: true });
-  const body = h("div", { class: "sv-body" }, h("p", { class: "muted-text" }, "Reading the view's files on this PC..."));
+  const body = h("div", { class: "sv-body" }, h("p", { class: "muted-text" }, "Reading the view's files on this PC…"));
   const load = async (want) => {
     const [list, git] = await Promise.all([
       metaCall("meta_model_semantic_view_status", {}, "Semantic views not read"),
@@ -2572,7 +2572,7 @@ function semanticViewCard(plan) {
 // Profile what an entity reads, on this PC, and turn what it finds into [[clean]] and [[check]] blocks.
 async function profileEntity(name, source = true) {
   const m = state.meta;
-  const overlay = showDialog(`Profile ${name}`, h("p", { class: "muted-text" }, `Reading ${source ? "what it reads" : "its table"} in ${ENV_LABEL[m.env]}...`));
+  const overlay = showDialog(`Profile ${name}`, h("p", { class: "muted-text" }, `Reading ${source ? "what it reads" : "its table"} in ${ENV_LABEL[m.env]}…`));
   overlay.querySelector(".dialog").classList.add("wide");
   const prof = await metaCall("meta_profile", { name, env: m.env, source }, "Profile failed");
   if (!prof) return;
@@ -2593,7 +2593,7 @@ async function profileEntity(name, source = true) {
   const showPreview = async () => {
     const rules = prof.suggestions.filter((s) => picked.has(s.id) && s.kind === "clean").map((s) => s.rule);
     if (!rules.length) { preview.replaceChildren(h("p", { class: "muted-text" }, "Tick a cleaning rule to see what it changes.")); return; }
-    preview.replaceChildren(h("p", { class: "muted-text" }, "Applying the rules on this PC..."));
+    preview.replaceChildren(h("p", { class: "muted-text" }, "Applying the rules on this PC…"));
     const res = await metaCall("meta_profile_preview", { name, env: m.env, rules });
     if (!res) return;
     const cols = res.columns.flatMap((c) => [c, `${c} (after)`]);
@@ -2871,7 +2871,7 @@ function modelBpaCard(plan) {
       if (!result.querySelector(".bpa-running")) checkBtn.disabled = false;
     }
   };
-  fill(result, h("p", { class: "muted-text" }, `Reading ${plan.name}'s last check...`));
+  fill(result, h("p", { class: "muted-text" }, `Reading ${plan.name}'s last check…`));
   timer = 0;
   load();
   return card;
@@ -2947,7 +2947,7 @@ function bpaShare(s, target, acts) {
     const noLake = !!status && (!status.allowed || !status.active);
     const readOnly = !!status?.active && status.active.access === "read";
     const off = !serious || !status || noLake || readOnly || st?.state === "busy";
-    const label = st?.state === "shared" ? "Shared" : st?.state === "queued" ? "Waiting to share" : "Share with your team...";
+    const label = st?.state === "shared" ? "Shared" : st?.state === "queued" ? "Waiting to share" : "Share with your team…";
     const why = !serious || noLake || readOnly;
     acts.replaceChildren(btn(label, null, () => ask(false), "tool outline small", {
       title: "Add this check's Error and Warning findings to Optimize > Opportunities",
@@ -3023,6 +3023,17 @@ function bpaShare(s, target, acts) {
 const bpaCounts = (would) => [would.errors ? assessPlural(would.errors, "error") : "",
   would.warnings ? assessPlural(would.warnings, "warning") : ""].filter(Boolean).join(" and ") || assessPlural(would.findings, "finding");
 
+// Rules the check couldn't evaluate on this model (a rule that failed inside semantic-link-labs): the
+// rest still ran, so the findings are shown, with these named so a clean result isn't read as a pass.
+function bpaNotEvaluated(items) {
+  if (!Array.isArray(items) || !items.length) return null;
+  const n = items.length;
+  return h("div", { class: "muted-text bpa-not-evaluated" },
+    h("p", {}, `${n} ${n === 1 ? "rule" : "rules"} couldn't check every object, so ${n === 1 ? "its" : "their"} findings may be incomplete:`),
+    h("ul", {}, items.map((i) => h("li", {}, i.rule, i.error ? h("span", { class: "small" }, ` (${i.error})`) : null))),
+    h("p", {}, "Fix what the error names, such as refreshing a Direct Lake model in Fabric, then run the check again."));
+}
+
 function bpaStatus(s, view = { category: "", serious: true }, shareLine = null) {
   const parts = [];
   if (s.running) {
@@ -3061,12 +3072,13 @@ function bpaStatus(s, view = { category: "", serious: true }, shareLine = null) 
     h("div", { class: "dl-tiles" }, ["Error", "Warning", "Info"].map(tile)),
     shareLine,
     last.no_tables ? h("p", { class: "muted-text" }, "The model has no tables yet, so most rules had nothing to check.") : null,
+    bpaNotEvaluated(last.not_evaluated),
     last.findings.length ? [
       h("div", { class: "row wrap bpa-filters" }, h("label", { class: "field" }, "Show", category),
         h("label", { class: "check" }, serious, " Errors and warnings only")),
       table,
       h("p", { class: "muted-text" }, "Findings fixed by KratosForge's generator are fixed by the next Update model, not by editing in Fabric.")]
-      : h("div", { class: "pass-box" }, icon("ok", 16), " No rule found anything."),
+      : h("div", { class: "pass-box" }, icon("ok", 16), last.not_evaluated?.length ? " Nothing found in the objects that were checked." : " No rule found anything."),
     h("p", { class: "muted-text" }, when, " ",
       h("a", { href: "#", class: "small", onclick: (e) => { e.preventDefault(); monitorPage.panel = "runs"; go("monitor"); } }, "Open the run in Monitor"))));
   return h("div", {}, parts);

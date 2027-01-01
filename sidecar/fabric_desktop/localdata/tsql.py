@@ -57,6 +57,7 @@ from sqlglot.errors import SqlglotError
 from sqlglot.helper import seq_get
 from sqlglot.tokens import Token, TokenType
 
+from ..duckdb_functions import DECIMAL_EXACT
 from ..sql import KfDuckDB, duckdb_sql
 from . import (tsql_arity, tsql_binary, tsql_ctes, tsql_dates, tsql_format, tsql_hashbytes, tsql_hints, tsql_math,
                tsql_merge, tsql_offsets, tsql_parts, tsql_precision, tsql_routines, tsql_shapes, tsql_tables, tsql_types,
@@ -247,6 +248,7 @@ def _one(batch: str, tree: exp.Expression, columns: dict[str, dict[str, dict[str
          known: Container[str] | None, schema: Any) -> tuple[str, list[str]]:
     """One statement of ``batch`` as DuckDB SQL, and its notes."""
     notes: list[str] = []
+    _no_engine_functions(tree)  # WR-1330: before any rewrite writes one
     tree = tsql_routines.statement(tree)  # WR-224: procedures, functions, sp_rename, sp_help ...
     _top_in_a_change(tree)  # WR-748: before any rewrite reads the TOP as a table
     _refuse(tree)
@@ -390,8 +392,8 @@ def _delete_from_a_join(tree: exp.Expression) -> None:
         tree.set("this", tables[0].pop())
         tree.set("tables", None)
         return
-    if any(isinstance(t, exp.Table) and t.name.upper() != "TOP"
-                                            for t in tree.args.get("tables") or []):
+    if any(isinstance(t, exp.Table) and (t.name.upper() != "TOP" or t.this.args.get("quoted"))
+           for t in tree.args.get("tables") or []):  # WR-1034: [top] is an alias, not TOP (n)
         raise ValueError(_NOT_YET + _DELETE_FROM)
 
 
@@ -1308,10 +1310,11 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
             continue
         if isinstance(node, exp.Avg) and (number := _tsql_number(info.this)) is not None and number[2]:
             # T-SQL's AVG of decimal(p, s) is decimal(38, max(s, 6)); DuckDB's is a double.
-            whole = node.parent if isinstance(node.parent, exp.Window) and node.parent.this is node else node
-            _cast_in_place(whole, 38, max(number[1], 6))
-            if _FLOAT_NOTE not in notes:
-                notes.append(_FLOAT_NOTE)
+            _decimal_average(node, number[1])  # WR-1330: exactly, not as DuckDB's double
+            continue
+        if isinstance(node, exp.Sum) and (number := _tsql_number(info.this)) is not None and number[2] \
+                and number[0] > _SUM_ROOM:
+            _decimal_sum(node, number[1])
             continue
         _whole_arguments(node, info)
         _no_bit_arithmetic(node, info)
@@ -2182,6 +2185,11 @@ def _round_keeps_type(node: exp.Round, info: exp.Expression) -> None:
     else:
         return
     message = _OVERFLOW.format(kind=name)
+    if not _small(node.this.this):
+        # WR-1331: a nested value is rounded once, not three times a level (ROUND over a CASE, or a ROUND in a ROUND)
+        _checked(node, f"CASE WHEN kf_value IS NOT NULL AND TRY_CAST(kf_value AS {to}) IS NULL "
+                       f"THEN CAST(error('{message}') AS {to}) ELSE CAST(kf_value AS {to}) END")
+        return
     _fill_in_one(node, f"CASE WHEN (__x) IS NOT NULL AND TRY_CAST((__x) AS {to}) IS NULL "
                        f"THEN CAST(error('{message}') AS {to}) ELSE CAST((__x) AS {to}) END")
 
@@ -2360,9 +2368,9 @@ def _cut_to_text(node: exp.Expression, key: str, other: exp.Expression, other_ty
 # T-SQL converts an integer to a decimal of this precision when it meets one in arithmetic.
 _INTEGER_DIGITS = {exp.DataType.Type.TINYINT: 3, exp.DataType.Type.UTINYINT: 3, exp.DataType.Type.SMALLINT: 5,
                    exp.DataType.Type.INT: 10, exp.DataType.Type.BIGINT: 19}
-_FLOAT_NOTE = ("A decimal AVG, or decimal arithmetic on a value too wide to work out exactly on the local engine, is "
-               "done in floating point and then given T-SQL's precision and scale. About the first 15 significant "
-               "digits match the warehouse; later digits can differ.")
+_FLOAT_NOTE = ("A decimal division with RAND or NEWID in it is done in floating point and then given T-SQL's precision "
+               "and scale (WR-1330 works out every other decimal division, product, sum and AVG exactly). About the "
+               "first 15 significant digits match the warehouse; later digits can differ.")
 _DECIMAL_OPS: dict[type[exp.Expression], str] = {exp.Add: "+", exp.Sub: "-", exp.Mul: "*", exp.Div: "/"}
 _HUGEINT_ROOM = 38  # a HUGEINT holds every whole number of up to 38 digits
 
@@ -2574,9 +2582,9 @@ def _decimal_math(node: exp.Expression, left: tuple[int, int], right: tuple[int,
     kind = f"DECIMAL({precision}, {scale})"
     if kept > _HUGEINT_ROOM:
         # The sides' scales add up past 38: DuckDB can't type the product at all (decimal(38,20) * decimal(38,20)),
-        # where T-SQL cuts the scale to 6. Only floating point is left.
-        _fill_in(node, f"CAST(CAST((__a) AS DOUBLE) {op} CAST((__b) AS DOUBLE) AS {kind})")
-        return True
+        # where T-SQL cuts the scale to 6. It is worked out exactly in text (WR-1330).
+        _fill_in(node, _exact_as(op, scale, kind))
+        return False
     if kept <= scale or _volatile(node):
         if op == "*" and precision > 18:
             # DuckDB multiplies two decimals of up to 18 digits in 18 (WR-247): 4294967296 * 4294967296 overflowed
@@ -2588,9 +2596,94 @@ def _decimal_math(node: exp.Expression, left: tuple[int, int], right: tuple[int,
     # in floating point too, a digit short of DuckDB's room, so rounding in it can't let an overflow through.
     size = f"ABS(CAST((__a) AS DOUBLE)) {'*' if op == '*' else '+'} ABS(CAST((__b) AS DOUBLE))"
     text = (f"CASE WHEN {size} < 1e{_HUGEINT_ROOM - 1 - kept} THEN CAST((__a) {op} (__b) AS {kind}) "
-            f"ELSE CAST(CAST((__a) AS DOUBLE) {op} CAST((__b) AS DOUBLE) AS {kind}) END")
-    _fill_in(node, text)
-    return True
+            f"ELSE {_exact_as(op, scale, kind)} END")
+    _fill_in_once(node, text)  # WR-1330: each side read once, so nested wide arithmetic grows linearly
+    return False
+
+
+def _decimal_average(node: exp.Avg, scale: int) -> None:
+    """WR-1330: AVG of a decimal(p, s) as T-SQL gives it, decimal(38, max(s, 6)), worked out exactly: its SUM (exact
+    in DuckDB) divided by its COUNT as ``_division`` divides decimals, cut toward zero. DuckDB's AVG is a double, so
+    digits past about the 16th were wrong. A windowed AVG divides the SUM and COUNT over the same window."""
+    whole = node.parent if isinstance(node.parent, exp.Window) and node.parent.this is node else node
+    value = node.this  # x, or DISTINCT x, which SUM and COUNT take as it is
+    total: exp.Expr = exp.Sum(this=value.copy())
+    count: exp.Expression = exp.Count(this=value.copy())
+    if whole is not node:
+        total, count = whole.copy(), whole.copy()
+        total.set("this", exp.Sum(this=value.copy()))
+        count.set("this", exp.Count(this=value.copy()))
+    total = _sum_fits(total, scale)
+    quotient = exp.Div(this=total, expression=count)
+    whole.replace(quotient)
+    _division(quotient, (38, scale), (19, 0), 38, max(scale, 6))
+
+
+# A decimal column of up to 28 digits needs ten billion rows before its SUM passes 38, so only wider ones are checked.
+_SUM_ROOM = 28
+
+
+def _decimal_sum(node: exp.Sum, scale: int) -> None:
+    """WR-1330: SUM of a wide decimal(p, s) stops with 8115 when it doesn't fit decimal(38, s), as T-SQL's does, on every
+    DuckDB (a windowed SUM too)."""
+    whole = node.parent if isinstance(node.parent, exp.Window) and node.parent.this is node else node
+    placeholder = exp.column("__kf_sum_here")
+    whole.replace(placeholder)
+    placeholder.replace(_sum_fits(whole, scale))
+
+
+def _sum_fits(total: exp.Expr, scale: int) -> exp.Expr:
+    """``total``, a decimal SUM, checked: T-SQL sums in decimal(38, s) and stops with 8115 when the SUM doesn't fit.
+    DuckDB 2 stops too (in its own words, which tsql_errors turns into 8115); DuckDB 1.x carries the extra digit, so
+    the SUM's text is checked. The SUM is read once."""
+    sql = (f"LIST_TRANSFORM([__kf_total], kf_sum -> CASE WHEN TRY_CAST(CAST(kf_sum AS VARCHAR) AS DECIMAL(38, {scale})) "
+           f"IS NULL AND kf_sum IS NOT NULL THEN ERROR('{_OVERFLOW.format(kind='numeric')}') ELSE kf_sum END)[1]")
+    checked = sqlglot.parse_one(sql, read="duckdb")
+    next(c for c in checked.find_all(exp.Column) if c.name == "__kf_total").replace(total)
+    return checked
+
+
+def _no_engine_functions(tree: exp.Expression) -> None:
+    """WR-1330: a call the query writes itself to one of the local engine's own functions (``__kf_...``, such as
+    ``__kf_decimal_exact``) is refused by name: they're there for the translation, not for queries to depend on."""
+    for call in tree.find_all(exp.Anonymous):
+        if call.name.lower().startswith("__kf_"):
+            raise ValueError(_NOT_YET + f"{call.name} is kept for the local engine's own use, so a query can't call "
+                             "it. Nothing ran.")
+
+
+def _exact_as(op: str, scale: int, kind: str) -> str:
+    """WR-1330: ``(__a) op (__b)`` worked out exactly (``_exact``) as the decimal ``kind``. A result too wide for it
+    stops with T-SQL's error 8115, as a warehouse's does, not DuckDB's conversion error."""
+    return (f"LIST_TRANSFORM([{_exact(op, '(__a)', '(__b)', scale)}], kf_exact -> CASE WHEN TRY_CAST(kf_exact AS {kind}) "
+            f"IS NULL AND kf_exact IS NOT NULL THEN ERROR('{_OVERFLOW.format(kind='numeric')}') "
+            f"ELSE CAST(kf_exact AS {kind}) END)[1]")
+
+
+def _exact(op: str, a: str, b: str, scale: int) -> str:
+    """WR-1330: DuckDB SQL for ``a op b`` of two decimals worked out exactly at ``scale`` places, as text, by the
+    function every connection running translated T-SQL has (duckdb_functions): for digits past DuckDB's 38. Each
+    side is read once."""
+    return f"{DECIMAL_EXACT}('{op}', CAST({a} AS VARCHAR), CAST({b} AS VARCHAR), {scale})"
+
+
+def _fill_in_once(node: exp.Expression, text: str) -> None:
+    """``_fill_in``, with each side that isn't small read once (``_once``): ``text`` may name ``__a`` and ``__b``
+    many times without copying a nested rewrite into each place."""
+    def build(a: exp.Expression, b: exp.Expression) -> exp.Expression:
+        filled = sqlglot.parse_one(text, read="duckdb")
+        for placeholder in list(filled.find_all(exp.Column)):
+            if placeholder.name in ("__a", "__b"):
+                placeholder.replace((a if placeholder.name == "__a" else b).copy())
+        assert isinstance(filled, exp.Expression)
+        return filled
+
+    if node.find_ancestor(exp.Having):
+        # DuckDB's HAVING binder reads the bound struct's fields as columns (column a must appear in the GROUP BY),
+        # so there each side is bound by a lambda of its own, one inside the other
+        node.replace(_once_each([node.this, node.expression], build))
+        return
+    node.replace(_once([node.this, node.expression], build))
 
 
 def _fill_in(node: exp.Expression, text: str) -> None:
@@ -2633,11 +2726,11 @@ def _division(node: exp.Expression, left: tuple[int, int], right: tuple[int, int
     zero = "WHEN (__b) = 0 AND (__a) IS NOT NULL THEN error('Divide by zero error encountered.')"  # NULL / 0 is NULL
     if fits:
         text = (f"CASE {zero} WHEN {' AND '.join(fits)} THEN {quotient} "
-                f"ELSE CAST(CAST((__a) AS DOUBLE) / CAST((__b) AS DOUBLE) AS {kind}) END")
+                f"ELSE {_exact_as('/', scale, kind)} END")
     else:
         text = f"CASE {zero} ELSE {quotient} END"
-    _fill_in(node, text)
-    return bool(fits)
+    _fill_in_once(node, text)  # WR-1330: each side read once, so nested divisions grow linearly
+    return False  # WR-1330: a value too wide for the native division is divided exactly too
 
 
 def _cast_in_place(node: exp.Expression, precision: int, scale: int) -> None:
@@ -5106,6 +5199,21 @@ def _once(values: list[exp.Expression | None], build: Callable[..., exp.Expressi
     bound = exp.func("LIST_TRANSFORM", exp.Array(expressions=[pack]),
                      exp.Lambda(this=build(*args), expressions=[exp.to_identifier(_BOUND)]))
     return exp.Bracket(this=bound, expressions=[exp.Literal.number(1)], offset=1)  # DuckDB lists count from 1
+
+
+def _once_each(values: list[exp.Expression], build: Callable[..., exp.Expression]) -> exp.Expression:
+    """``_once`` without a struct, for HAVING: each value that isn't small is bound by its own one-element
+    LIST_TRANSFORM, the later ones inside the earlier ones' lambdas, so each is still read once."""
+    args: list[exp.Expression] = [v.copy() if _small(v) else exp.column(f"{_BOUND}_{'abcdefgh'[i]}")
+                                  for i, v in enumerate(values)]
+    out = build(*args)
+    for i in reversed(range(len(values))):
+        if _small(values[i]):
+            continue
+        bound = exp.func("LIST_TRANSFORM", exp.Array(expressions=[values[i].copy()]),
+                         exp.Lambda(this=out, expressions=[exp.to_identifier(f"{_BOUND}_{'abcdefgh'[i]}")]))
+        out = exp.Bracket(this=bound, expressions=[exp.Literal.number(1)], offset=1)
+    return out
 
 
 def _whole_count(count: exp.Expression) -> exp.Expression:

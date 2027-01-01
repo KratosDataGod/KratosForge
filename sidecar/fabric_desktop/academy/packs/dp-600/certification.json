@@ -251,6 +251,7 @@
               "fabric_required": false,
               "best_local": "simulated",
               "exercises": [
+                "E21",
                 "E22"
               ],
               "capstones": [],
@@ -330,6 +331,7 @@
               "best_local": "simulated",
               "exercises": [
                 "E28",
+                "E29",
                 "E30"
               ],
               "capstones": [],
@@ -374,7 +376,12 @@
               "best_local": "local_verified",
               "exercises": [
                 "E33",
-                "E34"
+                "E34",
+                "E35"
+              ],
+              "extras": [
+                "E80",
+                "E81"
               ],
               "capstones": [],
               "lessons": [],
@@ -415,7 +422,8 @@
               "fabric_required": true,
               "best_local": "simulated",
               "exercises": [
-                "E37"
+                "E37",
+                "E38"
               ],
               "capstones": [],
               "lessons": [],
@@ -444,7 +452,8 @@
               "best_local": "local_verified",
               "exercises": [
                 "E39",
-                "E40"
+                "E40",
+                "E41"
               ],
               "capstones": [],
               "lessons": [],
@@ -563,7 +572,8 @@
               "exercises": [
                 "E57",
                 "E58",
-                "E59"
+                "E59",
+                "E60"
               ],
               "capstones": [],
               "lessons": [],
@@ -584,7 +594,11 @@
               "best_local": "local_verified",
               "exercises": [
                 "E61",
+                "E62",
                 "E63"
+              ],
+              "extras": [
+                "E79"
               ],
               "capstones": [],
               "lessons": [],

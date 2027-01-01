@@ -335,7 +335,8 @@ def main(argv: list[str] | None = None) -> None:
                         "(default: both, in that order)")
     p.add_argument("--report", metavar="FILE", help="also write the JSON report to this file")
     p.add_argument("--json", action="store_true", help="print the JSON report instead of lines")
-    nb = sub.add_parser("nb", help="notebooks: check an .ipynb file on this PC (nothing runs)")
+    nb = sub.add_parser("nb", help="notebooks: check an .ipynb file (validate and open run nothing), or run one with "
+                                   "no screen or sign-in, for CI (run)")
     nb_sub = nb.add_subparsers(dest="nb_command", required=True)
     p = nb_sub.add_parser("validate", help="list what Validate finds, one line per finding as file:line:column: "
                                            "severity: message; exit 1 if there are errors")
@@ -349,6 +350,17 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("path", nargs="?", help="an .ipynb file in the notebooks folder or a notebooks repository")
     p.add_argument("--path-from-env", metavar="NAME", help="read the file's path from this environment variable")
     p.add_argument("--print", action="store_true", help="print the link instead of opening it")
+    p = nb_sub.add_parser("run", help="run an .ipynb file from start to end in a separate process, with no screen and no "
+                                      "sign-in (for CI); exit 0 every cell ran, 1 a cell failed, 2 it couldn't run")
+    p.add_argument("path", help="an .ipynb file; it runs from the folder you run this in")
+    p.add_argument("--param", action="append", default=[], metavar="NAME=VALUE",
+                   help="set a variable after the cell tagged parameters (before the first cell if none is); a value "
+                        "that reads as JSON is that value, anything else is text. Repeat for more")
+    p.add_argument("--keep-outputs", metavar="FILE", help="also write the notebook with each cell's outputs to this .ipynb")
+    p.add_argument("--timeout", type=float, default=3600.0, metavar="SECONDS",
+                   help="stop the run, and everything it started, after this many seconds (default 3600)")
+    p.add_argument("--report", metavar="FILE", help="also write the JSON report to this file")
+    p.add_argument("--json", action="store_true", help="print the JSON report instead of lines")
     tpl = sub.add_parser("templates", help="enterprise notebook templates: Silver, Gold dimensions and facts "
                                            "(nothing runs and nothing reaches a platform)")
     tpl_sub = tpl.add_subparsers(dest="templates_command", required=True)
@@ -441,6 +453,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "blocks":
         raise SystemExit(_blocks(args))
     if args.command == "nb":
+        if args.nb_command == "run":
+            raise SystemExit(_nb_run(args))
         raise SystemExit(_nb_open(args) if args.nb_command == "open" else _nb_validate(args))
     if args.command == "serve":
         serve()
@@ -2022,6 +2036,30 @@ def _run_schedule(schedule_id: str, trigger: str) -> None:
         print(f"audit: {type(exc).__name__}: {exc}")
     print(json.dumps(result, default=str))
     raise SystemExit(0 if result["status"] != "failed" else 1)
+
+
+def _nb_run(args: argparse.Namespace) -> int:
+    """nb run: the notebook in a child process (nb_run), its report printed, exit 0, 1 or 2."""
+    from . import jsonfile, nb_run
+
+    if not 0 < args.timeout < float("inf"):
+        print("--timeout: a number of seconds, more than 0")
+        return 2
+    try:
+        params = nb_run.parse_params(args.param)
+    except nb_run.RunError as exc:
+        print(exc)
+        return 2
+    rep = nb_run.run(args.path, params, keep_outputs=args.keep_outputs or "", seconds=args.timeout)
+    print(json.dumps(rep, indent=2, default=str) if args.json else "\n".join(nb_run.text(rep)))
+    if args.report:
+        try:
+            jsonfile.write_text(Path(args.report), json.dumps(rep, indent=2, default=str) + "\n", newline="\n")
+        except OSError as exc:  # the pipeline keeps a report it was promised: without it, the run can't pass
+            print(f"--report: couldn't write {args.report} ({exc.strerror or exc}), so the run is refused (exit 2).",
+                  file=sys.stderr)
+            return 2
+    return int(rep["exit_code"])
 
 
 def _run_notebooks(args: argparse.Namespace) -> None:

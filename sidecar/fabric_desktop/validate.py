@@ -43,6 +43,7 @@ FABRIC_ONLY = {
                    "include it, so install it in the notebook with %pip install semantic-link-labs."),
 }
 _MAGIC_PIP = re.compile(r"^\s*[%!](pip|conda)\b", re.M)
+_PIP_LABS = re.compile(r"^\s*[%!]\s*pip\s+install\b[^\n]*\bsemantic-link-labs\b", re.M | re.I)
 _NAME_ERROR = re.compile(r"name '([A-Za-z_]\w*)' is not defined")
 
 
@@ -135,9 +136,15 @@ def check(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None, runs_on
             continue
         first = m["cells"][0]
         if m["module"] in FABRIC_ONLY:
-            out.append(finding("error" if runs_on == "pc" else "info" if runs_on == "fabric" else "warning", "fabric_only",
-                               f"{m['module']} runs only in Fabric", FABRIC_ONLY[m["module"]],
-                               "" if runs_on == "fabric" else "Set Runs on to Fabric.", first, cells))
+            # In Fabric, semantic link is there already; semantic-link-labs isn't, unless the notebook installs it.
+            missing_in_fabric = m["module"] == "sempy_labs" and not any(
+                _PIP_LABS.search(c.get("source") or "") for _, c in _code_cells(cells))
+            if runs_on == "fabric":
+                sev, fix = ("warning", "Add %pip install semantic-link-labs to the notebook.") if missing_in_fabric else ("info", "")
+            else:
+                sev, fix = ("error" if runs_on == "pc" else "warning"), "Set Runs on to Fabric."
+            out.append(finding(sev, "fabric_only", f"{m['module']} runs only in Fabric", FABRIC_ONLY[m["module"]],
+                               fix, first, cells))
             continue
         if m["pc"]["status"] == "missing":
             out.append(finding("error" if runs_on != "fabric" else "info", "package_missing_pc",

@@ -11,7 +11,7 @@ As soon as the panel opens, Validate reads the code without running anything and
 | Severity | Examples |
 | --- | --- |
 | **Error** | A cell doesn't parse. A cell uses a name defined in a later cell (it only works now because the kernel kept it from an earlier run). A secret written in the code (shown masked). A package this PC doesn't have, when the notebook runs on this PC. Semantic link (`sempy`) or semantic-link-labs (`sempy_labs`), which work only in Fabric, when the notebook runs on this PC. Validate says to set **Runs on** to Fabric and, for semantic-link-labs, to install it there with `%pip`. Cells that read tables when no lakehouse is attached. |
-| **Warning** | A name no cell defines (a typo or a missing import). A cell that can't run in the place it isn't set to run. `%pip`. Reading the clock or random values. Network calls, files written on this PC, or another notebook run. More than one parameter cell. |
+| **Warning** | A name no cell defines (a typo or a missing import). A cell that can't run in the place it isn't set to run. `%pip`. Reading the clock or random values. Network calls, files written on this PC, or another notebook run. More than one parameter cell. semantic-link-labs in a notebook that runs in Fabric but never installs it with `%pip install semantic-link-labs`. |
 | **Info** | The parameter cell and the names a pipeline can pass. Frozen cells. The tables the notebook reads and writes. A function that uses a name defined in a later cell (that works, as long as nothing calls the function first). |
 
 The headline says **Ready**, **Ready with warnings**, **Not ready** or, before a clean run, **Code checks**. The chips filter the list by severity.

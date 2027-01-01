@@ -55,3 +55,18 @@ def test_an_optional_import_gives_no_finding():
 
 def test_a_package_that_just_isnt_installed_is_reported_as_before():
     assert [f["code"] for f in _packages("import nosuchpkg_xyz")] == ["package_missing_pc", "package_unknown_fabric"]
+
+
+def test_semantic_link_labs_in_fabric_warns_until_the_notebook_installs_it():
+    # Fabric doesn't include semantic-link-labs, so a Fabric run without %pip fails at the import.
+    [f] = _packages("import sempy_labs as labs", "fabric")
+    assert (f["severity"], f["fix"]) == ("warning", "Add %pip install semantic-link-labs to the notebook.")
+    cells = [{"type": "code", "source": "%pip install semantic-link-labs==0.17.1"},
+             {"type": "code", "source": "import sempy_labs as labs"}]
+    [f] = [f for f in validate.check(cells, None, "fabric", {})["findings"] if f["code"] == "fabric_only"]
+    assert (f["severity"], f["fix"]) == ("info", "")
+
+
+def test_semantic_link_in_fabric_is_info_without_pip():
+    [f] = _packages("import sempy.fabric as fabric", "fabric")
+    assert (f["severity"], f["fix"]) == ("info", "")

@@ -744,3 +744,56 @@ def test_one_unreadable_question_file_leaves_the_rest_of_the_bank(tmp_path, capl
         got = exam.load_bank("dp-700", packs)
     assert lost and set(got["questions"]) == set(whole["questions"]) - lost
     assert any(broken.name in m for m in caplog.messages)
+
+
+def _uneven_bank() -> dict:
+    """Domain 1 has six objectives and domain 2 two, five questions each, case-free single-answer."""
+    qs = {}
+    for d, objectives in (("1", 6), ("2", 2)):
+        for o in range(1, objectives + 1):
+            for n in range(5):
+                qid = f"q{d}{o}{n}"
+                qs[qid] = {"objective": f"{d}.{o}", "version": 1, "type": "single",
+                           "options": [{"id": "a"}, {"id": "b"}]}
+    return {"pack": "test", "questions": qs}
+
+
+def test_a_practice_exam_with_domain_weights_follows_them_not_the_objective_count():
+    b = _uneven_bank()
+    domains = lambda s: [it["objective"].split(".")[0] for it in s["items"]]  # noqa: E731
+    even = exam.build(b, cert_version="1", count=16, seed=3, now=T0)
+    assert domains(even).count("1") == 12  # one per objective per round: 6 of every 8 from domain 1
+    weighted = exam.build(b, cert_version="1", count=16, seed=3, now=T0, domain_weights={"1": 50, "2": 50})
+    assert domains(weighted).count("1") == 8 and domains(weighted).count("2") == 8
+    assert len(set(it["q"] for it in weighted["items"])) == 16
+    # Within a domain the spread stays even over its objectives.
+    d1 = [it["objective"] for it in weighted["items"] if it["objective"].startswith("1.")]
+    assert sorted({d1.count(o) for o in set(d1)}) in ([1], [1, 2])
+    # A domain too short for its share gives the rest to the others.
+    short = exam.build(b, cert_version="1", count=30, seed=3, now=T0, domain_weights={"1": 10, "2": 90})
+    assert domains(short).count("2") == 10 and domains(short).count("1") == 20
+    assert exam.build(b, cert_version="1", count=16, seed=3, now=T0, domain_weights={"1": 50, "2": 50})["items"] \
+        == weighted["items"]  # the same seed gives the same exam
+
+
+def test_a_fixed_form_ignores_domain_weights():
+    b = _uneven_bank()
+    form = {"id": "F1", "title": "Form 1", "questions": sorted(b["questions"])[:5]}
+    plain = exam.build(b, cert_version="1", seed=3, now=T0, form=form)
+    weighted = exam.build(b, cert_version="1", seed=3, now=T0, form=form, domain_weights={"1": 10, "2": 90})
+    assert weighted["items"] == plain["items"] and sorted(it["q"] for it in weighted["items"]) == form["questions"]
+
+
+def test_domain_quotas_share_the_remainder_by_the_largest_fractions_not_by_id():
+    pools = {f"{d}.1.{i}": [f"q{d}{i}{k}" for k in range(5)] for d in "123" for i in range(3)}
+    # 10 by 27.5/47.5/27.5: shares 2.68/4.63/2.68, so the two spare questions go to domains 1 and 3.
+    assert exam._domain_quotas(pools, {"1": 27.5, "2": 47.5, "3": 27.5}, 10) == {"1": 3, "2": 4, "3": 3}
+    assert exam._domain_quotas(pools, {"1": 47.5, "2": 27.5, "3": 27.5}, 10) == {"1": 4, "2": 3, "3": 3}
+
+
+def test_a_weighted_practice_exam_mixes_its_domains():
+    b = _uneven_bank()
+    for seed in range(6):
+        s = exam.build(b, cert_version="1", count=16, seed=seed, now=T0, domain_weights={"1": 50, "2": 50})
+        first = {it["objective"].split(".")[0] for it in s["items"][:8]}
+        assert first == {"1", "2"}, seed

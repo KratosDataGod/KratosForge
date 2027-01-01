@@ -135,12 +135,12 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | Method | Where | What it changes | Check |
 |---|---|---|---|
 | `academy_certificate_save` | `sidecar/fabric_desktop/academy_certificate_service.py:108` | this PC | the signed-in Windows user's own files |
-| `academy_exam_answer` | `sidecar/fabric_desktop/academy_exam_service.py:168` | this PC | the signed-in Windows user's own files |
-| `academy_exam_check` | `sidecar/fabric_desktop/academy_exam_service.py:181` | this PC | the signed-in Windows user's own files |
-| `academy_exam_finish` | `sidecar/fabric_desktop/academy_exam_service.py:208` | this PC | the signed-in Windows user's own files |
-| `academy_exam_flag` | `sidecar/fabric_desktop/academy_exam_service.py:175` | this PC | the signed-in Windows user's own files |
-| `academy_exam_open` | `sidecar/fabric_desktop/academy_exam_service.py:158` | this PC | the signed-in Windows user's own files |
-| `academy_exam_pause` | `sidecar/fabric_desktop/academy_exam_service.py:199` | this PC | the signed-in Windows user's own files |
+| `academy_exam_answer` | `sidecar/fabric_desktop/academy_exam_service.py:174` | this PC | the signed-in Windows user's own files |
+| `academy_exam_check` | `sidecar/fabric_desktop/academy_exam_service.py:187` | this PC | the signed-in Windows user's own files |
+| `academy_exam_finish` | `sidecar/fabric_desktop/academy_exam_service.py:214` | this PC | the signed-in Windows user's own files |
+| `academy_exam_flag` | `sidecar/fabric_desktop/academy_exam_service.py:181` | this PC | the signed-in Windows user's own files |
+| `academy_exam_open` | `sidecar/fabric_desktop/academy_exam_service.py:164` | this PC | the signed-in Windows user's own files |
+| `academy_exam_pause` | `sidecar/fabric_desktop/academy_exam_service.py:205` | this PC | the signed-in Windows user's own files |
 | `academy_exam_start` | `sidecar/fabric_desktop/academy_exam_service.py:124` | this PC | the signed-in Windows user's own files |
 | `academy_explanation` | `sidecar/fabric_desktop/academy_service.py:105` | this PC | the signed-in Windows user's own files |
 | `academy_plan_make` | `sidecar/fabric_desktop/academy_service.py:166` | this PC | the signed-in Windows user's own files |

@@ -1,0 +1,22 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T04",
+  "title": "Customer analytics semantic model",
+  "objectives": [
+    "3.1.2"
+  ],
+  "files": [
+    "README.md",
+    "relationships.tmdl",
+    "tables/Customer.tmdl",
+    "tables/Date.tmdl",
+    "tables/Sales.tmdl"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/power-bi/guidance/star-schema",
+    "https://learn.microsoft.com/en-us/fabric/data-factory/slowly-changing-dimension-type-two",
+    "https://learn.microsoft.com/en-us/dax/distinctcount-function-dax",
+    "https://learn.microsoft.com/en-us/analysis-services/tmdl/tmdl-overview"
+  ],
+  "label": "Native local: TMDL files you copy into a Power BI project"
+}

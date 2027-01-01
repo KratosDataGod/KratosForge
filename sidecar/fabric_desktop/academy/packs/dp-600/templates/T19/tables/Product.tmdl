@@ -1,0 +1,24 @@
+/// Two products, so you can see the balance add up across products.
+table Product
+	lineageTag: 0f19aa19-1c2d-4e3f-8a4b-000000000030
+
+	column ProductKey
+		dataType: int64
+		isHidden
+		isKey
+		isNullable: false
+		summarizeBy: none
+		sourceColumn: ProductKey
+		lineageTag: 0f19aa19-1c2d-4e3f-8a4b-000000000031
+
+	column Product
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Product
+		lineageTag: 0f19aa19-1c2d-4e3f-8a4b-000000000032
+
+	partition Product = m
+		mode: import
+		source =
+				#table(type table [ProductKey = Int64.Type, Product = text],
+				    {{1, "Water Bottle"}, {2, "Head Lamp"}})

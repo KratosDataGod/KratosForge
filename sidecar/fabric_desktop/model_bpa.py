@@ -51,6 +51,7 @@ _CHECK = '''import datetime as _dt, json, pathlib, subprocess, sys, traceback
 started = _dt.datetime.now(_dt.timezone.utc)
 name = f"%(results)s/{request_id}.json"
 pip = ""
+skipped = {}  # rule name -> the error that stopped it
 
 import re as _re
 # The app's own patterns (redact.secrets), written in when the notebook is made.
@@ -81,6 +82,28 @@ try:
         raise RuntimeError(f"pip install %(package)s==%(version)s exited with {out.returncode}")
     from importlib.metadata import version as _version
     import sempy_labs as labs
+    # One rule that fails (a fresh Direct Lake model makes "Avoid using views" fail inside the package)
+    # mustn't stop the rest: each rule is run guarded, and a rule that fails is saved as not evaluated.
+    try:
+        import sempy_labs._model_bpa as _bpa
+        _rules = _bpa.model_bpa_rules
+    except (ImportError, AttributeError):
+        _bpa = None
+    if _bpa is not None:
+        def _guard(rule, expr):
+            def run(obj, tom):
+                try:
+                    return expr(obj, tom)
+                except Exception as exc:
+                    skipped.setdefault(str(rule), f"{type(exc).__name__}: {exc}")
+                    return False
+            return run
+
+        def _guarded_rules(*args, **kwargs):
+            rules = _rules(*args, **kwargs)
+            rules["Expression"] = [_guard(n, e) for n, e in zip(rules["Rule Name"], rules["Expression"])]
+            return rules
+        _bpa.model_bpa_rules = _guarded_rules
     df = labs.run_model_bpa(dataset=dataset, workspace=workspace, extended=True, return_dataframe=True)
     rows = [] if df is None else json.loads(df.to_json(orient="records", force_ascii=False))
     installed = _version("%(package)s")
@@ -88,8 +111,9 @@ except BaseException as exc:
     _save({"error": {"type": type(exc).__name__, "message": _scrub(str(exc))[:2000],
                      "traceback": _scrub(traceback.format_exc())[-8000:], "pip": _scrub(pip)}})
     raise
-_save({"version": installed, "tables": df is not None, "rows": rows})
-print(f"{len(rows)} findings")
+not_evaluated = [{"rule": _scrub(r)[:200], "error": _scrub(m)[:500]} for r, m in list(skipped.items())[:100]]
+_save({"version": installed, "tables": df is not None, "rows": rows, "not_evaluated": not_evaluated})
+print(f"{len(rows)} findings, {len(not_evaluated)} rules not evaluated")
 '''
 
 
@@ -162,8 +186,21 @@ def error(record: dict[str, Any]) -> dict[str, str] | None:
     return {k: redact.secrets(str(err.get(k) or ""))[-n:] for k, n in _ERROR_LIMITS.items()}
 
 
+def not_evaluated(record: dict[str, Any]) -> list[dict[str, str]]:
+    """The rules the check couldn't evaluate, with why: redacted and capped again here, as the file is
+    anyone's to write."""
+    from . import redact
+
+    items = record.get("not_evaluated")
+    if not isinstance(items, list):
+        return []
+    return [{"rule": redact.secrets(str(i.get("rule") or ""))[:200], "error": redact.secrets(str(i.get("error") or ""))[:500]}
+            for i in items[:100] if isinstance(i, dict) and i.get("rule")]
+
+
 def findings(record: dict[str, Any]) -> dict[str, Any]:
-    """The result file as the app shows it: findings, worst first, and a count per severity."""
+    """The result file as the app shows it: findings, worst first, a count per severity, and the rules
+    that couldn't be evaluated."""
     rows = [{"severity": severity(r.get("Severity")), "rule": str(r.get("Rule Name") or ""),
              "category": str(r.get("Category") or ""), "object_type": str(r.get("Object Type") or ""),
              "object": str(r.get("Object Name") or ""), "description": str(r.get("Description") or ""),
@@ -171,5 +208,5 @@ def findings(record: dict[str, Any]) -> dict[str, Any]:
     rows.sort(key=lambda f: (SEVERITIES.index(f["severity"]), f["category"], f["rule"], f["object"]))
     return {"request_id": record.get("request_id", ""), "checked_at": record.get("finished_at", ""),
             "package": record.get("package", PACKAGE), "version": record.get("version", ""),
-            "no_tables": record.get("tables") is False,
+            "no_tables": record.get("tables") is False, "not_evaluated": not_evaluated(record),
             "counts": {s: sum(1 for f in rows if f["severity"] == s) for s in SEVERITIES}, "findings": rows}

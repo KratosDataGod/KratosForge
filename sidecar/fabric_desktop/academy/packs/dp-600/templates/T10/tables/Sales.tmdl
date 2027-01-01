@@ -1,0 +1,43 @@
+/// Sales fact: one row per order. Two explicit measures, so you can see one calculation item work on both.
+table Sales
+	lineageTag: 0f10aa10-1c2d-4e3f-8a4b-000000000020
+
+	measure 'Sales Amount' = SUM(Sales[Amount])
+		formatString: #,##0.00
+		lineageTag: 0f10aa10-1c2d-4e3f-8a4b-000000000021
+
+	measure 'Order Count' = COUNTROWS(Sales)
+		formatString: #,##0
+		lineageTag: 0f10aa10-1c2d-4e3f-8a4b-000000000022
+
+	column OrderNumber
+		dataType: string
+		summarizeBy: none
+		sourceColumn: OrderNumber
+		lineageTag: 0f10aa10-1c2d-4e3f-8a4b-000000000023
+
+	column OrderDate
+		dataType: dateTime
+		isHidden
+		summarizeBy: none
+		sourceColumn: OrderDate
+		lineageTag: 0f10aa10-1c2d-4e3f-8a4b-000000000024
+
+	column Amount
+		dataType: decimal
+		isHidden
+		summarizeBy: none
+		sourceColumn: Amount
+		lineageTag: 0f10aa10-1c2d-4e3f-8a4b-000000000025
+
+	partition Sales = m
+		mode: import
+		source =
+				#table(type table [OrderNumber = text, OrderDate = date, Amount = Currency.Type],
+				    {{"SO-2501", #date(2025, 1, 10), 100},
+				     {"SO-2502", #date(2025, 2, 15), 160},
+				     {"SO-2503", #date(2025, 4, 5), 50},
+				     {"SO-2601", #date(2026, 1, 20), 150},
+				     {"SO-2602", #date(2026, 2, 10), 120},
+				     {"SO-2603", #date(2026, 2, 25), 80},
+				     {"SO-2604", #date(2026, 4, 12), 70}})

@@ -1,0 +1,16 @@
+{
+  "version": "0.1",
+  "connections": [
+    {
+      "details": {
+        "protocol": "tds",
+        "address": {
+          "server": "your-server.database.windows.net",
+          "database": "your-database"
+        }
+      },
+      "options": {},
+      "mode": "Import"
+    }
+  ]
+}

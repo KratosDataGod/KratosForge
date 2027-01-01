@@ -1,0 +1,33 @@
+/// Eight products in two categories. The sample sales give two deliberate ties (300 and 150), so you can see SKIP and DENSE differ.
+table Product
+	lineageTag: 20aa2020-1c2d-4e3f-8a4b-000000000010
+
+	column ProductKey
+		dataType: int64
+		isHidden
+		isKey
+		isNullable: false
+		summarizeBy: none
+		sourceColumn: ProductKey
+		lineageTag: 20aa2020-1c2d-4e3f-8a4b-000000000011
+
+	column Product
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Product
+		lineageTag: 20aa2020-1c2d-4e3f-8a4b-000000000012
+
+	column Category
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Category
+		lineageTag: 20aa2020-1c2d-4e3f-8a4b-000000000013
+
+	partition Product = m
+		mode: import
+		source =
+				#table(type table [ProductKey = Int64.Type, Product = text, Category = text],
+				    {{1, "Alpine Tent", "Camping"}, {2, "Bike Helmet", "Trail"},
+				     {3, "Camp Stove", "Camping"}, {4, "Day Pack", "Camping"},
+				     {5, "Energy Bar", "Trail"}, {6, "Fleece", "Trail"},
+				     {7, "Glove Liner", "Trail"}, {8, "Headlamp", "Camping"}})

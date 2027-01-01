@@ -109,7 +109,7 @@
         },
         {
           "id": "b",
-          "text": "The workspace admin settings"
+          "text": "The workspace admin settings, under the job's audit log"
         },
         {
           "id": "c",
@@ -125,9 +125,9 @@
       ],
       "explanation": "The run's graph shows each task's status, so the first failed task stands out.",
       "source": "https://docs.databricks.com/aws/en/jobs/monitor",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "6.2-q5",
@@ -160,6 +160,317 @@
       "version": 1,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "6.2-q6",
+      "type": "single",
+      "stem": "A run shows the status Succeeded with failures. What does that mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All tasks succeeded, but at least one needed a retry"
+        },
+        {
+          "id": "b",
+          "text": "The run succeeded, but its notifications failed to send"
+        },
+        {
+          "id": "c",
+          "text": "Some tasks failed, but all leaf tasks succeeded"
+        },
+        {
+          "id": "d",
+          "text": "Some tasks were skipped because their Run if condition was not met"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A run's outcome depends on its leaf tasks, the tasks with no downstream dependencies. Succeeded with failures means some tasks failed but all leaf tasks succeeded.",
+      "source": "https://docs.databricks.com/aws/en/jobs/monitor",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.2-q7",
+      "type": "single",
+      "stem": "A job's `notify_failure` task has Run if set to At least one failed. In a run where every upstream task succeeded, it shows Excluded. What does this tell the data engineer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An upstream task failed silently, so the run should be repaired"
+        },
+        {
+          "id": "b",
+          "text": "The task is disabled in the job settings and must be enabled"
+        },
+        {
+          "id": "c",
+          "text": "The task failed to start because its cluster was not available when the upstream tasks finished"
+        },
+        {
+          "id": "d",
+          "text": "Nothing is wrong: the condition was not met, so the task was skipped"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A task with At least one failed is marked Excluded when its condition isn't met. An excluded task is skipped.",
+      "source": "https://docs.databricks.com/aws/en/jobs/run-if",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.2-q8",
+      "type": "multiple",
+      "stem": "A data engineer plans to repair a failed run. Which statements about repair are true? Choose two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Unsuccessful tasks rerun with the current job and task settings"
+        },
+        {
+          "id": "b",
+          "text": "A repair can include tasks that are still running, which restarts them"
+        },
+        {
+          "id": "c",
+          "text": "A repair resumes a failed task from the point where it stopped"
+        },
+        {
+          "id": "d",
+          "text": "A repair can't add or remove tasks or change dependencies"
+        }
+      ],
+      "answer": [
+        "a",
+        "d"
+      ],
+      "explanation": "Repair reruns unsuccessful tasks and their dependents with current settings. The task graph must match the original run, running tasks can't be included, and each repair reruns tasks from the beginning.",
+      "source": "https://docs.databricks.com/aws/en/jobs/repair-job-failures",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.2-q9",
+      "type": "single",
+      "stem": "A task appends rows to a table and failed halfway through. After a repair, the table has duplicate rows. What does the repair documentation recommend?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Write with overwrite or merge instead of append, since repairs rerun tasks from the start"
+        },
+        {
+          "id": "b",
+          "text": "Repair only the downstream tasks, so that the failed task does not run again and append twice"
+        },
+        {
+          "id": "c",
+          "text": "Turn on idempotent mode in the repair dialog before repairing"
+        },
+        {
+          "id": "d",
+          "text": "Use Run now instead of repair, which skips rows already written"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each repair reruns tasks from the beginning, and Lakeflow Jobs doesn't make tasks idempotent, so duplicates are possible. Overwrite or merge is recommended over append.",
+      "source": "https://docs.databricks.com/aws/en/jobs/repair-job-failures",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.2-q10",
+      "type": "single",
+      "stem": "A job with a single notebook task failed. The Repair run button doesn't help. How does the data engineer rerun it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By cloning the job, then repairing the failed run of the clone"
+        },
+        {
+          "id": "b",
+          "text": "With Run now, because repair needs a job with two or more tasks"
+        },
+        {
+          "id": "c",
+          "text": "By adding the task to `rerun_tasks` in the Repair run dialog"
+        },
+        {
+          "id": "d",
+          "text": "By clearing the job's run history, then repairing the run again"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Repair works only for jobs with two or more tasks. For a single-task job, use Run now.",
+      "source": "https://docs.databricks.com/aws/en/jobs/repair-job-failures",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.2-q11",
+      "type": "single",
+      "stem": "In a job's matrix view, the `gold` task shows pink cells for the last three runs. What does pink mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The task timed out"
+        },
+        {
+          "id": "b",
+          "text": "The task is waiting for a retry"
+        },
+        {
+          "id": "c",
+          "text": "The task was skipped"
+        },
+        {
+          "id": "d",
+          "text": "The task succeeded after a retry"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "In the matrix view, pink is skipped, yellow is waiting for retry, red unsuccessful, green success, and gray pending, cancelled or timed out. Hovering a cell also shows its status in words.",
+      "source": "https://docs.databricks.com/aws/en/jobs/monitor",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.2-q12",
+      "type": "single",
+      "stem": "A For each task with 200 iterations failed. How does a data engineer find which iterations failed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Repair each failed iteration on its own from the matrix view"
+        },
+        {
+          "id": "b",
+          "text": "Read the job's Timeline view, which has one bar per iteration"
+        },
+        {
+          "id": "c",
+          "text": "Open the Graph view, which draws each of the 200 iterations as its own node with a status"
+        },
+        {
+          "id": "d",
+          "text": "Open the For each task's iteration table and filter to Only failed iterations"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "For each tasks show a table of iterations with an Only failed iterations filter and links to each iteration's output. Repair can't target individual For each iterations.",
+      "source": "https://docs.databricks.com/aws/en/jobs/monitor",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.2-q13",
+      "type": "single",
+      "stem": "A job usually takes 20 minutes. The team wants to be told when a run passes 45 minutes, without stopping the run. Which task setting fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A Warning duration under Run duration, with a notification"
+        },
+        {
+          "id": "b",
+          "text": "A Timeout of 45 minutes under Run duration, with a notification"
+        },
+        {
+          "id": "c",
+          "text": "A retry policy whose retry interval is set to 45 minutes"
+        },
+        {
+          "id": "d",
+          "text": "Run if set to All done on the last task of the job"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A Warning duration sets the expected completion time; a run that exceeds it triggers an event that can send a notification. A Timeout stops the task and marks it Timed Out.",
+      "source": "https://docs.databricks.com/aws/en/jobs/configure-task",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.2-q14",
+      "type": "single",
+      "stem": "A continuous job keeps failing and is now waiting longer between attempts. After a fix, the data engineer wants it to start again now. What fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Repair run on the last failed run, which also resets the backoff and starts the job right away"
+        },
+        {
+          "id": "b",
+          "text": "Restart run, which cancels the active run, resets the retry period and starts a new run"
+        },
+        {
+          "id": "c",
+          "text": "Pause and resume the job, which keeps the backoff period"
+        },
+        {
+          "id": "d",
+          "text": "Raise the job's maximum concurrent runs to start a second run"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Continuous jobs back off exponentially after consecutive failures; Job details show the failure count and time to next retry. Restart run cancels the active run, resets the retry period and starts a new run.",
+      "source": "https://docs.databricks.com/aws/en/jobs/repair-job-failures",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "6.2-q15",
+      "type": "single",
+      "stem": "A run of a job with 60 tasks failed. The data engineer wants a list of only the tasks that failed, with their durations and dependencies. Which view fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The Timeline view, sorted by start time"
+        },
+        {
+          "id": "b",
+          "text": "The Jobs & Pipelines list, filtered by owner"
+        },
+        {
+          "id": "c",
+          "text": "The List view of the job run details, filtered by status"
+        },
+        {
+          "id": "d",
+          "text": "The matrix view of the job's Runs tab, filtered by trigger"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The List view of job run details shows status, name, type, resource, duration and dependencies, and tasks can be filtered by status or type and sorted.",
+      "source": "https://docs.databricks.com/aws/en/jobs/monitor",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

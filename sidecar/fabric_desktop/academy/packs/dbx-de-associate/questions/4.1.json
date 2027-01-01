@@ -83,7 +83,7 @@
         },
         {
           "id": "d",
-          "text": "For each"
+          "text": "For each, over the row count"
         }
       ],
       "answer": [
@@ -91,9 +91,9 @@
       ],
       "explanation": "The If/else condition task compares two values and runs the true or the false branch.",
       "source": "https://docs.databricks.com/aws/en/jobs/tasks/if-else",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "4.1-q4",
@@ -102,7 +102,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Forty copies of a notebook task"
+          "text": "Forty copies of a notebook task, each with its own region parameter"
         },
         {
           "id": "b",
@@ -122,9 +122,9 @@
       ],
       "explanation": "A For each task loops a nested task over a list of inputs, with a setting for how many run at once.",
       "source": "https://docs.databricks.com/aws/en/jobs/tasks/for-each",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "4.1-q5",
@@ -157,6 +157,320 @@
       "version": 1,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "4.1-q6",
+      "type": "single",
+      "stem": "An upstream task sets the task value `ratio` to 12.0. A data engineer adds an If/else condition task with the expression `{{tasks.calc.values.ratio}} == 12`. How does the condition evaluate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "False, because the == operator compares its operands as strings, and \"12.0\" is not \"12\""
+        },
+        {
+          "id": "b",
+          "text": "True, because the == operator converts both operands to numbers before it compares them"
+        },
+        {
+          "id": "c",
+          "text": "The task fails, because an If/else condition cannot compare a task value with a constant"
+        },
+        {
+          "id": "d",
+          "text": "True, because task values are rounded to whole numbers before any condition is evaluated"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In an If/else condition task, == and != compare their operands as strings, so 12.0 == 12 is false. The >, >=, < and <= operators compare numbers.",
+      "source": "https://docs.databricks.com/aws/en/jobs/tasks/if-else",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.1-q7",
+      "type": "single",
+      "stem": "The notebook task `process_records` ends with the code shown. A data engineer wants the job to take a quarantine branch only when bad records were found. Which If/else condition expression does that?",
+      "snippet": "bad = df.filter(\"status = 'bad'\").count()\ndbutils.jobs.taskValues.set(key=\"bad_records\", value=bad)",
+      "language": "pyspark",
+      "snippet_label": "Notebook task process_records",
+      "options": [
+        {
+          "id": "a",
+          "text": "`{{job.parameters.bad_records}} > 0`"
+        },
+        {
+          "id": "b",
+          "text": "`{{tasks.process_records.values.bad_records}} > 0`"
+        },
+        {
+          "id": "c",
+          "text": "`{{tasks.bad_records.values.process_records}} > 0`"
+        },
+        {
+          "id": "d",
+          "text": "`{{process_records.output.bad_records}} > 0`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A task value is referenced as `{{tasks.<task_name>.values.<value_name>}}`. The > operator compares numerically, so the branch runs when the count is above zero.",
+      "source": "https://docs.databricks.com/aws/en/jobs/tasks/if-else",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.1-q8",
+      "type": "single",
+      "stem": "A job has an If/else condition task named `check_rows`. A data engineer adds a task that must run only when the condition is false. How is the new task's dependency set?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Depends on `check_rows (true)` with Run if set to All failed"
+        },
+        {
+          "id": "b",
+          "text": "Depends on `check_rows` with Run if set to At least one failed"
+        },
+        {
+          "id": "c",
+          "text": "Depends on `check_rows (false)`"
+        },
+        {
+          "id": "d",
+          "text": "Depends on `check_rows (true)` with the condition operator reversed"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A task that depends on an If/else condition task picks the outcome it follows. Depends on defaults to `<task-name> (true)`; choose `<task-name> (false)` to run on the false branch.",
+      "source": "https://docs.databricks.com/aws/en/jobs/tasks/if-else",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.1-q9",
+      "type": "single",
+      "stem": "A For each task has the Inputs value `[{\"table\": \"sales\"}, {\"table\": \"orders\"}]`. The nested notebook task needs a parameter with the current table name. Which value does the data engineer give that parameter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`{{tasks.for_each.values.table}}`"
+        },
+        {
+          "id": "b",
+          "text": "`{{job.parameters.input.table}}`"
+        },
+        {
+          "id": "c",
+          "text": "`{{inputs[i].table}}`"
+        },
+        {
+          "id": "d",
+          "text": "`{{input.table}}`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Inside a For each task, {{input}} is the current array item, and `{{input.<key>}}` reads a field when the inputs are a list of objects.",
+      "source": "https://docs.databricks.com/aws/en/jobs/tasks/for-each",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.1-q10",
+      "type": "multiple",
+      "stem": "A data engineer is designing a loop with a For each task. Which statements about For each are true? Choose two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The nested task cannot be another For each task"
+        },
+        {
+          "id": "b",
+          "text": "Concurrency defaults to the number of inputs, so every iteration starts at once"
+        },
+        {
+          "id": "c",
+          "text": "Downstream tasks can depend on the For each task but not directly on its nested task"
+        },
+        {
+          "id": "d",
+          "text": "The Inputs box accepts a SQL query, and each row that the query returns becomes one iteration"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "The nested task must be a standard task type, not another For each. Downstream tasks depend on the For each task itself. Concurrency defaults to 1, and inputs are a JSON array, a task value or a job parameter.",
+      "source": "https://docs.databricks.com/aws/en/jobs/tasks/for-each",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.1-q11",
+      "type": "single",
+      "stem": "A task has a Timeout of 30 minutes and a retry policy with 2 retries. The first attempt is still running after 30 minutes. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The attempt is stopped as timed out, and each retry gets its own 30-minute timeout"
+        },
+        {
+          "id": "b",
+          "text": "The attempt keeps running, because a timeout applies only when no retries are configured"
+        },
+        {
+          "id": "c",
+          "text": "The attempt is stopped, and the two retries must finish within the same 30 minutes in total"
+        },
+        {
+          "id": "d",
+          "text": "The whole job run is cancelled at once, and no retries are attempted for the task"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "When a task does not finish within its timeout its status becomes Timed Out. If both Timeout and Retries are set, the timeout applies to each retry.",
+      "source": "https://docs.databricks.com/aws/en/jobs/configure-task",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.1-q12",
+      "type": "single",
+      "stem": "Task C depends on tasks A and B with Run if set to All succeeded. A is a failure handler that was Excluded because nothing failed, and B succeeded. What does C do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "C is marked Upstream failed, because A did not run and so did not succeed"
+        },
+        {
+          "id": "b",
+          "text": "C runs, because an Excluded upstream task counts as successful when Run if is evaluated"
+        },
+        {
+          "id": "c",
+          "text": "C is Excluded too, because any excluded dependency also excludes every task downstream of it"
+        },
+        {
+          "id": "d",
+          "text": "C waits until A runs on a later trigger, and then evaluates All succeeded again"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Upstream tasks in the Excluded state count as successful when Run if conditions are evaluated. A task is excluded only when all of its dependencies are excluded.",
+      "source": "https://docs.databricks.com/aws/en/jobs/run-if",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.1-q13",
+      "type": "single",
+      "stem": "A load task depends on three validation tasks. Some validations may be skipped by earlier logic. The load must run when no validation failed and at least one ran. Which Run if condition fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All succeeded"
+        },
+        {
+          "id": "b",
+          "text": "At least one succeeded"
+        },
+        {
+          "id": "c",
+          "text": "None failed"
+        },
+        {
+          "id": "d",
+          "text": "All done"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "None failed runs the task when none of the dependencies failed and at least one dependency was run.",
+      "source": "https://docs.databricks.com/aws/en/jobs/run-if",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.1-q14",
+      "type": "single",
+      "stem": "A bundle defines a job task with `depends_on: [{task_key: check_rows, outcome: \"true\"}]`. What must `check_rows` be for this configuration to be valid?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A notebook task that sets a task value named `outcome` before it finishes"
+        },
+        {
+          "id": "b",
+          "text": "A For each task, because `outcome` selects which of its nested iterations the dependent waits for"
+        },
+        {
+          "id": "c",
+          "text": "Any task type, because `outcome` is another way of writing Run if All succeeded"
+        },
+        {
+          "id": "d",
+          "text": "A condition task (`condition_task`), because only its dependents can set `outcome`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "In a job definition, depends_on entries have a task_key, and only dependencies on a condition_task can also set outcome.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/bundles/job-task-types",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "4.1-q15",
+      "type": "single",
+      "stem": "A bundle sets `max_retries: 3` and `min_retry_interval_millis: 60000` on a task that calls a flaky API. What does this configure?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Up to 3 retries after a failure, with at least 60 seconds before each retry"
+        },
+        {
+          "id": "b",
+          "text": "Up to 3 attempts in total, including the first run, each limited to 60 seconds of run time"
+        },
+        {
+          "id": "c",
+          "text": "Up to 3 retries that must all complete within 60,000 seconds, after which the job is cancelled"
+        },
+        {
+          "id": "d",
+          "text": "Retries every 60 seconds for as long as the API keeps failing, with 3 as the alert threshold"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "max_retries is how many times a failed task is retried. min_retry_interval_millis is the minimum time in milliseconds between a failed run and its retry; 60000 ms is 60 seconds.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/bundles/job-task-types",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

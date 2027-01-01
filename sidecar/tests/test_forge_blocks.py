@@ -557,3 +557,37 @@ def test_links_are_not_followed(tmp_path):
         library.load(lib, a["id"])
     with pytest.raises(ValueError):
         library.save(lib, library.load(outside, a["id"]), base_version=1)
+
+
+def test_a_result_name_the_code_uses_itself_is_refused():
+    # deduplicate's DuckDB code keeps its own `ranked` and reads it after the result would be written,
+    # Polars reads its own `keys` after the data would be replaced, and a result named after an import
+    # would hide the module from later cells. Every engine is checked, so switching keeps working.
+    b = fb.get("cleansing.deduplicate")
+    cfg = dict(b.data["example"]["config"])
+    for setting, name in (("output_name", "ranked"), ("source", "keys"), ("output_name", "duckdb"), ("output_name", "pl")):
+        for engine in b.templates:
+            with pytest.raises(ValueError, match=f"uses the name '{name}' for its own work"):
+                fb.generate(b.id, {**cfg, setting: name}, engine)
+    with pytest.raises(ValueError, match="already uses the name 'same'"):
+        fb.generate(b.id, {**cfg, "output_name": "same", "removed_name": "same"}, "polars")
+    # a name the code only used before your result is written is fine
+    assert fb.generate(b.id, {**cfg, "output_name": "keys"}, "duckdb")["code"]
+    assert fb.generate(b.id, {**cfg, "output_name": "customers_clean"}, "duckdb")["code"]
+    # a result may take its own input's name (orders = dedupe(orders)) when nothing reads the input after
+    for engine in b.templates:
+        assert fb.generate(b.id, {**cfg, "source": "orders", "output_name": "orders"}, engine)["code"]
+
+
+def test_a_data_name_a_helper_uses_for_its_own_variable_is_refused():
+    # required_fields' Polars helper has its own `value`, so data named value would be hidden inside it
+    b = fb.get("quality.required_fields")
+    with pytest.raises(ValueError, match="uses the name 'value' for its own work"):
+        fb.generate(b.id, {**b.data["example"]["config"], "source": "value"}, "polars")
+
+
+def test_every_block_example_and_default_names_pass_the_name_check():
+    for item in fb.catalog():
+        b = fb.get(item["id"])
+        for engine in b.templates:
+            fb.generate(b.id, b.data.get("example", {}).get("config", {}), engine)

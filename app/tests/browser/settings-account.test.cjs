@@ -112,7 +112,7 @@ test("opening Settings sends no write, and usage data is off by default with its
   const saved = await page().evaluate(() => rpc("app_settings"));
   assert.strictEqual(saved.telemetry.value, false);
   assert.strictEqual(saved.telemetry.source, "default");
-  assert.match(await page().locator(".setting", { hasText: "Files on this PC" }).innerText(),
+  assert.match(await page().locator(".setting", { hasText: /^Files on this PC/ }).innerText(),
     /12\.0 MB in 3 files, 1 waiting to upload or left over \(4\.0 MB\)/);
   assert.deepStrictEqual(app.errors, []);
 });
@@ -170,7 +170,7 @@ test("a refused sign-out says so plainly and keeps you signed in", { skip }, asy
 test("Delete left-overs names the size and what it deletes in a danger confirm; Cancel sends nothing, confirming sends local_writes_clear once", { skip }, async () => {
   await openSettings();
   const from = app.calls.length;
-  const row = page().locator(".setting", { hasText: "Files on this PC" });
+  const row = page().locator(".setting", { hasText: /^Files on this PC/ });
   assert.match(await row.innerText(), new RegExp(`TPC-H data left in the temp folder: 20\\.0 MB, ${TPCH.replace(/\\/g, "\\\\")}`));
   const del = row.getByRole("button", { name: "Delete left-overs" });
   assert.ok(await del.isEnabled());
@@ -201,7 +201,7 @@ test("a refused Delete left-overs says why plainly", { skip }, async () => {
   fail.local_writes_clear = "RuntimeError: A notebook is running, and its writes may still be uploading from this folder. Delete left-overs once it has finished.";
   await openSettings();
   const from = app.calls.length;
-  await page().locator(".setting", { hasText: "Files on this PC" }).getByRole("button", { name: "Delete left-overs" }).click();
+  await page().locator(".setting", { hasText: /^Files on this PC/ }).getByRole("button", { name: "Delete left-overs" }).click();
   const dialog = page().getByRole("dialog", { name: "Delete left-overs?" });
   await dialog.getByRole("button", { name: "Delete", exact: true }).click();
   await dialog.waitFor({ state: "detached" });
@@ -290,7 +290,7 @@ test("a setting the engine refuses says why plainly and isn't saved", { skip }, 
 test("axe finds nothing serious on Settings and its Delete left-overs confirm", { skip: skip || (!axeSource && "axe-core is not installed") }, async () => {
   await openSettings();
   assert.deepStrictEqual(await axeFindings(page(), ".page.settings"), []);
-  await page().locator(".setting", { hasText: "Files on this PC" }).getByRole("button", { name: "Delete left-overs" }).click();
+  await page().locator(".setting", { hasText: /^Files on this PC/ }).getByRole("button", { name: "Delete left-overs" }).click();
   await page().getByRole("dialog", { name: "Delete left-overs?" }).waitFor();
   assert.deepStrictEqual(await axeFindings(page(), "#dialog-root .dialog"), []);
   const from = app.calls.length;

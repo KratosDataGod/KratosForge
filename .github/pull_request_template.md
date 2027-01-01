@@ -6,7 +6,7 @@ After:
 
 ## Release notes
 
-<!-- One line per change a person will notice, in their words, or "None (no visible change)". Untested on a live tenant means it says Preview. -->
+<!-- One line per change a person will notice, in their words, or "None (no visible change)". If it hasn't run on a live tenant, say so. -->
 
 ## Integration
 

@@ -83,8 +83,9 @@ test("Compare lists what an edition adds over another, with proposed prices", { 
   assert.strictEqual(await page().evaluate(() => document.activeElement.id), "editions-from", "focus stays on From");
   await box().getByLabel("From", { exact: true }).selectOption("community");
   await box().getByLabel("to", { exact: true }).selectOption("academy_plus");
-  await box().getByText("Academy Plus has nothing built of its own yet.").waitFor();
-  assert.match(await box().locator("#editions-planned").textContent(), /Completion certificates/i);
+  await box().getByText(/Academy Plus: \$99 a year, proposed/).waitFor();
+  assert.match(await box().textContent(), /Completion certificates\s*Experimental/);
+  assert.match(await box().locator("#editions-planned").textContent(), /Planned for Academy Plus once built.*Coaching/i);
 });
 
 

@@ -1,6 +1,6 @@
 {
  "schema_version": 1,
- "catalog_version": "2026.12.27-1",
+ "catalog_version": "2026.12.28-1",
  "about": "KratosForge commercial catalog: product families, editions, plans and the commercial feature registry. Data, not code: change packaging here, never in the app. Every price is a hypothesis until the product owner approves it. Each feature lists the FEAT- ids of docs/product/FEATURE_INVENTORY.json that implement it; the inventory stays the evidence source.",
  "operating_mode": "community_preview",
  "commercial_mode_approval": null,
@@ -120,7 +120,7 @@
     "included": 1,
     "per_seat": false
    },
-   "note": "Training stays free in every edition. Academy Plus is planned to add completion certificates and coaching sessions (Chris, 2026-12-11); it isn't offered until one of them is built."
+   "note": "Training stays free in every edition. Academy Plus is planned to add completion certificates and coaching sessions (Chris, 2026-12-11); certificates are Experimental (WR-1242) and coaching is a concept, so it isn't offered until one of them is out of Experimental."
   },
   {
    "id": "professional",
@@ -916,10 +916,9 @@
    "platforms": [
     "local"
    ],
-   "status": "planned",
-   "readiness": "concept",
-   "editions": [],
-   "planned_editions": [
+   "status": "partial",
+   "readiness": "experimental",
+   "editions": [
     "academy_plus",
     "professional",
     "team",
@@ -927,7 +926,11 @@
    ],
    "always_available": false,
    "inventory": [],
-   "source": [],
+   "source": [
+    "sidecar/fabric_desktop/academy_certificate_service.py",
+    "sidecar/fabric_desktop/commercial/certificate_file.py",
+    "app/ui/academy-certificates.js"
+   ],
    "depends_on": [
     "academy.labs.local_exercises"
    ],

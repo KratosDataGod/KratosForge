@@ -159,6 +159,24 @@ SPECS: dict[str, tuple[str, list[_Param]]] = {
     "reflect": ("reflect", [_p("cols", _MANY)]), "java_method": ("java_method", [_p("cols", _MANY)]),
 }
 
+# Functions DuckDB's Spark API has but answers wrong on DuckDB 1.5 (the version this app ships), written the same way
+# so they answer as the Spark SQL function does on this PC (WR-1310): negative of a negative number stayed negative,
+# date_diff took its dates the wrong way round, concat_ws wrote an array's text, array_distinct/array_min/array_join/
+# array_intersect dropped or mishandled NULL elements, array_union sorted and levenshtein counted bytes. DuckDB 2.0's own versions of most are right; these replace both.
+REPLACING: dict[str, tuple[str, list[_Param]]] = {
+    "negative": ("negative", [_p("col")]),
+    "date_diff": ("date_diff", [_p("end"), _p("start")]),
+    "datediff": ("datediff", [_p("end"), _p("start")]),
+    "concat_ws": ("concat_ws", [_p("sep", _L), _p("cols", _MANY)]),
+    "array_distinct": ("array_distinct", [_p("col")]),
+    "array_min": ("array_min", [_p("col")]),
+    "array_max": ("array_max", [_p("col")]),
+    "array_join": ("array_join", [_p("col"), _p("delimiter", _L), _p("null_replacement", _L, True)]),
+    "array_intersect": ("array_intersect", [_p("col1"), _p("col2")]),
+    "array_union": ("array_union", [_p("col1"), _p("col2")]),
+    "levenshtein": ("levenshtein", [_p("left"), _p("right"), _p("threshold", _L, True)]),
+}
+
 # Spark's column name where it isn't the function's own name over its arguments ({args}, or {0}, {1}...).
 # Spark's function name in the column's name where it isn't the one called (to_varchar is named to_char).
 NAMES = {"to_varchar": "to_char", "rlike": "RLIKE"}
@@ -418,6 +436,11 @@ def _make(fn_name: str, sql_name: str, params: list[_Param]) -> Callable[..., Co
 def functions() -> dict[str, Callable[..., Column]]:
     """Each function in SPECS, by its PySpark name."""
     return {name: _make(name, sql_name, params) for name, (sql_name, params) in SPECS.items()}
+
+
+def replacing() -> dict[str, Callable[..., Column]]:
+    """Each function in REPLACING, by its PySpark name."""
+    return {name: _make(name, sql_name, params) for name, (sql_name, params) in REPLACING.items()}
 
 
 def higher_order(array_sort: Callable[..., Column]) -> dict[str, Callable[..., Column]]:

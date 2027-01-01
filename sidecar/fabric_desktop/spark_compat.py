@@ -581,6 +581,8 @@ def format_number(col: Any, d: int) -> Column:
     2.675 a little below, so 2.67; 0.125 is exactly a tie, so 0.12). DuckDB's round_even does none of
     this the same on 1.x and 2.0, so it is done on exact decimals by hand and printed from their digits."""
     x, d = _col_sql(col), int(d)
+    if d < 0:  # NULL text in Spark, which answered with the number's digits here (WR-1310)
+        return _sql("CAST(NULL AS VARCHAR)")
     if not 0 <= d <= 18:
         return _sql(f"printf('%,.{max(d, 0)}f', {x})")
     double = f"CAST({x} AS DOUBLE)"
@@ -3047,4 +3049,6 @@ def install() -> None:
         for name in names:
             if hasattr(owner, name):
                 setattr(owner, name, _refusing_struct_edits(getattr(owner, name)))
+    for name, fn in spark_functions_more.replacing().items():  # DuckDB 1.5's own answered wrong (WR-1310)
+        setattr(F, name, fn)
     DataFrame._fd_compat = True  # type: ignore[attr-defined]

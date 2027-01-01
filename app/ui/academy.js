@@ -94,7 +94,10 @@ async function renderAcademy() {
   if (tab === "path") fill(body, academyCatalog(), ...academyPath(data));
   else if (tab === "practice") fill(body, ...academyPractice(data));
   else if (tab === "readiness") fill(body, ...academyReadiness(data));
-  else if (tab === "portfolio") fill(body, ...academyPortfolio(data));
+  else if (tab === "portfolio") {
+    fill(body, ...academyPortfolio(data));
+    if (typeof renderCertificates === "function") renderCertificates(body, academyPage.pack);   // academy-certificates.js
+  }
   else fill(body, ...academyHome(data));
 }
 

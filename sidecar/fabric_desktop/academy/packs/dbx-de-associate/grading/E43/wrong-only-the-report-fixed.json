@@ -1,0 +1,59 @@
+{
+  "_about": "A model of a Lakeflow Jobs job's settings as JSON, in the shape the Jobs API uses. tasks lists each task: task_key, depends_on (each entry a task_key, plus outcome when it depends on an If/else task), run_if, one task type (notebook_task, sql_task, pipeline_task, condition_task or for_each_task) and retry settings (max_retries, min_retry_interval_millis, retry_on_timeout, timeout_seconds). parameters are job parameters; schedule and trigger start runs. The needs block says what the team wants; it isn't part of the job.",
+  "needs": {
+    "graph": "refresh_silver needs both ingest tasks' data. build_kpis reads silver. publish_report sends the KPIs build_kpis writes."
+  },
+  "run_history": "Last night ingest_customers finished 9 minutes after refresh_silver started, and publish_report started 4 minutes after ingest_orders finished, while build_kpis was still running.",
+  "name": "orders_nightly",
+  "tasks": [
+    {
+      "task_key": "ingest_orders",
+      "notebook_task": {
+        "notebook_path": "/Workspace/Shared/orders/ingest_orders"
+      }
+    },
+    {
+      "task_key": "ingest_customers",
+      "notebook_task": {
+        "notebook_path": "/Workspace/Shared/orders/ingest_customers"
+      }
+    },
+    {
+      "task_key": "refresh_silver",
+      "depends_on": [
+        {
+          "task_key": "ingest_orders"
+        }
+      ],
+      "pipeline_task": {
+        "pipeline_id": "3f7a1c2e-8b4d-4e6f-9a01-2c5d7e9b4f10"
+      }
+    },
+    {
+      "task_key": "build_kpis",
+      "depends_on": [
+        {
+          "task_key": "refresh_silver"
+        }
+      ],
+      "sql_task": {
+        "warehouse_id": "8e2a4b6c1d3f5a7e",
+        "file": {
+          "path": "/Workspace/Shared/orders/build_kpis.sql",
+          "source": "WORKSPACE"
+        }
+      }
+    },
+    {
+      "task_key": "publish_report",
+      "depends_on": [
+        {
+          "task_key": "build_kpis"
+        }
+      ],
+      "notebook_task": {
+        "notebook_path": "/Workspace/Shared/orders/publish_report"
+      }
+    }
+  ]
+}

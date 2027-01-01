@@ -1,0 +1,62 @@
+{
+  "_about": "A model of a bundle's databricks.yml as JSON. variables holds custom variables; ${var.name} reads one, and a target's variables override them. resources.jobs and resources.pipelines hold the jobs and pipelines the bundle deploys, keyed by a name you choose; ${resources.<type>.<name>.<field>} reads a field of one, such as its id once deployed. A pipeline has name, catalog, schema, serverless and libraries (each a notebook, file or glob). A target's mode is development or production; one target may be default. Paths are relative to databricks.yml.",
+  "needs": {
+    "pipeline": "The orders_silver pipeline was built by hand in the dev workspace. Package it in the bundle as orders_silver: name orders_silver, serverless, its source file src/orders_silver.sql, writing to the silver schema of the target's catalog.",
+    "job": "nightly_orders runs ingest_orders, then refreshes the pipeline deployed with the same target.",
+    "dev": "Engineers deploy to dev by default, in development mode, writing to the dev catalog.",
+    "prod": "prod is deployed with -t prod, in production mode, and writes to the prod catalog."
+  },
+  "bundle": {
+    "name": "orders_pipeline"
+  },
+  "variables": {
+    "catalog": {
+      "description": "The catalog the pipeline writes to",
+      "default": "dev"
+    }
+  },
+  "resources": {
+    "jobs": {
+      "nightly_orders": {
+        "name": "nightly_orders",
+        "tasks": [
+          {
+            "task_key": "ingest_orders",
+            "notebook_task": {
+              "notebook_path": "src/ingest_orders.py"
+            }
+          },
+          {
+            "task_key": "refresh_silver",
+            "depends_on": [
+              {
+                "task_key": "ingest_orders"
+              }
+            ],
+            "pipeline_task": {
+              "pipeline_id": "${resources.pipelines.orders_silver.id}"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "targets": {
+    "dev": {
+      "default": true,
+      "mode": "development",
+      "workspace": {
+        "host": "https://dev-ws.cloud.databricks.com"
+      }
+    },
+    "prod": {
+      "mode": "production",
+      "workspace": {
+        "host": "https://prod-ws.cloud.databricks.com"
+      },
+      "variables": {
+        "catalog": "prod"
+      }
+    }
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "_about": "A model of four Auto Loader streams. For each feed, schema is the schema given with .schema(...) (null when Auto Loader infers it), and options are its readStream options as {option, value} entries, values as strings. Set cloudFiles.schemaEvolutionMode for each feed, and any other option its needs call for. Then answer the predictions; outcomes are one of: fails_then_continues_after_restart, continues_without_stopping, ignores_the_column, fails_until_schema_changed.",
+  "feeds": {
+    "clickstream": {
+      "needs": "Web events. The product team adds fields often and wants every new field as a new column in bronze, without anyone editing code. The stream runs in a Lakeflow job set to retry on failure.",
+      "schema": null,
+      "options": [
+        {
+          "option": "cloudFiles.format",
+          "value": "json"
+        },
+        {
+          "option": "cloudFiles.schemaLocation",
+          "value": "/Volumes/main/bronze/_state/clickstream/schema"
+        },
+        {
+          "option": "cloudFiles.schemaEvolutionMode",
+          "value": "addNewColumns"
+        }
+      ]
+    },
+    "payments": {
+      "needs": "A contract-governed feed with an agreed schema. A new field means the contract changed: processing must stop until an engineer reviews the schema and updates it.",
+      "schema": "payment_id STRING, amount DECIMAL(18,2), paid_at TIMESTAMP",
+      "options": [
+        {
+          "option": "cloudFiles.format",
+          "value": "json"
+        },
+        {
+          "option": "cloudFiles.schemaLocation",
+          "value": "/Volumes/main/bronze/_state/payments/schema"
+        },
+        {
+          "option": "cloudFiles.schemaEvolutionMode",
+          "value": "addNewColumns"
+        }
+      ]
+    },
+    "partner": {
+      "needs": "A partner's feed. The stream must never stop and the bronze schema must not change, but any unexpected field must be kept for later inspection.",
+      "schema": null,
+      "options": [
+        {
+          "option": "cloudFiles.format",
+          "value": "json"
+        },
+        {
+          "option": "cloudFiles.schemaLocation",
+          "value": "/Volumes/main/bronze/_state/partner/schema"
+        },
+        {
+          "option": "cloudFiles.schemaEvolutionMode",
+          "value": "rescue"
+        }
+      ]
+    },
+    "sensors": {
+      "needs": "Legacy sensor readings with a fixed, given schema. Extra fields are noise: drop them, keep nothing, and never stop.",
+      "schema": "device_id STRING, reading DOUBLE, read_at TIMESTAMP",
+      "options": [
+        {
+          "option": "cloudFiles.format",
+          "value": "json"
+        },
+        {
+          "option": "cloudFiles.schemaLocation",
+          "value": "/Volumes/main/bronze/_state/sensors/schema"
+        },
+        {
+          "option": "cloudFiles.schemaEvolutionMode",
+          "value": "none"
+        }
+      ]
+    }
+  },
+  "predictions": {
+    "default_mode_without_schema": "addNewColumns",
+    "default_mode_with_schema": "none",
+    "partner_unexpected_fields_land_in": "_rescued_data",
+    "clickstream_on_new_column": "fails_then_continues_after_restart",
+    "payments_on_new_column": "fails_until_schema_changed"
+  }
+}

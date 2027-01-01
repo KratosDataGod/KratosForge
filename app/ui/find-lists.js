@@ -1,7 +1,8 @@
 // Find (Ctrl+K) on every platform (Preview, PB-149, from approved mockup board 6 of "Databricks and Snowflake
 // screens"): the command bar also finds tables and items in the lists this PC has already read, labelled by
 // platform. The lists are the ones the browsers read: the OneLake catalog (Workspaces > OneLake), Unity Catalog
-// (Workspaces > Databricks > Catalog) and Snowflake (Workspaces > Snowflake). Typing sends nothing: the bar
+// (Workspaces > Databricks > Catalog) and Snowflake (Workspaces > Snowflake, and the tasks in Monitor >
+// Snowflake > Tasks, from SHOW TASKS). Typing sends nothing: the bar
 // searches what is already here. The lists are kept for this session only, in memory, never written to disk.
 // "Read lists again" sends the same reads the browsers sent (GETs on Unity Catalog, SHOW in Snowflake), so
 // no cluster or warehouse starts. A list belongs to the connection, and to who that
@@ -36,7 +37,9 @@ function findRecord(platform, conn, who, params, items) {
   findLists.lists.delete(key);  // re-added last: the map's order is the order the lists were read
   findLists.lists.set(key, { platform, conn: { ...conn }, who, params: { ...params },
     items: (items || []).filter((t) => t?.name).map((t) => ({ name: String(t.name), kind: String(t.kind || ""),
-      type: String(t.table_type || t.volume_type || t.type || "") })),
+      type: String(t.table_type || t.volume_type || t.type || ""),
+      // A list across databases (Snowflake's tasks) names each item's own database and schema.
+      ...(t.database ? { database: String(t.database), schema: String(t.schema || "") } : {}) })),
     at: Date.now() });
   while (findLists.lists.size > FIND_LISTS_KEPT) findLists.lists.delete(findLists.lists.keys().next().value);
 }
@@ -88,7 +91,8 @@ function findHits(platform, text, max) {
   } else {
     for (const l of findCurrentLists(platform)) {
       for (const t of l.items) {
-        const parts = platform === "databricks" ? [l.params.catalog, l.params.schema, t.name] : [l.params.database, l.params.schema, t.name];
+        const parts = platform === "databricks" ? [l.params.catalog, l.params.schema, t.name]
+          : [t.database || l.params.database, t.schema || l.params.schema, t.name];
         const full = parts.join(".");
         const row = platform === "databricks" ? findDatabricksRow(l, t, parts) : findSnowflakeRow(l, t, parts);
         add(findScore(q, t.name, full), { label: full, ...row });
@@ -116,12 +120,16 @@ function findDatabricksRow(l, t, parts) {
 }
 
 function findSnowflakeRow(l, t, parts) {
+  const who = l.conn.role ? `${l.conn.role} role` : l.conn.name;
+  if (l.params.kind === "tasks") {
+    return { detail: `Task · ${who}`, icon: "flow", run: () => findRevealSnowflakeTask(l.conn.key, parts.join(".")) };
+  }
   const view = l.params.kind === "views";
   const conn = (sfState.conns || []).find((c) => c.key === l.conn.key);
   const ref = conn?.warehouse ? { kind: "snowflake", connection: conn.key, name: conn.warehouse, conn_name: conn.name, where: conn.account,
     role: conn.role, warehouse: conn.warehouse } : null;
   const type = FIND_SF_KIND[t.kind] || (view ? "View" : "Table");
-  return { detail: `${type} · ${l.conn.role ? `${l.conn.role} role` : l.conn.name}`, icon: "table",
+  return { detail: `${type} · ${who}`, icon: "table",
     run: () => findRevealSnowflake(l.conn.key, { database: parts[0], schema: parts[1], name: t.name, view }),
     alt: ref && sqlPlatformsOn() ? { label: "Open in SQL editor", run: () => sqlPlatformOpenTable(ref, parts) } : null };
 }
@@ -148,9 +156,10 @@ async function findReadAgain(done) {
   let failed = 0;
   try {
     for (const l of lists) {
-      const method = l.platform === "databricks" ? "databricks_catalog" : "snowflake_objects";
-      const out = await rpc(method, { connection: l.conn.key, ...l.params, ...(l.platform === "snowflake" ? { after: "" } : {}) })
-        .catch(() => ({ ok: false }));
+      const tasks = l.platform === "snowflake" && l.params.kind === "tasks";
+      const method = l.platform === "databricks" ? "databricks_catalog" : tasks ? "snowflake_tasks" : "snowflake_objects";
+      const params = tasks ? {} : { ...l.params, ...(l.platform === "snowflake" ? { after: "" } : {}) };
+      const out = await rpc(method, { connection: l.conn.key, ...params }).catch(() => ({ ok: false }));
       if (!out?.ok) { failed++; continue; }
       let items = l.platform === "databricks" ? out.value : out.items;
       // A Snowflake list read page by page comes back as its first page: the later pages read before are kept.
@@ -180,6 +189,14 @@ function findRevealDatabricks(key, pick) {
   ucUse(key);
   ucState.reveal = pick;
   go("databricks_catalog");
+}
+
+// A task opens in Monitor > Snowflake > Tasks, its row marked and focused (snowflake.js sfMonReveal).
+function findRevealSnowflakeTask(key, full) {
+  if (sfWho(key) !== sfState.who) { sfUse(key); sfMonForget(); }
+  Object.assign(sfState.monitor, { view: "tasks", run: null, reveal: full });
+  monitorPage.panel = "snowflake";
+  go("monitor");
 }
 
 function findRevealSnowflake(key, pick) {

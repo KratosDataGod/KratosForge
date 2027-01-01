@@ -1,0 +1,56 @@
+{
+  "_about": "A model of the grants on the ops catalog and the landing external location, as JSON. Each entry in grants is one privilege on one securable, the state that GRANT <privilege> ON <on> <securable> TO <principal> leaves behind. REVOKE removes the entry, so to revoke a privilege, delete its entry. on is CATALOG, SCHEMA, TABLE, FUNCTION or EXTERNAL LOCATION; securable is the full name (catalog, catalog.schema or catalog.schema.table); principal is the group, user or service principal as named in needs. Write privileges as Databricks SQL spells them, such as USE CATALOG, USE SCHEMA, SELECT, MODIFY, CREATE TABLE. A service principal is named by its application ID, as in SQL, where it goes in backticks.",
+  "needs": {
+    "layout": "The ops catalog has three schemas: ops.bronze (raw tables), ops.silver (cleaned tables) and ops.gold (reporting tables and views). Raw files land in the external location landing.",
+    "job": "The nightly orders_etl job runs as the service principal sp-orders-etl, application ID 8d3f6a21-5c4e-4b9a-a7d2-1e6f0c9b3a57. It reads files directly from the external location landing, reads every table in ops.bronze, creates new tables in ops.silver, and MERGEs into silver tables that already exist (owned by the data_platform group). It never touches ops.gold and never changes bronze.",
+    "bi_readers": "The bi_readers group reads every current and future table and view in ops.gold, and nothing else.",
+    "least_privilege": "Grant each principal only the privileges it needs, by name, at the level that covers what it needs and no higher. No ALL PRIVILEGES and no MANAGE: neither principal administers grants."
+  },
+  "catalog": "ops",
+  "external_locations": {
+    "landing": {
+      "url": "s3://kf-ops-landing/"
+    }
+  },
+  "principals": {
+    "8d3f6a21-5c4e-4b9a-a7d2-1e6f0c9b3a57": {
+      "kind": "service principal",
+      "display_name": "sp-orders-etl"
+    },
+    "bi_readers": {
+      "kind": "group"
+    }
+  },
+  "grants": [
+    {
+      "on": "CATALOG",
+      "securable": "ops",
+      "principal": "8d3f6a21-5c4e-4b9a-a7d2-1e6f0c9b3a57",
+      "privilege": "ALL PRIVILEGES"
+    },
+    {
+      "on": "EXTERNAL LOCATION",
+      "securable": "landing",
+      "principal": "8d3f6a21-5c4e-4b9a-a7d2-1e6f0c9b3a57",
+      "privilege": "READ FILES"
+    },
+    {
+      "on": "CATALOG",
+      "securable": "ops",
+      "principal": "bi_readers",
+      "privilege": "USE CATALOG"
+    },
+    {
+      "on": "SCHEMA",
+      "securable": "ops.gold",
+      "principal": "bi_readers",
+      "privilege": "USE SCHEMA"
+    },
+    {
+      "on": "SCHEMA",
+      "securable": "ops.gold",
+      "principal": "bi_readers",
+      "privilege": "SELECT"
+    }
+  ]
+}

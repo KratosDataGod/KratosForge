@@ -1,0 +1,130 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "estimate.json",
+  "reset": "Reset puts the original estimate.json back.",
+  "id": "E04",
+  "title": "Estimate the cost of a nightly job on three compute choices",
+  "objectives": [
+    "1.2"
+  ],
+  "mode": "challenge",
+  "minutes": 15,
+  "difficulty": 2,
+  "prerequisites": [
+    "E03"
+  ],
+  "objective_text": "Understand Databricks compute services, their characteristics, limits and cost models, and select the most suitable option for each workload.",
+  "scenario": "The nightly orders job runs by hand on an all-purpose cluster, and finance wants to know what moving it would save. You have the job's runtime, made-up rates for each choice and one representative serverless run from the billing table. Estimate the nightly and monthly cost of each choice and say which is cheapest.",
+  "engine_label": "A model of a compute cost estimate, checked on this PC",
+  "verifies": [
+    "Your billed hours, nightly and monthly costs and cheapest choice match the given rates, with idle time until auto-termination counted for all-purpose compute, VM cost counted for classic compute, and serverless priced from its DBUs per run, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "Real prices: the rates are made up for the exercise. Real prices depend on cloud, region, plan and SKU; see the Databricks pricing page and your billing system tables.",
+    "Start-up time, autoscaling, spot instances, storage or network costs.",
+    "That a real run takes the same time or the same DBUs on each choice: measure a representative run before you decide."
+  ],
+  "expected": {
+    "description": "jobs_compute: 2 hours, 12.00 a night, 360.00 a month. all_purpose: 3 hours (1 idle), 27.00 a night, 810.00 a month. serverless: 10.50 a night, 315.00 a month. cheapest: serverless."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "Classic jobs compute: you billed the run's hours at the jobs price plus VM cost.",
+      "fail": "The jobs compute estimate is off.",
+      "rules": [
+        {
+          "path": "estimates.jobs_compute.billed_hours",
+          "equals": 2,
+          "why": "Jobs compute terminates when the job completes, so it bills only the run."
+        },
+        {
+          "path": "estimates.jobs_compute.nightly_cost_usd",
+          "min": 11.99,
+          "max": 12.01,
+          "why": "Classic compute costs DBUs times the price per DBU, plus the cloud VM cost, for every hour the compute runs. Use the jobs compute price per DBU."
+        },
+        {
+          "path": "estimates.jobs_compute.monthly_cost_usd",
+          "min": 359.99,
+          "max": 360.01,
+          "why": "A month is the nightly cost times the nights per month."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "All-purpose compute: you counted the idle hour before auto-termination.",
+      "fail": "The all-purpose estimate is off.",
+      "rules": [
+        {
+          "path": "estimates.all_purpose.idle_hours",
+          "equals": 1,
+          "why": "Nobody stops the cluster, so it runs idle until auto-termination; idle compute keeps accumulating DBU and cloud instance charges."
+        },
+        {
+          "path": "estimates.all_purpose.billed_hours",
+          "equals": 3,
+          "why": "Billed hours are the run plus the idle time."
+        },
+        {
+          "path": "estimates.all_purpose.nightly_cost_usd",
+          "min": 26.99,
+          "max": 27.01,
+          "why": "Classic compute costs DBUs times the price per DBU, plus the cloud VM cost, for every hour the compute runs. Use the all-purpose price per DBU and every billed hour."
+        },
+        {
+          "path": "estimates.all_purpose.monthly_cost_usd",
+          "min": 809.99,
+          "max": 810.01,
+          "why": "A month is the nightly cost times the nights per month."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Serverless: you priced the run's DBUs, and you picked the cheapest choice.",
+      "fail": "The serverless estimate or the cheapest choice is off.",
+      "rules": [
+        {
+          "path": "estimates.serverless.nightly_cost_usd",
+          "min": 10.49,
+          "max": 10.51,
+          "why": "Serverless is priced here from the DBUs a representative run used, times the serverless price per DBU, with no VM line in this scenario."
+        },
+        {
+          "path": "estimates.serverless.monthly_cost_usd",
+          "min": 314.99,
+          "max": 315.01,
+          "why": "A month is the nightly cost times the nights per month."
+        },
+        {
+          "path": "estimates.cheapest",
+          "equals": "serverless",
+          "why": "Compare the monthly totals you worked out."
+        }
+      ]
+    }
+  ],
+  "explanation": "Classic compute bills DBUs and, separately, the cloud VMs, for every hour it runs. Jobs compute runs 2 hours: 2 x (10 x 0.20 + 4.00) = 12.00. The all-purpose cluster runs the same 2 hours plus 1 idle hour before auto-termination, at a higher price per DBU: 3 x (10 x 0.50 + 4.00) = 27.00. Idle compute keeps charging until it terminates, which is why the docs say to set auto-termination on interactive compute and run automated work on job compute, where non-interactive workloads cost significantly less. Serverless here is 30 DBUs x 0.35 = 10.50, with no VM line. A month is 30 nights. These rates are made up; with real ones, measure a representative run in the billing system table before you decide.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/lakehouse-architecture/cost-optimization/best-practices",
+    "https://docs.databricks.com/aws/en/compute/clusters-manage",
+    "https://docs.databricks.com/aws/en/compute/serverless",
+    "https://docs.databricks.com/aws/en/compute/choose-compute"
+  ],
+  "hints": [
+    "Write the classic formula first: hours x (DBUs per hour x price per DBU + VM cost per hour).",
+    "Jobs compute terminates when the job completes. Does the all-purpose cluster?",
+    "The all-purpose cluster is billed for the run and for the time it waits before auto-termination stops it.",
+    "Serverless gives you DBUs per run, not per hour, and no VM line in this scenario.",
+    "Monthly is nightly times nights_per_month. Then compare."
+  ]
+}

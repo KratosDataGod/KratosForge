@@ -1,0 +1,132 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E22",
+  "title": "Broadcast joins: the hint, the threshold and the plan",
+  "objectives": [
+    "3.2",
+    "3.5"
+  ],
+  "mode": "challenge",
+  "minutes": 20,
+  "difficulty": 2,
+  "prerequisites": [
+    "E21"
+  ],
+  "objective_text": "Combine DataFrames with a broadcast join: use the size threshold and the BROADCAST hint, keep large tables out of broadcasts, and read the join strategy in the plan.",
+  "scenario": "The nightly_sales notebook joins 820 GB of orders with three dimension tables, and the shuffles take most of its run time. Someone added a BROADCAST hint to the customers join to speed it up, and since then the job fails now and then with executor memory errors. The team's rule: leave the session-wide threshold at its default and hint only the joins that need it. Decide how each join should run and predict what the plan will show.",
+  "engine_label": "A model of a notebook's join settings, checked on this PC",
+  "verifies": [
+    "Your settings broadcast the two small dimension tables, one through the size threshold and one through a BROADCAST hint, keep the 2.6 GB table out of a broadcast, and predict the join node each join shows in the physical plan, as the Spark and Databricks docs describe, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That Spark picks these plans: no query runs here, and the sizes are given, not measured. Use EXPLAIN on Databricks to see the real plan.",
+    "Adaptive query execution switching a sort merge join to a broadcast join at run time, which depends on the sizes measured while the query runs."
+  ],
+  "expected": {
+    "description": "orders_stores: no hint, BroadcastHashJoin. orders_products: BROADCAST(p), BroadcastHashJoin. orders_customers: no hint, SortMergeJoin. Threshold left at 10485760."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "Each join gets the strategy its sizes call for.",
+      "fail": "A join would shuffle a small table or broadcast a big one.",
+      "rules": [
+        {
+          "path": "joins.orders_stores.hint",
+          "equals": null,
+          "why": "stores is 6 MB, under the 10 MB threshold, so Spark broadcasts it without a hint."
+        },
+        {
+          "path": "joins.orders_products.hint",
+          "one_of": [
+            "BROADCAST(p)",
+            "BROADCASTJOIN(p)",
+            "MAPJOIN(p)"
+          ],
+          "why": "products is 45 MB, over the threshold. A BROADCAST hint on the small side's alias asks Spark to broadcast it anyway."
+        },
+        {
+          "path": "joins.orders_customers.hint",
+          "equals": null,
+          "why": "customers is 2.6 GB. Every executor would hold a copy, and a large broadcast is a common cause of memory errors."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The session-wide threshold is left at its default.",
+      "fail": "The session-wide broadcast threshold was changed.",
+      "rules": [
+        {
+          "path": "session_conf.spark.sql.autoBroadcastJoinThreshold",
+          "equals": 10485760,
+          "why": "The team's rule is to hint the one join that needs it. Raising the threshold affects every join in the session; -1 turns automatic broadcasts off."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Your predicted plan nodes match what these settings give.",
+      "fail": "A predicted join node doesn't match the settings.",
+      "rules": [
+        {
+          "path": "joins.orders_stores.expected_strategy",
+          "equals": "BroadcastHashJoin"
+        },
+        {
+          "path": "joins.orders_products.expected_strategy",
+          "equals": "BroadcastHashJoin"
+        },
+        {
+          "path": "joins.orders_customers.expected_strategy",
+          "equals": "SortMergeJoin",
+          "why": "An equi-join of two large tables with no broadcast is planned as a sort merge join."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The joins themselves are as they were.",
+      "fail": "The answer changed the joins or their sizes; change only hints and predictions.",
+      "rules": [
+        {
+          "path": "joins.orders_stores.sizes_mb.s",
+          "equals": 6
+        },
+        {
+          "path": "joins.orders_products.sizes_mb.p",
+          "equals": 45
+        },
+        {
+          "path": "joins.orders_customers.sizes_mb.c",
+          "equals": 2600
+        },
+        {
+          "path": "joins.orders_customers.join_type",
+          "equals": "left"
+        }
+      ]
+    }
+  ],
+  "explanation": "A broadcast join sends a copy of the small table to every executor, so the big table is joined where it already is, with no shuffle. Spark broadcasts a table automatically when its size is under spark.sql.autoBroadcastJoinThreshold, 10 MB by default; -1 turns that off. stores (6 MB) is under it. products (45 MB) isn't, so a BROADCAST hint on its alias tells Spark to prioritize broadcasting it even though it's over the threshold; BROADCASTJOIN and MAPJOIN are the same hint. Hinting the one join is safer than raising the threshold for the whole session, which changes every other join too. customers (2.6 GB) shouldn't be broadcast at all: each executor would hold a copy, and a large broadcast is one of the common causes of memory errors. Without a broadcast, Spark plans an equi-join of two large tables as a SortMergeJoin, which you see in EXPLAIN or the SQL tab of the Spark UI. On Databricks, adaptive query execution can still switch a sort merge join to a broadcast hash join at run time when the measured size of a side is under spark.databricks.adaptive.autoBroadcastJoinThreshold, 30 MB by default.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/optimizations/aqe",
+    "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/spark-memory-issues"
+  ],
+  "hints": [
+    "Compare each small table's size with spark.sql.autoBroadcastJoinThreshold. Its default is 10485760 bytes, 10 MB.",
+    "A table under the threshold is broadcast without help. A table over it needs a BROADCAST hint on its alias, or it's shuffled.",
+    "The hint names the side to broadcast: the small one. Broadcasting a 2.6 GB table copies it to every executor.",
+    "A broadcast equi-join shows BroadcastHashJoin in the physical plan; a shuffled equi-join of large tables shows SortMergeJoin."
+  ],
+  "cleanup": "Remove the exercise's workspace folder. Nothing was created outside it."
+}

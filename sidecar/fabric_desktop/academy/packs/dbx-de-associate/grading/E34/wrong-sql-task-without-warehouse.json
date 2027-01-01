@@ -1,0 +1,49 @@
+{
+  "_about": "A model of a Lakeflow Jobs job's settings as JSON, in the shape the Jobs API uses. tasks lists each task: task_key, depends_on (each entry a task_key, plus outcome when it depends on an If/else task), run_if, one task type (notebook_task, sql_task, pipeline_task, condition_task or for_each_task) and retry settings (max_retries, min_retry_interval_millis, retry_on_timeout, timeout_seconds). parameters are job parameters; schedule and trigger start runs. The needs block says what the team wants; it isn't part of the job.",
+  "needs": {
+    "order": "ingest_orders runs first. When it succeeds, the orders_silver pipeline (pipeline ID 3f7a1c2e-8b4d-4e6f-9a01-2c5d7e9b4f10) refreshes, processing only new data. When that succeeds, build_kpis runs the SQL file /Workspace/Shared/orders/build_kpis.sql on the SQL warehouse 8e2a4b6c1d3f5a7e.",
+    "notebook": "The ingest notebook is in the workspace at /Workspace/Shared/orders/ingest_orders.",
+    "alerts": "data-team@example.com hears about every failed run."
+  },
+  "name": "orders_nightly",
+  "email_notifications": {
+    "on_failure": [
+      "data-team@example.com"
+    ]
+  },
+  "tasks": [
+    {
+      "task_key": "ingest_orders",
+      "notebook_task": {
+        "notebook_path": "/Workspace/Shared/orders/ingest_orders",
+        "source": "WORKSPACE"
+      }
+    },
+    {
+      "task_key": "refresh_silver",
+      "pipeline_task": {
+        "pipeline_id": "3f7a1c2e-8b4d-4e6f-9a01-2c5d7e9b4f10",
+        "full_refresh": false
+      },
+      "depends_on": [
+        {
+          "task_key": "ingest_orders"
+        }
+      ]
+    },
+    {
+      "task_key": "build_kpis",
+      "sql_task": {
+        "file": {
+          "path": "/Workspace/Shared/orders/build_kpis.sql",
+          "source": "WORKSPACE"
+        }
+      },
+      "depends_on": [
+        {
+          "task_key": "refresh_silver"
+        }
+      ]
+    }
+  ]
+}

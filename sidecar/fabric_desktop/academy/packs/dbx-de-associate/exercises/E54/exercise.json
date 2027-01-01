@@ -1,0 +1,74 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "duckdb_lab",
+  "engine_label": "Recorded Spark task metrics, queried with DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "skewed_key.sql",
+  "datasets": [],
+  "parity": null,
+  "id": "E54",
+  "title": "Broken: one task is 20 times slower; find the skewed key",
+  "objectives": [
+    "6.3"
+  ],
+  "objective_text": "Identify common performance bottlenecks such as data skew, shuffling, and disk spilling by interpreting stage-level metrics in the Spark UI.",
+  "scenario": "Stage 14 of nightly_orders, an inner join of orders with customers on customer_id, has 200 tasks. 199 finish in about 20 seconds; one runs for almost 7 minutes. A teammate's query says the hot key is customer C-117004 and that the slow task is 18.8 times a typical one, so the team asked that customer's account manager about a bulk import. There wasn't one. Fix the query so it finds the key that really made the task slow, and measures the slowdown against a typical task.",
+  "fault": {
+    "summary": "The query drops the NULL key before it looks for the heaviest key, and it measures 'typical' with the average.",
+    "symptom": "It blames C-117004, a real customer with 310,000 rows, and reports an 18.8 times slowdown.",
+    "planted": "WHERE customer_id IS NOT NULL in the keys step removes the 9.8 million orders with no customer, which all hash to the same shuffle partition; and avg(duration_s) lets the one slow task pull the 'typical' duration up from 20 to 22 seconds."
+  },
+  "minutes": 30,
+  "mode": "troubleshoot",
+  "difficulty": 3,
+  "prerequisites": [
+    "E53"
+  ],
+  "verifies": [
+    "Your query returns the slowest task's partition, its slowdown against the median task, and the key that holds most of that partition's rows, NULL included, checked by running it with DuckDB on this PC against recorded task metrics.",
+    "The stage_tasks and partition_keys tables are as they were."
+  ],
+  "does_not_verify": [
+    "That a fix, such as filtering NULL keys before the join, adaptive query execution's skew join handling or salting, makes the stage faster: nothing runs on Spark here.",
+    "Reading the per-key counts from a live job: they are a recording, saved with a groupBy on the join key."
+  ],
+  "expected": {
+    "description": "One row: partition_id 117, task_s 412.0, median_task_s 20.0, slowdown 20.6, skewed_key '(null)', key_rows 9800000, key_share_pct 96.8."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "pass": "Your query finds the real hot key and the right slowdown.",
+      "fail": "Your query's row doesn't match. Which rows does the keys step leave out, and what does one 412-second task do to an average?"
+    },
+    {
+      "kind": "unchanged",
+      "tables": [
+        "stage_tasks",
+        "partition_keys"
+      ],
+      "pass": "The recorded metrics are untouched.",
+      "fail": "The answer changed a recorded table. Fix the query, not the data."
+    }
+  ],
+  "hints": [
+    "Run the query's keys step on its own for partition 117 and compare its total with all of partition_keys for 117. Where did 9.8 million rows go?",
+    "In Spark, every row with a NULL join key hashes to the same shuffle partition. A NULL can be the hot key.",
+    "A typical task is the median. median(duration_s) isn't moved by one slow task; avg is.",
+    "Change only those two things: the rest of the query, including the share of the partition's rows, was right."
+  ],
+  "explanation": "Skew means a few tasks get far more data than the rest. Here one partition holds 10 million rows when the others hold about 15,000, and 9.8 million of them have no customer_id. Spark sends every row with the same key to the same shuffle partition, NULL included, so all the orders placed without an account land on one task. The teammate's query filtered NULLs out before ranking keys, so it blamed the next biggest key, a real customer with 3% of the partition. It also measured 'typical' with the average, which the slow task itself pulls up; the median is what the task summary shows and what the Spark UI guide compares with. In an inner join a NULL key never matches anything, so the usual fix is to filter those rows out before the join. Where they must be kept, as in a left join, adaptive query execution's skew join handling or a salted key spreads them over more tasks.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-page",
+    "https://docs.databricks.com/aws/en/optimizations/aqe"
+  ],
+  "reset": "Reset rebuilds the two tables from setup.sql and puts the teammate's query back.",
+  "cleanup": "Remove the exercise's workspace folder. Nothing was created outside it.",
+  "review_notes": [
+    "result_matches reads the answer's last SELECT, so an answer could type the row as literals; unchanged protects the tables."
+  ]
+}

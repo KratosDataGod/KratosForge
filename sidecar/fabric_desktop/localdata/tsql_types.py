@@ -358,6 +358,18 @@ def expand_datetimes(tree: exp.Expression) -> None:
             elif spot.name == "KF_FAIL":
                 spot.replace(_fail(message.name))
         mark.replace(wrapper)
+    _microseconds(tree)
+
+
+def _microseconds(tree: exp.Expression) -> None:
+    """WR-799: ``datetime2(7)`` and ``datetimeoffset(7)`` written with their 7 are the same types as ``datetime2`` and
+    ``datetimeoffset`` written without it, and are run as DuckDB's TIMESTAMP, which keeps microseconds (a 7th digit
+    of a second is refused by name above). Left as written, DuckDB read the 7 as TIMESTAMP_NS, which holds only
+    1677-09-21 to 2262-04-11: CAST('9999-06-01' AS datetime2(7)) stopped as a bigint conversion (Msg 245), and
+    DATEADD past 9999-12-31 on one gave 245, not T-SQL's 517."""
+    for kind in list(tree.find_all(exp.DataType)):
+        if kind.this in (T.DATETIME2, T.TIMESTAMPTZ) and _size(kind) == 7:
+            kind.set("expressions", [])
 
 
 def _fail(message: str) -> exp.Expression:
@@ -367,10 +379,14 @@ def _fail(message: str) -> exp.Expression:
 # ---------- Delta timestamps read as datetime2
 
 _AWARE = "TIMESTAMP WITH TIME ZONE"
+# WR-723: a CHAR(n) column, as the engine names one from its length check; it is read padded to n bytes
+_CHAR = re.compile(r"CHAR\((\d+)\)")
 
 
 def delta_times(tree: exp.Expression, columns: dict[str, dict[str, dict[str, str]]] | None) -> None:
-    """A table's UTC timestamp columns read as ``datetime2``: the UTC clock time without a zone, as a warehouse's
+    """WR-723: a CHAR(n) column is read padded with spaces to n bytes, as a warehouse stores it.
+
+    A table's UTC timestamp columns read as ``datetime2``: the UTC clock time without a zone, as a warehouse's
     SQL analytics endpoint reads a Delta TIMESTAMP. Only where a query reads a table (FROM and JOIN), so a
     statement's target is left as it is."""
     if not columns or isinstance(tree, (exp.Update, exp.Delete, exp.Merge)):
@@ -384,11 +400,15 @@ def delta_times(tree: exp.Expression, columns: dict[str, dict[str, dict[str, str
         name, schema = table.name.lower(), (table.db or "dbo").lower()
         if table.catalog or name.startswith("#") or (not table.db and name in ctes) or (schema, name) in qualified:
             continue
-        aware = [c for c, kind in known.get(schema, {}).get(name, {}).items() if kind.upper() == _AWARE]
-        if not aware:
+        kinds = known.get(schema, {}).get(name, {})
+        aware = [c for c, kind in kinds.items() if kind.upper() == _AWARE]
+        chars = [(c, int(found[1])) for c, kind in kinds.items() if (found := _CHAR.fullmatch(kind.upper()))]
+        if not aware and not chars:
             continue
+        from fabric_desktop.localdata.tsql import padded  # tsql imports this module
         star = exp.Star(replace=[exp.alias_(exp.cast(exp.column(c, quoted=True), "TIMESTAMP"), c, quoted=True)
-                                 for c in aware])
+                                 for c in aware] + [exp.alias_(padded(exp.column(c, quoted=True), n), c, quoted=True)
+                                                    for c, n in chars])
         alias = table.args.get("alias")
         inner = table.copy()
         inner.set("alias", None)

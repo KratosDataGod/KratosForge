@@ -115,7 +115,7 @@ def test_the_adml_explains_each_setting_and_shows_the_right_box():
         assert ("People can change it in Settings unless this policy sets it." in help_text) is st.user, key
         assert ("Add one item per line." in help_text) is (st.kind == "list"), key
         assert help_text.endswith(f"Policy file key: {key}.{ps._PRECEDENCE}")
-        assert strings[key] == key.replace("_", " ").capitalize()
+        assert strings[key] == ps._TITLES[key]  # its written name (PF-41)
         for c in st.choices:
             assert strings[f"{key}_{c}"] == c
         if st.kind == "bool":

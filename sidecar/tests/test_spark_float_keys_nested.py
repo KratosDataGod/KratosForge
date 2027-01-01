@@ -10,6 +10,7 @@ import pytest
 import sqlglot
 
 from fabric_desktop.spark_float_keys import spark_float_keys
+from tests.cpu_time import gc_paused
 
 
 @pytest.fixture(autouse=True)
@@ -118,10 +119,11 @@ def test_a_20_deep_struct_key_is_quick_and_a_computed_key_is_worked_out_once(spa
     inner = f"named_struct('x', {NEG}, 'y', 1)"
     for _ in range(19):
         inner = f"named_struct('s', {inner}, 'y', 1)"
-    started = time.thread_time()  # DuckDB binds the query on this thread
-    rows = spark.sql(f"SELECT k, count(*) FROM (SELECT {inner} AS k UNION ALL "
-                     f"SELECT {inner.replace(NEG, '0.0D')}) GROUP BY k").collect()
-    assert time.thread_time() - started < 10  # about 0.1 s; doubling per level would take minutes
+    with gc_paused():
+        started = time.thread_time()  # DuckDB binds the query on this thread
+        rows = spark.sql(f"SELECT k, count(*) FROM (SELECT {inner} AS k UNION ALL "
+                         f"SELECT {inner.replace(NEG, '0.0D')}) GROUP BY k").collect()
+        assert time.thread_time() - started < 10  # about 0.1 s; doubling per level would take minutes
     assert len(rows) == 1 and rows[0][1] == 2 and _all_positive(rows)
     spark.sql(f"SELECT {NEG} AS x").createOrReplaceTempView("t")
     statement = sqlglot.parse_one("SELECT DISTINCT named_struct('a', -x, 'b', x, 'c', 1) AS k FROM t", read="spark")
@@ -151,9 +153,10 @@ def test_a_deep_array_key_is_quick_and_left_as_it_is_past_six_lambdas(spark, wra
     spark.sql(f"SELECT {NEG} AS k UNION ALL SELECT 0.0D").createOrReplaceTempView("deep0")
     for depth in range(1, 21):
         spark.sql(f"SELECT {wrap} AS k FROM deep{depth - 1}").createOrReplaceTempView(f"deep{depth}")
-    started = time.thread_time()  # DuckDB binds the query on this thread
-    deep = spark.sql("SELECT k, count(*) FROM deep20 GROUP BY k").collect()
-    assert time.thread_time() - started < 10  # milliseconds; doubling per level would run out of memory
+    with gc_paused():
+        started = time.thread_time()  # DuckDB binds the query on this thread
+        deep = spark.sql("SELECT k, count(*) FROM deep20 GROUP BY k").collect()
+        assert time.thread_time() - started < 10  # milliseconds; doubling per level would run out of memory
     assert len(deep) == 1 and deep[0][1] == 2  # one key either way: DuckDB compares -0.0 and 0.0 as equal
     shallow = spark.sql("SELECT k, count(*) FROM deep6 GROUP BY k").collect()
     assert len(shallow) == 1 and _all_positive(shallow)

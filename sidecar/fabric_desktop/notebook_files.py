@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from . import jsonfile, notebook_resources
-from .fabric_run import SHIM_MARKER, uses_spark
+from .fabric_run import SHIM_MARKER, is_setup_cell, uses_spark  # noqa: F401 - SHIM_MARKER is read from here too
 from .meta import diff as diff_mod
 from .notebook import NotebookShelf, NotebookStore, check_notebook_name, from_ipynb, ipynb_cell_problem, other_cell_type_note
 
@@ -194,7 +194,7 @@ def read(nb: dict[str, Any]) -> dict[str, Any]:
     """Cells, lakehouse and notes from a parsed notebook. KratosForge's setup cell (added when it
     publishes) is dropped; outputs are never kept."""
     parsed = from_ipynb(nb)
-    cells = [c for c in parsed["cells"] if not (c.get("type") == "code" and c.get("source", "").startswith(SHIM_MARKER))]
+    cells = [c for c in parsed["cells"] if not is_setup_cell(c)]
     dropped_setup = len(cells) < len(parsed["cells"])
     lakehouse = parsed.get("lakehouse") or _fabric_lakehouse(nb)
     language = _language(nb)
@@ -374,7 +374,7 @@ def delete(shelf: NotebookShelf, name: str, schedules_off: list[str]) -> dict[st
     kept_until = (now + dt.timedelta(days=KEEP_DAYS)).isoformat()
     jsonfile.write_text(trash / f"{tid}.json", json.dumps({"id": tid, "name": name, "place": place, "deleted_at": now.isoformat(),
                                                                 "kept_until": kept_until, "schedules": schedules_off}))
-    src.unlink()
+    jsonfile.unlink(src, missing_ok=False)
     # Its resources folder (notebook_resources) isn't moved or deleted: it stays beside where the
     # notebook was, and the notebook restored under its name, or a new one, picks it up again.
     res = notebook_resources.folder_for(src)

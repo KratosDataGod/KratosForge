@@ -102,6 +102,7 @@
               "exercises": [
                 "E08",
                 "E09",
+                "E10",
                 "E11"
               ],
               "capstones": [],
@@ -250,6 +251,7 @@
               "fabric_required": false,
               "best_local": "simulated",
               "exercises": [
+                "E21",
                 "E22"
               ],
               "capstones": [],
@@ -329,6 +331,7 @@
               "best_local": "simulated",
               "exercises": [
                 "E28",
+                "E29",
                 "E30"
               ],
               "capstones": [],
@@ -372,7 +375,13 @@
               "fabric_required": false,
               "best_local": "local_verified",
               "exercises": [
-                "E33"
+                "E33",
+                "E34",
+                "E35"
+              ],
+              "extras": [
+                "E80",
+                "E81"
               ],
               "capstones": [],
               "lessons": [],
@@ -413,7 +422,8 @@
               "fabric_required": true,
               "best_local": "simulated",
               "exercises": [
-                "E37"
+                "E37",
+                "E38"
               ],
               "capstones": [],
               "lessons": [],
@@ -440,7 +450,11 @@
               "competency": "Write reusable SQL objects that encapsulate business logic.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E39",
+                "E40",
+                "E41"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -458,7 +472,11 @@
               "competency": "Add derived columns and lookup tables that answer business questions.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E42",
+                "E43",
+                "E44"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -476,7 +494,16 @@
               "competency": "Shape facts and dimensions with keys that analytics can rely on.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E45",
+                "E46",
+                "E47",
+                "E48",
+                "E49",
+                "E50",
+                "E51",
+                "E52"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -496,7 +523,9 @@
               "competency": "Flatten related tables where it makes analysis simpler and faster.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E53"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -516,7 +545,10 @@
               "competency": "Summarise data at the grain the analysis needs.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E55",
+                "E56"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -537,7 +569,12 @@
               "competency": "Combine sources with the right join and keys, without duplicating rows.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E57",
+                "E58",
+                "E59",
+                "E60"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -555,7 +592,14 @@
               "competency": "Find and fix duplicates, gaps and nulls before they reach reports.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E61",
+                "E62",
+                "E63"
+              ],
+              "extras": [
+                "E79"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -575,7 +619,10 @@
               "competency": "Choose and convert to the right types without losing data.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E64",
+                "E65"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -592,7 +639,10 @@
               "competency": "Keep only the rows the analysis needs, as early as possible.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E66",
+                "E67"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -617,7 +667,8 @@
               "fabric_required": true,
               "best_local": "knowledge_only",
               "exercises": [
-                "E68"
+                "E68",
+                "E69"
               ],
               "capstones": [],
               "lessons": [],
@@ -637,7 +688,12 @@
               "competency": "Answer business questions with SQL.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E70",
+                "E71",
+                "E72",
+                "E73"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -677,7 +733,11 @@
               "competency": "Query a semantic model with DAX.",
               "fabric_required": true,
               "best_local": "knowledge_only",
-              "exercises": [],
+              "exercises": [
+                "E76",
+                "E77",
+                "E78"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -749,7 +809,9 @@
               "competency": "Model many-to-many cases correctly, with bridge tables where needed.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E89"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -766,7 +828,24 @@
               "competency": "Write correct, readable DAX measures for business questions.",
               "fabric_required": true,
               "best_local": "knowledge_only",
-              "exercises": [],
+              "exercises": [
+                "E92",
+                "E93",
+                "E94",
+                "E95",
+                "E96",
+                "E97",
+                "E98",
+                "E99",
+                "E100",
+                "E101",
+                "E102",
+                "E103",
+                "E107",
+                "E114",
+                "E115",
+                "E116"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,

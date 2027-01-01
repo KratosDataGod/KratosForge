@@ -1,0 +1,29 @@
+table 'Cost Center'
+	lineageTag: 0f02aa10-1c2d-4e3f-8a4b-000000000020
+
+	column CostCenterKey
+		dataType: int64
+		isHidden
+		isKey
+		isNullable: false
+		summarizeBy: none
+		sourceColumn: CostCenterKey
+		lineageTag: 0f02aa10-1c2d-4e3f-8a4b-000000000021
+
+	column 'Cost Center'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Cost Center
+		lineageTag: 0f02aa10-1c2d-4e3f-8a4b-000000000022
+
+	column Department
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Department
+		lineageTag: 0f02aa10-1c2d-4e3f-8a4b-000000000023
+
+	partition 'Cost Center' = m
+		mode: import
+		source =
+				#table(type table [CostCenterKey = Int64.Type, #"Cost Center" = text, Department = text],
+				    {{10, "Sales", "Commercial"}, {20, "Operations", "Shared Services"}})

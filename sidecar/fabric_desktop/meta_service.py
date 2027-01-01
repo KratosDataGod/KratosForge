@@ -17,15 +17,16 @@ from typing import Any, Callable, Iterator
 
 import polars as pl
 
-from . import audit, delta_profile, duties, lakehouse, risk, sealed_settings
+from . import audit, delta_profile, duties, jsonfile, lakehouse, risk, sealed_settings
 from .meta import keys as keys_mod
-from .meta import change_impact, lineage, openlineage, release
+from .meta import change_impact, lineage, lineage_push, openlineage, release, rename_fix
 from .meta import mesh
+from .meta import freshness as freshness_mod
 from .meta import Engine, GateError, Layer, LocalStore, OneLakeStore, Project, impact, promote
 from .meta.engine import RunResult
 from .errors import NotSetUp
 from .leases import Backend, Leases, LocalBackend, OneLakeBackend, lease_timeout, onelake_table_lease, table_key
-from .onelake import storage_options
+from .onelake import options_for_checked
 from .publish import WRITER
 from .meta.project import (DEFAULT_RETENTION_DAYS, ENVIRONMENTS, entity_name_problem, prod_name, prod_typed, spec_shape_problem, validate,
                            with_delta_choice)
@@ -161,7 +162,7 @@ class MetaMixin:
 
     def _source_options(self) -> dict[str, str]:
         """OneLake access for source tables outside the environment (adopted lakehouse tables)."""
-        return storage_options(self.auth.storage_token())  # type: ignore[attr-defined]
+        return options_for_checked(self.auth.storage_token())  # type: ignore[attr-defined]  # meta.engine checks each address
 
     def _project(self) -> Project:
         path = self._settings().get("meta_project")
@@ -214,7 +215,7 @@ class MetaMixin:
                       "Files On-Demand downloads first, so this can take a while.", path, new)
             shutil.copytree(path, work, symlinks=True)
             write_text(work / _COPIED_FROM, path)
-            work.rename(new)
+            jsonfile.rename(work, new)  # the indexer or a scanner often holds a file just copied
         except OSError as exc:
             _log.warning("Couldn't copy the metadata project out of OneDrive (%s to %s); it stays where it is: %s",
                          path, new, describe_error(exc))
@@ -568,10 +569,13 @@ class MetaMixin:
                               "runs": runs, "preview": preview, "errors": errors, "keys_sql": keys_sql,
                               "keys_from": keys_from}
 
-    def meta_save_entity(self, name: str, text: str, confirm_name: str | None = None) -> dict[str, Any]:
+    def meta_save_entity(self, name: str, text: str, confirm_name: str | None = None,
+                         keep_line_endings: bool = False) -> dict[str, Any]:
         """Save an entity file. TOML that doesn't parse is refused; other problems are listed. A Delta
         table features setting that is wrong, or that breaks one of the table's readers without
-        ``confirm_name`` (the table's full name, typed), is refused too (delta_profile.confirm_choice)."""
+        ``confirm_name`` (the table's full name, typed), is refused too (delta_profile.confirm_choice).
+        ``keep_line_endings`` writes ``text`` with the line endings it already has, not this OS's (WR-455 keeps
+        the entity file's own, so Git shows only the changed line)."""
         project = self._project()
         try:
             spec = tomllib.loads(text)
@@ -601,7 +605,7 @@ class MetaMixin:
                 raise GateError("save", [f"can't rename {name}: {', '.join(downstream)} read it"])
         old_path = project.entities_dir / f"{name}.toml"
         before = {p: p.read_bytes() if p.exists() else None for p in (path, old_path)}
-        write_text(path, text)
+        write_text(path, text, newline="" if keep_line_endings else None)
         if new_name != name:  # only once the new file is in place, so a failed save loses neither
             old_path.unlink(missing_ok=True)
         try:
@@ -681,7 +685,7 @@ class MetaMixin:
         downstream = impact(project, name)
         if downstream:
             raise GateError("save", [f"can't delete {name}: {', '.join(downstream)} read it"])
-        project.entities[name].path.unlink()
+        jsonfile.unlink(project.entities[name].path, missing_ok=False)
         return {"deleted": name}
 
     def meta_set_layers(self, layers: list[dict[str, Any]]) -> dict[str, Any]:
@@ -777,12 +781,52 @@ class MetaMixin:
             results = engine.run_many(names, backfill=backfill)
         out = [r.to_dict() for r in results]
         self._after_run(project, env, store, out)  # type: ignore[attr-defined]
+        # Off until the environment sets openlineage_url; recorded in this app's audit trail (WR-450).
+        lineage_push.send(project, env, store, out, audit=getattr(self, "lineage_audit", None) or getattr(self, "audit", None))
         return out
 
     def meta_runs(self, env: str = "dev", limit: int = 100) -> list[dict[str, Any]]:
         project = self._project()
         log = self._store(project, env).meta("run_log").reverse()
         return [r | {"ran_on": ran_on(r)} for r in _json_rows(log, limit)]
+
+    def meta_runs_by_entity(self, env: str = "dev", per_entity: int = 20, recent: int = 0) -> list[dict[str, Any]]:
+        """Each entity's runs an evaluation needs (workloads/evaluate.py), newest first: its newest
+        ``per_entity`` runs that ended with a verdict, its newest run, and its newest ok and
+        needs_decision runs wherever they are. Other entities' runs, however many, crowd none out.
+        ``recent`` also keeps each entity's newest ``recent`` runs of any status (skipped too), for
+        views that list a table's run history."""
+        project = self._project()
+        log = self._store(project, env).meta("run_log").reverse()
+        status = pl.col("status")
+        verdict = status.is_in(["ok", "failed", "needs_decision"]).fill_null(False)
+
+        def first(when: pl.Expr) -> pl.Expr:
+            when = when.fill_null(False)
+            return when & (when.cast(pl.Int64).cum_sum().over("entity") == 1)
+
+        keep = ((verdict & (verdict.cast(pl.Int64).cum_sum().over("entity") <= per_entity))
+                | (pl.int_range(pl.len()).over("entity") < max(recent, 1))
+                | first(status == "ok") | first(status == "needs_decision"))
+        return [r | {"ran_on": ran_on(r)} for r in _json_rows(log.filter(keep), log.height)]
+
+    def meta_promised_since(self, env: str) -> dict[str, str]:
+        """When each entity's freshness promise reached ``env``: the oldest release (meta.entities,
+        written by every promote) of the newest unbroken run of releases whose entity file promised
+        freshness there. An entity no release promised there (Dev, which is never promoted to) has none."""
+        project = self._project()
+        out: dict[str, str] = {}
+        for r in self._store(project, env).meta("entities").iter_rows(named=True):  # oldest first
+            name = r.get("name") or ""
+            try:
+                p = freshness_mod.promise(tomllib.loads(r.get("config") or ""))
+            except (tomllib.TOMLDecodeError, AttributeError, TypeError):  # not a table of tables
+                p = None
+            if p and env in p["envs"] and r.get("at"):
+                out.setdefault(name, str(r["at"]))
+            else:
+                out.pop(name, None)
+        return out
 
     def meta_run_detail(self, run_id: str, env: str = "dev") -> dict[str, Any]:
         project = self._project()
@@ -922,6 +966,18 @@ class MetaMixin:
         project's files. Nothing runs and nothing changes."""
         return change_impact.column_impact(self._project(), name, column, change, new_name, new_type)
 
+    def meta_rename_preview(self, name: str, column: str, new_name: str) -> dict[str, Any]:
+        """Rename and fix them (WR-1167): the lines renaming ``name.column`` would change in each entity file
+        that can be fixed, and what's left for the person. Writes nothing."""
+        return rename_fix.preview(self._project(), name, column, new_name)
+
+    def meta_rename_apply(self, name: str, column: str, new_name: str, fingerprints: dict[str, str]) -> dict[str, Any]:
+        """Write the files a rename preview showed, for the entities picked, only if none changed since the
+        preview; then the save gate's problems, as a save lists them. Python is never written."""
+        project = self._project()
+        out = rename_fix.apply(project, name, column, new_name, fingerprints)
+        return {**out, "errors": validate(self._project())}
+
     def meta_edit_impact(self, name: str, text: str) -> dict[str, Any]:
         """Before a save: what the contract changes in ``text`` would break. TOML that doesn't parse has
         nothing to compare; the save itself says why."""
@@ -958,6 +1014,11 @@ class MetaMixin:
         path = sql_exec._reserve(folder, base, ".jsonl")  # reserved empty, so no other file is overwritten
         write_text(path, "".join(json.dumps(e, separators=(",", ":")) + "\n" for e in out["events"]), newline="\n")
         return {"path": str(path), "events": len(out["events"]), "left_out": out["left_out"]}
+
+    def meta_allow_lineage_host(self, host: str) -> dict[str, Any]:
+        """Let runs on this PC send lineage to ``host`` from now on (WR-695), after the person confirmed it on
+        a run's "Lineage not sent" result. Kept in this PC's settings, not the project's files."""
+        return {"host": str(host).strip().rstrip(".").lower(), "hosts": lineage_push.allow_host(host)}
 
     def meta_lineage(self, name: str, column: str | None = None) -> dict[str, Any]:
         """Column lineage from the project's files: every column of ``name``, or, for one column,
@@ -1315,7 +1376,7 @@ class MetaMixin:
         users = [e.name for e in project.entities.values() if name in [k["table"] for k in keys_mod.entity_keys(e)]]
         if users:
             raise GateError("save", [f"can't delete key table {name}: {', '.join(users)} use it"])
-        project.key_tables[name].path.unlink()
+        jsonfile.unlink(project.key_tables[name].path, missing_ok=False)
         return self.meta_keys(env)
 
     def meta_key_lookup(self, table: str, value: str, env: str = "dev") -> dict[str, Any] | None:

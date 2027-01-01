@@ -28,7 +28,7 @@ def local_ref(tmp_path, monkeypatch):
     """TableRef pointed at a folder, as tests/test_spark_writer.py does."""
     root = tmp_path / "Tables"
     monkeypatch.setattr(TableRef, "uri", property(lambda self: (root / self.schema / self.table).as_posix()))
-    monkeypatch.setattr(publish, "storage_options", lambda token: {})
+    monkeypatch.setattr(publish, "storage_options", lambda token, *_a, **_k: {})
     write_deltalake(str(root / "dbo" / "sales"), pa.table({"id": [0]}))
     return TableRef("ws1", "lh1", "dbo", "sales")
 

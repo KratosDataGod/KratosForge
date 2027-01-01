@@ -1,0 +1,52 @@
+/// Product dimension, flattened from product, subcategory and category so one hierarchy spans all three.
+table Product
+	lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000010
+
+	column ProductKey
+		dataType: int64
+		isHidden
+		isKey
+		isNullable: false
+		summarizeBy: none
+		sourceColumn: ProductKey
+		lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000011
+
+	column Product
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Product
+		lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000012
+
+	column Subcategory
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Subcategory
+		lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000013
+
+	column Category
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Category
+		lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000014
+
+	hierarchy 'Product Hierarchy'
+		lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000015
+
+		level Category
+			column: Category
+			lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000016
+
+		level Subcategory
+			column: Subcategory
+			lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000017
+
+		level Product
+			column: Product
+			lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000018
+
+	partition Product = m
+		mode: import
+		source =
+				#table(type table [ProductKey = Int64.Type, Product = text, Subcategory = text, Category = text],
+				    {{1, "Trail Shoe", "Footwear", "Outdoor"}, {2, "Rain Jacket", "Outerwear", "Outdoor"},
+				     {3, "Desk Lamp", "Lighting", "Home"}, {0, "Unknown", "Unknown", "Unknown"}})

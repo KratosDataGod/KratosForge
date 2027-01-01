@@ -1,0 +1,136 @@
+/// Sales fact: one row per order line, all in Q1 2026. Product totals are 500, 300, 300, 200, 150, 150, 100 and 50.
+table Sales
+	lineageTag: 20aa2020-1c2d-4e3f-8a4b-000000000020
+
+	measure 'Sales Amount' = SUM(Sales[Amount])
+		formatString: #,##0.00
+		lineageTag: 20aa2020-1c2d-4e3f-8a4b-000000000021
+
+	/// RANKX over the products left by slicers and filters. Ties share a rank and the next rank skips (1, 2, 2, 4). Blank at the total row.
+	measure 'Rank Skip' =
+			IF(
+			    ISINSCOPE(Product[Product]),
+			    RANKX(ALLSELECTED(Product[Product]), [Sales Amount], , DESC, SKIP)
+			)
+		formatString: 0
+		displayFolder: RANKX
+		lineageTag: 20aa2020-1c2d-4e3f-8a4b-000000000022
+
+	/// Same as Rank Skip, but the next rank after a tie doesn't skip (1, 2, 2, 3).
+	measure 'Rank Dense' =
+			IF(
+			    ISINSCOPE(Product[Product]),
+			    RANKX(ALLSELECTED(Product[Product]), [Sales Amount], , DESC, DENSE)
+			)
+		formatString: 0
+		displayFolder: RANKX
+		lineageTag: 20aa2020-1c2d-4e3f-8a4b-000000000023
+
+	/// The RANK window function. With no relation given it would default to ALLSELECTED of the ORDERBY columns, so the relation is passed in. RANK is blank on total rows by design. ISINSCOPE keeps the intent clear.
+	measure 'Rank (RANK)' =
+			IF(
+			    ISINSCOPE(Product[Product]),
+			    RANK(
+			        SKIP,
+			        ALLSELECTED(Product[Product]),
+			        ORDERBY([Sales Amount], DESC)
+			    )
+			)
+		formatString: 0
+		displayFolder: RANK
+		lineageTag: 20aa2020-1c2d-4e3f-8a4b-000000000024
+
+	/// RANK with PARTITIONBY. The ranking restarts in each category. Put Category and Product on rows.
+	measure 'Rank in Category (RANK)' =
+			IF(
+			    ISINSCOPE(Product[Product]),
+			    RANK(
+			        DENSE,
+			        ALLSELECTED(Product[Category], Product[Product]),
+			        ORDERBY([Sales Amount], DESC),
+			        LAST,
+			        PARTITIONBY(Product[Category])
+			    )
+			)
+		formatString: 0
+		displayFolder: RANK
+		lineageTag: 20aa2020-1c2d-4e3f-8a4b-000000000025
+
+	/// Sales of products ranked within the Top N value. Ties at the cutoff are all kept, so Top 2 shows three products here. The total row sums only the Top N products.
+	measure 'Sales Top N' =
+			VAR TopN = [Top N Value]
+			VAR TopProducts =
+			    TOPN(TopN, ALLSELECTED(Product[Product]), [Sales Amount], DESC)
+			RETURN
+			    IF(
+			        ISINSCOPE(Product[Product]),
+			        IF([Rank Skip] <= TopN, [Sales Amount]),
+			        CALCULATE([Sales Amount], TopProducts)
+			    )
+		formatString: #,##0.00
+		displayFolder: Top N
+		lineageTag: 20aa2020-1c2d-4e3f-8a4b-000000000026
+
+	/// Use with 'Product Axis'[Product] on rows, not Product[Product]. Top N products show their own sales. The Others row shows the sales of every other selected product. The total row shows all sales.
+	measure 'Sales with Others' =
+			VAR TopN = [Top N Value]
+			VAR AxisItem = SELECTEDVALUE('Product Axis'[Product])
+			VAR SelectedProducts = ALLSELECTED(Product[Product])
+			VAR TopProducts =
+			    TOPN(TopN, SelectedProducts, [Sales Amount], DESC)
+			RETURN
+			    SWITCH(
+			        TRUE(),
+			        NOT ISINSCOPE('Product Axis'[Product]), [Sales Amount],
+			        AxisItem = "Others",
+			            CALCULATE([Sales Amount], EXCEPT(SelectedProducts, TopProducts)),
+			        AxisItem IN TopProducts,
+			            CALCULATE([Sales Amount], TREATAS({ AxisItem }, Product[Product])),
+			        BLANK()
+			    )
+		formatString: #,##0.00
+		displayFolder: Top N
+		lineageTag: 20aa2020-1c2d-4e3f-8a4b-000000000027
+
+	column SalesLine
+		dataType: string
+		summarizeBy: none
+		sourceColumn: SalesLine
+		lineageTag: 20aa2020-1c2d-4e3f-8a4b-000000000028
+
+	column OrderDate
+		dataType: dateTime
+		isHidden
+		summarizeBy: none
+		sourceColumn: OrderDate
+		lineageTag: 20aa2020-1c2d-4e3f-8a4b-000000000029
+
+	column ProductKey
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: ProductKey
+		lineageTag: 20aa2020-1c2d-4e3f-8a4b-00000000002a
+
+	column Amount
+		dataType: decimal
+		isHidden
+		summarizeBy: none
+		sourceColumn: Amount
+		lineageTag: 20aa2020-1c2d-4e3f-8a4b-00000000002b
+
+	partition Sales = m
+		mode: import
+		source =
+				#table(type table [SalesLine = text, OrderDate = date, ProductKey = Int64.Type, Amount = Currency.Type],
+				    {{"SL-01", #date(2026, 1, 8), 1, 300},
+				     {"SL-02", #date(2026, 1, 12), 2, 120},
+				     {"SL-03", #date(2026, 1, 15), 5, 60},
+				     {"SL-04", #date(2026, 1, 22), 8, 50},
+				     {"SL-05", #date(2026, 2, 3), 1, 200},
+				     {"SL-06", #date(2026, 2, 9), 3, 300},
+				     {"SL-07", #date(2026, 2, 17), 5, 90},
+				     {"SL-08", #date(2026, 2, 24), 7, 100},
+				     {"SL-09", #date(2026, 3, 4), 2, 180},
+				     {"SL-10", #date(2026, 3, 11), 4, 200},
+				     {"SL-11", #date(2026, 3, 19), 6, 150}})

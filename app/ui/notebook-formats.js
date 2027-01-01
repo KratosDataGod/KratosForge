@@ -7,6 +7,7 @@
 const NBF_EXPORTS = [
   { format: "ipynb", label: "Jupyter notebook (.ipynb)" },
   { format: "ipynb_outputs", label: "Jupyter notebook with outputs (.ipynb)" },
+  { format: "fabric_ipynb", label: "Fabric notebook, Spark only (.ipynb)" },
   { format: "fabric_py", label: "Fabric source (.py)" },
   { format: "databricks_py", label: "Databricks source (.py)" },
   { format: "html", label: "Web page (.html)" },
@@ -174,8 +175,6 @@ function nbfImportDialog() {
       results: "The first new notebook opens. All of them are listed under Recent notebooks.",
       anchor: "fabric-and-databricks-notebook-formats-preview" })),
   [btn("Cancel", null, closeDialog, "tool outline"), go]);
-  const head = overlay.querySelector(".dialog-head");
-  head.insertBefore(previewTag(), head.lastChild);
   return overlay;
 }
 

@@ -25,11 +25,11 @@ import pyarrow as pa
 from deltalake import CommitProperties, DeltaTable, write_deltalake
 from deltalake.exceptions import TableNotFoundError
 
-from .. import delta_profile, delta_read, durable, maintenance
+from .. import delta_profile, delta_read, durable, keep_in_fabric, maintenance
 from ..errors import NotSetUp
 from ..leases import LeaseBusy, LeaseLost, Leases, LocalBackend, check_held, table_key
 from ..retrying import commit_conflict, held_write_message, local_retry, lost_commit, staged_commit_race
-from ..onelake import FileStore, TableRef, storage_options
+from ..onelake import FileStore, TableRef, options_for_checked
 from ..redact import describe
 from .. import delta_history
 
@@ -987,10 +987,14 @@ class OneLakeStore(Store):
         return name
 
     def uri(self, lakehouse: str, schema: str, table: str) -> str:
-        return TableRef(self.workspace_of(lakehouse), self._lakehouse_id(lakehouse), schema, table).uri
+        """A table's address. Every read and write here opens an address from this, so each is checked
+        against the workspaces kept in Fabric (keep_in_fabric) here, and options() needn't be."""
+        uri = TableRef(self.workspace_of(lakehouse), self._lakehouse_id(lakehouse), schema, table).uri
+        keep_in_fabric.check(uri, "read or write a metadata framework table on this PC")
+        return uri
 
     def options(self) -> dict[str, str]:
-        return storage_options(self._token())
+        return options_for_checked(self._token())
 
     def list_files(self, lakehouse: str, pattern: str) -> list[dict[str, Any]]:
         lh = self._lakehouse_id(lakehouse)

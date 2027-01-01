@@ -165,7 +165,7 @@ function agGuide() {
         "), write agent.toml with the project, environments and schedules (", agDoc("configure", "Configure"),
         "), install it as a service on Windows or Linux or run the container (", agDoc("install", "Install"),
         "), then check it shows in this list within a minute of starting (", agDoc("verify-on-your-tenant", "Verify"), ")."]],
-      ["Where this is going", ["Now, an agent per server with its own durable queue, retries and a write lease per table. In Preview and off by default, several agents sharing a schedule and taking over from one that stops reporting (",
+      ["Where this is going", ["Now, an agent per server with its own durable queue, retries and a write lease per table. Off by default, several agents sharing a schedule and taking over from one that stops reporting (",
         agDoc("shared-schedules-preview", "Shared schedules"), "). Agents haven't been run against a live tenant yet."]],
     ],
     anchor: "agents-preview",

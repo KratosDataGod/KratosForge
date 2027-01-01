@@ -167,7 +167,7 @@ notebooks put them. It sets `workflow.commands.notebook`:
 - **More** lists every notebook command the skin didn't place, in the order the app defines them. A skin
   can't hide a command.
 - **labels** rename a command, in 40 characters or fewer. Only a low or moderate command that stays on
-  this PC can be renamed, so Publish to OneLake and Run in Fabric always keep their names. A label can't
+  this PC can be renamed, so Publish to Fabric and Run in Fabric always keep their names. A label can't
   be another command's own name, or a name the skin gives another command (case doesn't matter), so a
   renamed command never reads as a different one.
 - The ids are the notebook's 9 commands: `notebook.run_all`, `notebook.run_cell`,
@@ -188,13 +188,13 @@ What stays the same in every skin:
 - The command bar (Ctrl+K) lists the skin's primary and bar commands first, under the skin's names. A
   command's own name still finds it.
 
-The KratosForge skin places no commands, so its ribbon keeps Run all, Save and Publish to OneLake where
+The KratosForge skin places no commands, so its ribbon keeps Run all, Save and Publish to Fabric where
 they've always been. The three platform skins place them like this:
 
 | Skin | Primary | Beside it |
 | --- | --- | --- |
 | Fabric-familiar | Run all | Run cell, Save |
-| Databricks-familiar | Run all | Run cell, Clear state and run all, Publish to OneLake |
+| Databricks-familiar | Run all | Run cell, Clear state and run all, Publish to Fabric |
 | Snowflake-familiar | Run all | Run, Save |
 
 A skin that breaks these rules is refused with every reason listed, and the skin in use stays on.
@@ -214,7 +214,7 @@ Preview features are shown, and an administrator's policy can lock it.
 | Databricks-familiar | A blue accent, with the active rail item's stripe in the same blue, and Workspace, Recents, New, Catalog and Jobs and pipelines at the top of the rail, with those names, as Databricks developers expect. In Dark color mode it draws with its own dark colors. It follows Databricks' documented layout, not its branding: no Databricks logos or assets. |
 | Snowflake-familiar | A blue accent and light surfaces, with the active rail item's stripe in the same blue, and Worksheets, Data, Load and create and Monitoring at the top of the rail, in that order, with those names, as Snowflake developers expect. It follows Snowflake's documented layout, not its branding: no Snowflake logos or assets. |
 
-Every skin keeps all of KratosForge's pages (local runs, compare local vs cloud, Optimize, shared
+Every skin keeps all of KratosForge's pages (local runs, compare local and cloud runs, Optimize, shared
 services, Learn), at most 8 main pages in the rail, and Settings at the bottom. In a platform skin, KratosForge's own
 pages (Platform, Optimize and Data mesh) sit together under a "KratosForge" label in the rail, so you can
 see what the app adds to the platform you know. Every skin also keeps the same "where it runs" chip

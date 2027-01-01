@@ -102,6 +102,13 @@ AGGREGATES = [
     ("SELECT sum(g), sum(DISTINCT g), count_if(g = 1), typeof(sum(g)), typeof(count_if(g = 1)) FROM t",
      ["bigint", "bigint", "bigint", "string", "string"], [[10, 6, 3, "bigint", "bigint"]]),
     ("SELECT regr_count(g, x) FROM t", ["bigint"], [[4]]),
+    # count_if and regr_count count 0, not NULL, where no row counts: a group, no rows, over a window (WR-923;
+    # these three were run in Spark 3.5.3, ANSI off and on)
+    ("SELECT g, count_if(x > 20), regr_count(g, x), count_if(s > 'z') FROM t GROUP BY g ORDER BY g",
+     ["int", "bigint", "bigint", "bigint"], [[None, 0, 0, 0], [1, 1, 2, 0], [2, 0, 1, 0], [3, 0, 1, 0]]),
+    ("SELECT count_if(x > 0), regr_count(g, x) FROM t WHERE g = 99", ["bigint", "bigint"], [[0, 0]]),
+    ("SELECT g, count_if(s > 'z') OVER (PARTITION BY g) FROM t WHERE g IN (2, 3) ORDER BY g",
+     ["int", "bigint"], [[2, 0], [2, 0], [3, 0]]),
     # NULL groups in ROLLUP, CUBE and GROUPING SETS: grouping() tells a data NULL from a subtotal
     ("SELECT g, sum(x), grouping(g), grouping_id(g) FROM t GROUP BY ROLLUP(g) ORDER BY g, 3",
      ["int", "double", "tinyint", "bigint"],
@@ -214,3 +221,22 @@ def test_docs_list_what_still_differs() -> None:
 ])
 def test_percentile_cont_and_disc_are_named_as_spark(query: str, name: str) -> None:
     assert str(sql.parse(f"SELECT {query} FROM t")[0].expressions[0].alias_or_name) == name
+
+
+@pytest.mark.parametrize("query, want", [
+    ("SELECT g, count_if(x > 20), regr_count(g, x), count_if(s > 'z') FROM t GROUP BY g ORDER BY g",
+     [(None, 0, 0, 0), (1, 1, 2, 0), (2, 0, 1, 0), (3, 0, 1, 0)]),
+    ("SELECT count_if(x > 0), regr_count(g, x) FROM t WHERE g = 99", [(0, 0)]),
+    ("SELECT g, count_if(s > 'z') OVER (PARTITION BY g) FROM t WHERE g IN (2, 3) ORDER BY g", [(2, 0), (2, 0), (3, 0)]),
+])
+def test_databricks_sql_counts_zero_where_no_row_counts(query: str, want: list[tuple]) -> None:
+    """The same on the Databricks SQL cell path (ANSI on), which Spark 3.5.3 answers alike (WR-923)."""
+    from fabric_desktop.engines import local_sql
+    from fabric_desktop.engines.contract import SessionConfig
+    session = local_sql.DuckDBSession(SessionConfig("count_if"))
+    try:
+        session._con.execute(sql.duckdb_sql(sql.parse(_VIEW.replace("CREATE OR REPLACE TEMP VIEW", "CREATE TABLE"),
+                                                      "spark")[0]))
+        assert session._con.sql(session._sql(query, "databricks")).fetchall() == want
+    finally:
+        session.close()

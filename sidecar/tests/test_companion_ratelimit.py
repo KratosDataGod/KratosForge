@@ -5,6 +5,7 @@ from __future__ import annotations
 from fabric_desktop.companion import listener as L
 from fabric_desktop.companion import relay as R
 from fabric_desktop.companion.ratelimit import WINDOW, RateTable
+from tests.cpu_time import gc_paused
 
 
 class Clock:
@@ -28,13 +29,14 @@ def test_100k_new_keys_keep_the_table_at_its_cap_and_a_limited_key_stays_limited
     clock = Clock()
     t = RateTable(2, 4096, clock)
     assert t.allow("phone") and t.allow("phone") and not t.allow("phone")
-    started = time.thread_time()
-    refused = 0
-    for i in range(100_000):
-        refused += not t.allow(f"k{i}")
-        clock.now += 0.0001  # all within one minute: every key is still in its window
-    assert len(t) == 4096 and refused == 100_000 - 4095
-    assert time.thread_time() - started < 5  # CPU on this thread: no check scans the table
+    with gc_paused():
+        started = time.thread_time()
+        refused = 0
+        for i in range(100_000):
+            refused += not t.allow(f"k{i}")
+            clock.now += 0.0001  # all within one minute: every key is still in its window
+        assert len(t) == 4096 and refused == 100_000 - 4095
+        assert time.thread_time() - started < 5  # CPU on this thread: no check scans the table
     assert not t.allow("phone")  # the flood didn't reset it
 
 

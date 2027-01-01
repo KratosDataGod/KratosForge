@@ -137,6 +137,6 @@
   ],
   "review_notes": [
     "Checked on Learn 2026-11-06 (column-level-security): CLS is applied with GRANT on listed columns, roles are preferred to individuals, and the page's example shows SELECT * failing with Msg 230 on the column not granted.",
-    "DENY is left out because its behaviour wasn't checked against a source in this batch."
+    "DENY is left out because its behavior wasn't checked against a source in this batch."
   ]
 }

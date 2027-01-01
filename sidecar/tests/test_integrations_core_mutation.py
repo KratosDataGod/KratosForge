@@ -427,6 +427,13 @@ def test_remaining_is_never_negative_and_counts_down_from_the_timeout():
     assert 9.0 < fresh.remaining() <= 10.0
 
 
+def test_remaining_never_reads_above_the_timeout_when_the_clock_hasnt_moved(monkeypatch):
+    # (started + 10) - started is 10.000000000029104 here: Windows' ~15 ms tick read the same time twice
+    started = 262136.4223085183
+    monkeypatch.setattr(own_time(monkeypatch, core), "monotonic", lambda: started)
+    assert CallContext(Caller("c", "test"), timeout=10, started=started).remaining() == 10.0
+
+
 def test_a_progress_report_goes_to_the_callback():
     seen = []
     ctx = CallContext(Caller("c", "test"), progress=lambda d, t, m: seen.append((d, t, m)))

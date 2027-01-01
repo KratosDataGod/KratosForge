@@ -1,0 +1,18 @@
+/// What-if style parameter: a disconnected table of whole numbers 1 to 8. Put Top N in a single-select slicer. With no single value selected, Top N Value falls back to 3.
+table 'Top N'
+	lineageTag: 20aa2020-1c2d-4e3f-8a4b-000000000030
+
+	measure 'Top N Value' = SELECTEDVALUE('Top N'[Top N], 3)
+		formatString: 0
+		lineageTag: 20aa2020-1c2d-4e3f-8a4b-000000000031
+
+	column 'Top N'
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: [Value]
+		lineageTag: 20aa2020-1c2d-4e3f-8a4b-000000000032
+
+	partition 'Top N' = calculated
+		mode: import
+		source = GENERATESERIES(1, 8, 1)

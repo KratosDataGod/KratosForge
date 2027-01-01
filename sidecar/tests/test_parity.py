@@ -66,7 +66,7 @@ def test_the_databricks_and_snowflake_skins_raise_looks_but_not_workflow_without
 
 def test_a_note_every_area_shares_is_shown_once():
     table = parity.docs_table()
-    assert table.count("Databricks-familiar skin (Preview)") == 1
+    assert table.count("Databricks-familiar skin gives") == 1
     assert "- **Every area, Visual familiarity:** The Databricks-familiar skin" in table
 
 

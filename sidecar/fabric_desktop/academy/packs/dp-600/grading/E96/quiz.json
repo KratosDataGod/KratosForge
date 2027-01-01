@@ -1,0 +1,88 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "What does Query 1 return for Last 3 in 2025-05?",
+      "options": [
+        {
+          "id": "a",
+          "text": "725"
+        },
+        {
+          "id": "b",
+          "text": "665"
+        },
+        {
+          "id": "c",
+          "text": "240"
+        },
+        {
+          "id": "d",
+          "text": "965"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "WINDOW(-2, REL, 0, REL) covers March, April and May: 260 + 165 + 240 = 665.",
+      "source": "https://learn.microsoft.com/dax/window-function-dax"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "What does Query 1 return for Prev in 2025-01?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(blank)"
+        },
+        {
+          "id": "b",
+          "text": "140"
+        },
+        {
+          "id": "c",
+          "text": "360"
+        },
+        {
+          "id": "d",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The relation holds only the six selected months. There's no row before 2025-01 in it, so OFFSET returns an empty table and the measure is blank. It doesn't reach back into 2024.",
+      "source": "https://learn.microsoft.com/dax/offset-function-dax"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "What does Query 1 return for First in 2025-04?",
+      "options": [
+        {
+          "id": "a",
+          "text": "360"
+        },
+        {
+          "id": "b",
+          "text": "165"
+        },
+        {
+          "id": "c",
+          "text": "260"
+        },
+        {
+          "id": "d",
+          "text": "(blank)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "INDEX(1, ...) is the first row of the sorted relation, 2025-01, on every row.",
+      "source": "https://learn.microsoft.com/dax/index-function-dax"
+    }
+  ]
+}

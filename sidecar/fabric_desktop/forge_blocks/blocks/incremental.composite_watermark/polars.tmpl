@@ -1,0 +1,22 @@
+import polars as pl
+
+previous_time = {{last_time|py_ident}}
+previous_id = {{last_id|py_ident}}
+if (previous_time is None) != (previous_id is None):
+    raise ValueError("Set both parts of the previous watermark, or neither on a first run.")
+t, k = pl.col({{time_column|py}}), pl.col({{id_column|py}})
+complete = t.is_not_null() & k.is_not_null()
+after = complete if previous_time is None else complete & ((t > previous_time) | ((t == previous_time) & (k > previous_id)))
+{{output_name|py_ident}} = {{source|py_ident}}.filter(after)
+repeated = {{output_name|py_ident}}.select({{time_column|py}}, {{id_column|py}}).is_duplicated().any()
+if repeated:
+    raise ValueError("Two selected rows have the same time and tie-break value, so the watermark can't tell them apart. Pick a tie-break column that is unique for each time.")
+last = {{output_name|py_ident}}.sort([{{time_column|py}}, {{id_column|py}}], descending=True).head(1)
+newest = (last[{{time_column|py}}][0], last[{{id_column|py}}][0]) if last.height else None
+rows, selected = {{source|py_ident}}.height, {{output_name|py_ident}}.height
+no_watermark = {{source|py_ident}}.filter(~complete).height
+# Save these only after the load and its checks succeed.
+{{next_time_name|py_ident}}, {{next_id_name|py_ident}} = (newest[0], newest[1]) if newest else (previous_time, previous_id)
+{{metrics_name|py_ident}} = {"rows": rows, "selected": selected, "no_watermark": no_watermark,
+    "previous_time": previous_time, "previous_id": previous_id, "next_time": {{next_time_name|py_ident}}, "next_id": {{next_id_name|py_ident}}}
+print({{metrics_name|py_ident}})

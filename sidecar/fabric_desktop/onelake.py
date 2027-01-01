@@ -15,7 +15,7 @@ from urllib.parse import quote, unquote, urlsplit
 
 import requests
 
-from . import http_session, redact
+from . import http_session, keep_in_fabric, redact
 from .paging import Pages
 from .retrying import retry_call, send_with_retry
 
@@ -116,8 +116,18 @@ REQUEST_TIMEOUT = "600s"  # one part: 5 MB in 10 minutes is 8 KB/s
 RETRY_TIMEOUT = "1800s"  # a part's tries, all together: longer than one try, so a timed-out part is tried again
 
 
-def storage_options(token: str) -> dict[str, str]:
-    """delta-rs / object_store options for OneLake with a user bearer token."""
+def storage_options(token: str, uri: str, purpose: str = "read or write a table on this PC") -> dict[str, str]:
+    """delta-rs / object_store options for OneLake with a user bearer token, for ``uri``: a table's,
+    a lakehouse's or a workspace's address. Refused (keep_in_fabric.KeptInFabric) when that workspace's
+    data is kept in Fabric by policy, so every PC-side table read and write passes the same check."""
+    keep_in_fabric.check(uri, purpose)
+    return options_for_checked(token)
+
+
+def options_for_checked(token: str) -> dict[str, str]:
+    """storage_options without the address: only for a caller that checks every address it opens
+    with keep_in_fabric.check itself, such as the metadata framework's store, whose uri() does.
+    tests/test_keep_in_fabric_guard.py lists who may call it, and why."""
     return {"bearer_token": token, "use_fabric_endpoint": "true",
             "timeout": REQUEST_TIMEOUT, "connect_timeout": "30s", "retry_timeout": RETRY_TIMEOUT}
 
@@ -130,11 +140,18 @@ READ_RETRY_TIMEOUT = "60s"
 READ_MAX_RETRIES = "2"
 
 
-def read_storage_options(token: str) -> dict[str, str]:
+def read_storage_options(token: str, uri: str, purpose: str = "read a table on this PC") -> dict[str, str]:
     """storage_options for a small read the person waits on: it fails within about a minute when
     OneLake can't be reached, instead of retrying for up to 30 minutes."""
-    return storage_options(token) | {"timeout": READ_TIMEOUT, "connect_timeout": READ_CONNECT_TIMEOUT,
-                                     "retry_timeout": READ_RETRY_TIMEOUT, "max_retries": READ_MAX_RETRIES}
+    return short_reads(storage_options(token, uri, purpose))
+
+
+def short_reads(options: dict[str, str]) -> dict[str, str]:
+    """``options`` (already checked for their address) with OneLake's short read limits (#1303)."""
+    if "bearer_token" not in options:
+        return options  # a local folder's, in tests and proofs
+    return options | {"timeout": READ_TIMEOUT, "connect_timeout": READ_CONNECT_TIMEOUT,
+                      "retry_timeout": READ_RETRY_TIMEOUT, "max_retries": READ_MAX_RETRIES}
 
 
 _CODE = re.compile(r"[A-Za-z0-9_.]{1,64}")
@@ -398,6 +415,7 @@ class FileStore:
                  max_bytes: int | None = None) -> Path:
         """Download a file to ``dest``. With ``max_bytes``, a file bigger than that stops downloading
         there and raises FileTooBig, and the part written is removed."""
+        keep_in_fabric.check_workspace(workspace_id, "download a file")
         url = item_url(workspace_id, lakehouse_id, path)
         with self._read(url, stream=True, timeout=300) as resp:
             if resp.status_code >= 400:
@@ -418,6 +436,7 @@ class FileStore:
     def read_bytes(self, workspace_id: str, lakehouse_id: str, path: str, length: int | None = None) -> bytes | None:
         """A small file's content, or None when it doesn't exist. With ``length``, only its first
         ``length`` bytes are asked for (a Range request), so peeking at a large file is cheap."""
+        keep_in_fabric.check_workspace(workspace_id, "read a file")
         url = item_url(workspace_id, lakehouse_id, path)
         ranged = {"Range": f"bytes=0-{length - 1}"} if length else None
         resp = self._read(url, extra_headers=ranged, timeout=60)

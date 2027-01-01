@@ -37,6 +37,7 @@ def test_it_removes_every_sign_in_and_token_the_app_keeps_outside_backups():
     assert '-eq "Agent") { continue }' in text
     assert "ProgramData" not in re.sub(r"(?s)<#.*?#>", "", text)
     assert "SupportsShouldProcess" in text and "Close KratosForge first" in text
+    assert "Where-Object SessionId -eq $session" in text, "only a KratosForge in this session blocks it"
     # Deletes never follow links, and only full paths with the expected names are touched.
     assert "Remove-Item -LiteralPath $Path -Recurse -Force } else { Remove-Tree $Path }" in text
     assert text.count("Remove-Item -LiteralPath") == 1, "Remove-Item -Recurse is used only for the registry key"

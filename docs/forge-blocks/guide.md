@@ -118,7 +118,8 @@ fabric-desktop blocks compose clean-customers.json --engine duckdb --out clean.i
 
 Every step is checked before anything is written. Each step's settings are checked as `generate` checks
 them, and each DataFrame a step reads must be in `inputs` or made by an earlier step. Every problem is
-listed by step, and a recipe with any problem writes nothing. `--out` writes a new notebook and never
+listed by step, and a recipe with any problem writes nothing. A step whose own code uses a name
+that a later step reads, such as a DataFrame called `rows`, is refused with the name to change. `--out` writes a new notebook and never
 replaces a file. The notebook starts with a Markdown cell naming the steps and what they need, then each
 block's own cells. Nothing runs. Change `--engine` to write the same steps for DuckDB or PySpark, as long
 as every block has that engine. A step can carry a short `note`, shown in the first cell.

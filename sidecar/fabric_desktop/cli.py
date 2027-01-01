@@ -1415,10 +1415,17 @@ def _blocks_compose(args: argparse.Namespace) -> int:
     from .notebook import to_ipynb
 
     path = Path(args.recipe)
-    if path.stat().st_size > 1024 * 1024:
-        print(f"{path} is larger than 1 MB; a recipe is a short list of block settings.")
+    if not path.is_file():
+        print(f"{path} isn't a file. Check the recipe's path.")
         return 2
-    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    if path.stat().st_size > 1024 * 1024:
+        print(f"{path} is larger than 1 MB. A recipe is a short list of block settings, so check it's the right file.")
+        return 2
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (ValueError, UnicodeDecodeError) as exc:
+        print(f"{path} isn't valid JSON ({exc}). Fix the file and try again.")
+        return 2
     if isinstance(data, dict) and args.engine:
         data["engine"] = args.engine
     try:
@@ -1436,10 +1443,10 @@ def _blocks_compose(args: argparse.Namespace) -> int:
         return 0
     out = Path(args.out)
     if out.suffix != ".ipynb":
-        print("The new notebook's name must end in .ipynb")
+        print("The new notebook's name must end in .ipynb. Add it and try again.")
         return 2
     if out.exists():
-        print(f"{out} already exists; pick a new name")
+        print(f"{out} already exists. Pick a new name.")
         return 2
     write_text(out, json.dumps(to_ipynb(nb["cells"], None), indent=1) + "\n", newline="\n")
     print(f"Created {out}: {len(nb['steps'])} steps for {nb['engine']}. Nothing has run yet.")

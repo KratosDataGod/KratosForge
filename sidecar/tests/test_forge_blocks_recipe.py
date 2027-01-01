@@ -112,3 +112,38 @@ def test_cli_compose_prints_code_or_writes_a_new_notebook(tmp_path, capsys):
     with pytest.raises(SystemExit) as e:
         cli.main(["blocks", "compose", str(path)])
     assert e.value.code == 1 and "step 1:" in capsys.readouterr().out
+    bad = tmp_path / "bad.json"
+    bad.write_text("{not json", encoding="utf-8")
+    with pytest.raises(SystemExit) as e:
+        cli.main(["blocks", "compose", str(bad)])
+    assert e.value.code == 2 and "isn't valid JSON" in capsys.readouterr().out
+    with pytest.raises(SystemExit) as e:
+        cli.main(["blocks", "compose", str(tmp_path / "missing.json")])
+    assert e.value.code == 2 and "isn't a file" in capsys.readouterr().out
+
+
+def _clobber_recipe(engine):
+    # quality.profile's code keeps its own `rows` (Polars, PySpark) and cleansing.deduplicate's keeps its own
+    # `rows` (DuckDB), so a recipe DataFrame called rows is at risk
+    return _recipe(engine, inputs=["orders", "rows"], steps=[
+        {"block": "quality.profile", "config": {"source": "orders"}},
+        {"block": "cleansing.deduplicate", "config": {"source": "rows", "keys": ["id"], "order_column": "ts"}}])
+
+
+@pytest.mark.parametrize("engine", ["polars", "pyspark"])
+def test_a_step_that_would_replace_data_a_later_step_reads_is_refused(engine):
+    with pytest.raises(fr.RecipeError) as e:
+        fr.compose(_clobber_recipe(engine))
+    assert e.value.problems == {"step 1": [
+        ("Its code uses the name rows for its own work, so step 2 would read the wrong rows. "
+        "Give the recipe's input rows another name.")]}
+    renamed = _clobber_recipe(engine)
+    renamed["inputs"] = ["orders", "lines"]
+    renamed["steps"][1]["config"]["source"] = "lines"
+    assert fr.compose(renamed)["warnings"] == []
+
+
+def test_a_step_that_replaces_data_nothing_later_reads_gets_a_note():
+    nb = fr.compose(_clobber_recipe("duckdb"))
+    assert nb["warnings"] == [("Step 2's code uses the name rows for its own work, so after it rows no longer holds "
+                              "the recipe's input.")]

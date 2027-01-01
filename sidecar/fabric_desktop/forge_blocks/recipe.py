@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import ENGINES, MAX_TEXT, configure, generate, get
+from . import ENGINES, MAX_TEXT, _name_steps, configure, generate, get
 from . import render as _render
 
 SCHEMA = "kratosforge/forge-recipe@1"
@@ -124,6 +124,44 @@ def check(recipe: Any) -> tuple[list[dict[str, Any]], dict[str, list[str]], list
     return configs, problems, warnings
 
 
+def _clobbers(recipe: dict[str, Any], generated: list[dict[str, Any]]) -> tuple[dict[str, list[str]], list[str]]:
+    """(problems, warnings) for steps whose code binds, for its own work, a DataFrame name that the recipe's
+    inputs or an earlier step's result hold. When a later step reads that name it would get the scratch
+    value, so that is a problem. Otherwise it is a warning, since cells you add later would see it too."""
+    made: dict[str, str] = {n: "the recipe's input" for n in recipe.get("inputs", [])}
+    read_at: dict[str, list[int]] = {}
+    for i, g in enumerate(generated, start=1):
+        for inp in get(g["block"]).data.get("inputs", []):
+            name = g["config"].get(inp["name"])
+            if inp.get("kind") == "dataframe" and isinstance(name, str):
+                read_at.setdefault(name, []).append(i)
+    problems: dict[str, list[str]] = {}
+    warnings: list[str] = []
+    for i, g in enumerate(generated, start=1):
+        block = get(g["block"])
+        results = {g["config"].get(o["name"]) for o in block.data.get("outputs", [])}
+        code = "\n".join(c["source"] for c in g["cells"] if c["type"] == "code")
+        try:
+            steps, _ = _name_steps(code)
+        except SyntaxError:
+            continue  # the block tests catch code that doesn't parse
+        own = set().union(*(w for _, w, _ in steps)) - results
+        for name in sorted(own & set(made)):
+            later = [j for j in read_at.get(name, []) if j > i]
+            if later:
+                problems.setdefault(f"step {i}", []).append(
+                    f"Its code uses the name {name} for its own work, so step {later[0]} would read the wrong "
+                    f"{name}. Give {made[name]} {name} another name.")
+            else:
+                warnings.append(f"Step {i}'s code uses the name {name} for its own work, so after it {name} "
+                                f"no longer holds {made[name]}.")
+        for o in block.data.get("outputs", []):
+            name = g["config"].get(o["name"])
+            if isinstance(name, str):
+                made[name] = f"step {i}'s result"
+    return problems, warnings
+
+
 def compose(recipe: Any) -> dict[str, Any]:
     """The notebook for a recipe: {"name", "engine", "cells", "steps", "dependencies", "warnings"}.
     Raises RecipeError listing every problem; no cells are written from a recipe with any."""
@@ -132,6 +170,10 @@ def compose(recipe: Any) -> dict[str, Any]:
         raise RecipeError(problems)
     engine = recipe["engine"]
     generated = [generate(s["block"], c, engine) for s, c in zip(recipe["steps"], configs, strict=True)]
+    clobbered, more = _clobbers(recipe, generated)
+    if clobbered:
+        raise RecipeError(clobbered)
+    warnings += more
     dependencies = sorted({d for g in generated for d in g["dependencies"]})
     lines = [f"# {recipe['name']}", ""]
     if recipe.get("description"):

@@ -6711,7 +6711,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     sqlLocal: ["SQL on files on this PC", "Local data projects"],
     semanticView: ["Semantic View files", "Publish the view in Fabric"], ossie: ["Ossie file to TMDL"],
     kfEnvironment: ["KratosForge Environment"], deltaPerTable: ["Each table's own choice"], ucVolumes: ["Unity Catalog volumes on this PC"], ucCatalog: ["Unity Catalog in Workspaces"],
-    dbxCompute: ["Databricks compute"], dbxJobs: ["Databricks job authoring"], sfMonitor: ["Snowflake tasks, dynamic tables and loads"], platformParity: ["Platform parity in Settings"],
+    dbxCompute: ["Databricks compute"], dbxJobs: ["Databricks job authoring"], sfMonitor: ["Snowflake tasks, dynamic tables and loads"], platformParity: ["Platform parity in Settings"], editions: ["Editions"],
     findPlatforms: ["Tables and items on every platform in Find"],
   };
   // A "(Preview)" heading with no id, and the words in its own page that say why.

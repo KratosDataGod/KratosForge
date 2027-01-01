@@ -2158,11 +2158,31 @@ def _rewrite_arrays(statement: exp.Expression) -> None:
 _JSON_CALL = "sf_json_call"
 
 
+def _key_path(text: str) -> str:
+    """DuckDB SQL for the JSON path that reads the one key ``text`` (SQL giving VARCHAR): see _key_path_of."""
+    return (f"(CASE WHEN regexp_full_match({text}, '[0-9]+') THEN '$.\"' || {text} || '\"' "
+            f"ELSE '/' || replace(replace({text}, '~', '~0'), '/', '~1') END)")
+
+
+def _key_path_of(key: str) -> str:
+    """The JSON path that reads the one key ``key`` in DuckDB, whatever it holds. A JSON pointer ('/b.c'), as
+    DuckDB reads '$."*"' as every key and has no path for the empty key; digits alone are '$."2"', as the
+    pointer '/2' would read an array's position 2 too."""
+    if key.isascii() and key.isdigit():
+        return f'$."{key}"'
+    return "/" + key.replace("~", "~0").replace("/", "~1")
+
+
 def _json_extract_calls(tree: exp.Expression) -> None:
     """WR-1075: a GET whose index isn't a literal is written json_extract(v, i), not v -> i. DuckDB binds ->
     by trying its overloads, binding the index again for each, so nested GET(w, GET(w, ...)) took twice as long
     to bind at each level (w[...] 20 deep took 9 s); json_extract binds it once. The answers are the same."""
     for node in reversed(list(tree.find_all(exp.GetExtract))):  # the innermost first
+        key = node.expression
+        if isinstance(key, exp.Literal) and key.is_string:
+            # WR-1386: GET(v, 'b.c') reads the key "b.c", as Snowflake does; sqlglot wrote the path '$.b.c'
+            node.set("expression", exp.Literal.string(_key_path_of(key.name)))
+            node.meta[_JSON_CALL] = True
         if node.meta.get(_JSON_CALL):
             holder = exp.Null()
             node.replace(holder)
@@ -2177,8 +2197,9 @@ def _rewrite_variant_reads(statement: exp.Expression) -> None:
         value = read.this
         index = read.expression
         if isinstance(read, exp.GetExtract) and isinstance(index, exp.Expression) and not (
-                isinstance(index, exp.Literal) and (index.is_string or not index.name.startswith("-"))):
+                isinstance(index, exp.Literal) and (index.is_string or index.name.isdigit())):
             # WR-1075: GET(v, n) with a negative index is NULL in Snowflake; DuckDB's JSON counts from the end
+            # (WR-1386: a fraction, GET(v, 1.2), goes this way too: DuckDB has no json_extract of a DECIMAL)
             holder = exp.Null()
             index.replace(holder)
             # The index is worked out once and read by name: NULLIF holds it twice, so nested reads doubled
@@ -2186,10 +2207,24 @@ def _rewrite_variant_reads(statement: exp.Expression) -> None:
             # key, from a VARCHAR column too): a number or JSON number below 0 becomes NULL, and text is always a
             # key, '-1' too, as in Snowflake. Both tests bind for any type (GREATEST(key, -1) and key < 0 stop
             # DuckDB's binder on a VARCHAR column); typeof is DuckDB's own (_duckdb_typeof).
+            # WR-1386: the index is written as a JSON path, so text is always one key ('b.c', '$x', '*' and ''
+            # too, which DuckDB reads as a path, a wildcard or the whole value when given bare), and JSON or a
+            # DuckDB VARIANT (a Snowflake VARIANT such as w[0]) reads as Snowflake reads it: a JSON string as a key, a JSON number as a
+            # position; DuckDB read JSON 2 as the key "2", so w[w[0]] was NULL.
             once = _duckdb_typeof(cast(exp.Expression, sqlglot.parse_one(
-                "(LIST_TRANSFORM([__sf_value], __sf_index -> CASE WHEN typeof(__sf_index) <> 'VARCHAR' "
-                "AND TRY_CAST(__sf_index AS BIGINT) < 0 THEN NULL ELSE __sf_index END))[1]",
+                "(LIST_TRANSFORM([__sf_value], __sf_index -> CASE "
+                f"WHEN typeof(__sf_index) = 'VARCHAR' THEN {_key_path('CAST(__sf_index AS VARCHAR)')} "
+                "WHEN typeof(__sf_index) IN ('JSON', 'VARIANT') AND json_type(TRY_CAST(__sf_index AS JSON)) = 'VARCHAR' "
+                f"THEN {_key_path('__sf_json_text(TRY_CAST(__sf_index AS JSON))')} "
+                "WHEN typeof(__sf_index) IN ('JSON', 'VARIANT') AND json_type(TRY_CAST(__sf_index AS JSON)) NOT IN "
+                "('UBIGINT', 'BIGINT', 'DOUBLE') THEN NULL "
+                "WHEN TRY_CAST(__sf_index AS BIGINT) < 0 THEN NULL "
+                "ELSE '$[' || CAST(TRY_CAST(__sf_index AS BIGINT) AS VARCHAR) || ']' END))[1]",
                 read="duckdb")))
+            for text in list(once.find_all(exp.Anonymous)):  # written as a call: sqlglot would write ->>
+                if text.name == "__sf_json_text":
+                    text.replace(exp.Anonymous(this="json_extract_string",
+                                               expressions=[text.expressions[0], exp.Literal.string("$")]))
             _swap(once, "__sf_value", index)
             holder.replace(once)
             read.meta[_JSON_CALL] = True  # written as json_extract at the end (_json_extract_calls)
@@ -5094,10 +5129,15 @@ def _rewrite_kind_brackets(statement: exp.Expression) -> None:
         if not isinstance(column, exp.Column) or len(node.expressions) != 1:
             continue
         index = node.expressions[0]
-        if isinstance(index, exp.Literal) or (isinstance(index, exp.Neg) and isinstance(index.this, exp.Literal)):
-            continue  # a number literal is typed, and a string key isn't a place
         kind = column.meta.get(_COLUMN_KIND)
-        if kind == _VARIANT_KIND:
+        if isinstance(index, exp.Literal) and (index.is_string or index.name.isdigit()):
+            continue  # a whole number literal is typed, and a string key isn't a place
+        if kind == _ARRAY_KIND and isinstance(index, exp.Literal):  # a[1.5]: DuckDB takes no DECIMAL index
+            index = exp.Cast(this=index.copy(), to=exp.DataType.build("BIGINT"))  # rounds half away, as Snowflake
+        elif kind != _VARIANT_KIND and (isinstance(index, exp.Literal) or (
+                isinstance(index, exp.Neg) and isinstance(index.this, exp.Literal))):
+            continue
+        if kind == _VARIANT_KIND:  # v[-1] and v[1.5] too (WR-1386): DuckDB's VARIANT stopped on them
             node.replace(exp.GetExtract(this=column, expression=index))
         elif kind == _ARRAY_KIND:  # a negative index is NULL, and the index is read once
             # (a negative index reads element 0, which is NULL; not NULLIF, which holds the index twice)

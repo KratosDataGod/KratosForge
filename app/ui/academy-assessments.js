@@ -182,13 +182,18 @@ async function renderAssessments(container, pack) {
   if (!home || assess.container !== container || !container.isConnected) return;
   assess.home = home;
   assessDraw();
+  // Back to assessments from a result: focus goes to the Assessments tab instead of being left on nothing.
+  if (assess.focusHome) document.querySelector(".page.academy .subtabs [role=tab][aria-selected=true]")?.focus();
+  assess.focusHome = false;
 }
 
 function assessDraw() {
   const root = assess.container;
   if (!root) return;
   const body = { home: assessHome, exam: assessExam, review: assessReview, results: assessResults, answers: assessAnswers }[assess.mode] || assessHome;
+  const held = assessHeldButton(root);
   fill(root, h("div", { class: "assess" }, body()));
+  assessRefocus(root, held);
   if (assess.announce) announce(assess.announce);  // the page's polite status region (motion.js)
   assess.announce = "";
   if (assess.mode === "exam") {
@@ -197,6 +202,27 @@ function assessDraw() {
     if (focus && assess.focusNext) focus.focus();
   }
   assess.focusNext = false;
+  assess.drawn = assess.mode;
+}
+
+// Review, results and answers redraw the whole tab. A button pressed from the keyboard that is still there
+// afterwards (a Show filter, Previous or Next) keeps focus; when the view changes (Review and finish, Finish
+// exam, See answers and why, Back to results), focus goes to the new view's heading. Exam mode puts focus
+// where it wants on its own (data-assess-focus and assessGo).
+const ASSESS_HEADS = ["review", "results", "answers"];
+function assessHeldButton(root) {
+  const el = document.activeElement;
+  return el && root.contains(el) && el.matches("button") ? { mode: assess.drawn, label: el.textContent } : null;
+}
+
+function assessRefocus(root, held) {
+  if (!ASSESS_HEADS.includes(assess.mode)) return;
+  if (held && held.mode === assess.mode) {
+    const same = [...root.querySelectorAll("button")].filter((b) => b.textContent === held.label && !b.disabled);
+    const pick = same.length === 1 ? same[0] : root.querySelector(".assess-qfoot button:not(:disabled)");
+    if (pick) return pick.focus();
+  }
+  if (assess.drawn !== assess.mode && assess.drawn) root.querySelector("[data-assess-head]")?.focus();
 }
 
 function assessNotice(text) {
@@ -746,7 +772,7 @@ function assessReview() {
       h("button", { type: "button", "aria-pressed": assess.filter === id ? "true" : "false", onclick: () => { assess.filter = id; assessDraw(); } }, label)));
   const time = v.minutes ? `${assessClock(v.elapsed)} used of ${assessClock(v.minutes * 60)}` : `${assessClock(v.elapsed)} used`;
   return [
-    h("div", { class: "assess-head" }, h("h2", {}, assess.timeUp ? "Time is up" : "Review before finishing"),
+    h("div", { class: "assess-head" }, h("h2", { tabindex: "-1", "data-assess-head": "" }, assess.timeUp ? "Time is up" : "Review before finishing"),
       h("div", { class: "row" },
         assess.timeUp ? null : btn("Back to questions", null, () => assessGo(assess.cur), "tool outline"),
         btn("Finish exam", null, () => assessFinish(), "tool primary"))),
@@ -794,7 +820,7 @@ function assessResults() {
   return [
     h("div", { class: "assess-headline card" },
       h("div", {}, h("div", { class: "muted-text small" }, `${r.label} · ${r.title}`),
-        h("div", { class: "assess-big" }, `${assessPoints(r.correct)} of ${r.total} `, h("span", { class: "muted-text" }, `(${r.percent}%)`))),
+        h("div", { class: "assess-big", role: "heading", "aria-level": "2", tabindex: "-1", "data-assess-head": "" }, `${assessPoints(r.correct)} of ${r.total} `, h("span", { class: "muted-text" }, `(${r.percent}%)`))),
       h("p", { class: "muted-text small assess-headline-note" }, `Not ${r.vendor ? `a ${r.vendor}` : "the vendor's"} score, not a scaled score and not a prediction of passing. It shows which objectives your answers were strong or weak on in this ${r.kind === "practice" ? "practice exam" : "assessment"}. ${time}`),
       h("div", { class: "row wrap" },
         btn("See answers and why", null, () => assessOpenAnswers(), "tool primary"),
@@ -820,7 +846,7 @@ function assessResults() {
 }
 
 function assessHomeAgain() {
-  Object.assign(assess, { mode: "home", view: null, result: null, answers: null });
+  Object.assign(assess, { mode: "home", view: null, result: null, answers: null, focusHome: true });
   render();
 }
 
@@ -844,7 +870,7 @@ function assessAnswers() {
   const switcher = h("div", { class: "assess-switch", role: "group", "aria-label": "Show" },
     [["wrong", `Wrong or not answered (${wrong.length})`], ["flagged", `Flagged (${flagged.length})`], ["all", `All ${all.length}`]].map(([id, label]) =>
       h("button", { type: "button", "aria-pressed": assess.answersFilter === id ? "true" : "false", onclick: () => { assess.answersFilter = id; assess.answerAt = 0; assessDraw(); } }, label)));
-  const head = h("div", { class: "assess-head" }, h("h2", {}, "Answers and why"), btn("Back to results", null, () => { assess.mode = "results"; assessDraw(); }, "tool outline"));
+  const head = h("div", { class: "assess-head" }, h("h2", { tabindex: "-1", "data-assess-head": "" }, "Answers and why"), btn("Back to results", null, () => { assess.mode = "results"; assessDraw(); }, "tool outline"));
   if (!it) return [head, switcher, h("p", { class: "muted-text" }, "Nothing to show here.")];
   return [head, switcher,
     h("section", { class: "assess-qpanel card", "aria-labelledby": "assess-ans-stem" },

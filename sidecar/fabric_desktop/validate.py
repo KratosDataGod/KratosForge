@@ -34,6 +34,14 @@ LIMITS = ["Code checks read the code; they can't see names or calls built at run
           ("Outside the lakehouse's tables, a clean run does what the code does (files on this PC, network calls); "
           "the ones the code checks find are listed before it starts.")]
 
+# Packages that work only inside Fabric: reported as such, not as a package this PC is missing.
+# Semantic link is in Fabric's runtime 1.2 and later; semantic-link-labs isn't, and needs semantic link.
+FABRIC_ONLY = {
+    "sempy": ("Semantic link (sempy) connects to semantic models through Fabric, so it works only there. "
+              "Fabric's runtime 1.2 and later already has it."),
+    "sempy_labs": ("semantic-link-labs needs semantic link (sempy), which works only in Fabric. Fabric doesn't "
+                   "include it, so install it in the notebook with %pip install semantic-link-labs."),
+}
 _MAGIC_PIP = re.compile(r"^\s*[%!](pip|conda)\b", re.M)
 _NAME_ERROR = re.compile(r"name '([A-Za-z_]\w*)' is not defined")
 
@@ -126,6 +134,11 @@ def check(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None, runs_on
         if m["optional"]:
             continue
         first = m["cells"][0]
+        if m["module"] in FABRIC_ONLY:
+            out.append(finding("error" if runs_on == "pc" else "info" if runs_on == "fabric" else "warning", "fabric_only",
+                               f"{m['module']} runs only in Fabric", FABRIC_ONLY[m["module"]],
+                               "" if runs_on == "fabric" else "Set Runs on to Fabric.", first, cells))
+            continue
         if m["pc"]["status"] == "missing":
             out.append(finding("error" if runs_on != "fabric" else "info", "package_missing_pc",
                                f"{m['module']} isn't installed on this PC", m["pc"].get("text", ""),

@@ -1,0 +1,66 @@
+// T43 test 03: one product, one category, one store and one month
+// TREATAS applies a list of values as a filter on a model column.
+// CALCULATETABLE returns the Sales rows left after a filter.
+// Margin % for Rain Jacket is 70 / 180 = 0.38889, so 0.3889 is within the tolerance.
+// Margin % for January 2025 is 160 / 420 = 0.38095, so 0.3810 is within the tolerance.
+DEFINE
+	VAR Tol = 0.0001
+	VAR TrailShoe = TREATAS({"Trail Shoe"}, 'Product'[Product])
+	VAR RainJacket = TREATAS({"Rain Jacket"}, 'Product'[Product])
+EVALUATE
+UNION(
+	ROW(
+		"Test", "Sales Amount for Trail Shoe",
+		"Expected", 240,
+		"Actual", CALCULATE([Sales Amount], TrailShoe),
+		"Pass", ABS(CALCULATE([Sales Amount], TrailShoe) - 240) <= Tol
+	),
+	ROW(
+		"Test", "Margin % for Trail Shoe",
+		"Expected", 0.375,
+		"Actual", CALCULATE([Margin %], TrailShoe),
+		"Pass", ABS(CALCULATE([Margin %], TrailShoe) - 0.375) <= Tol
+	),
+	ROW(
+		"Test", "Margin % for Rain Jacket",
+		"Expected", 0.3889,
+		"Actual", CALCULATE([Margin %], RainJacket),
+		"Pass", ABS(CALCULATE([Margin %], RainJacket) - 0.3889) <= Tol
+	),
+	ROW(
+		"Test", "Sales rows for Trail Shoe",
+		"Expected", 1,
+		"Actual", COUNTROWS(CALCULATETABLE('Sales', TrailShoe)),
+		"Pass", COUNTROWS(CALCULATETABLE('Sales', TrailShoe)) = 1
+	),
+	ROW(
+		"Test", "Sales rows for category Outdoor",
+		"Expected", 2,
+		"Actual", COUNTROWS(CALCULATETABLE('Sales', 'Product'[Category] = "Outdoor")),
+		"Pass", COUNTROWS(CALCULATETABLE('Sales', 'Product'[Category] = "Outdoor")) = 2
+	),
+	ROW(
+		"Test", "Order Count for category Outdoor",
+		"Expected", 1,
+		"Actual", CALCULATE([Order Count], 'Product'[Category] = "Outdoor"),
+		"Pass", CALCULATE([Order Count], 'Product'[Category] = "Outdoor") = 1
+	),
+	ROW(
+		"Test", "Sales Amount for store Market Square",
+		"Expected", 260,
+		"Actual", CALCULATE([Sales Amount], 'Store'[Store] = "Market Square"),
+		"Pass", ABS(CALCULATE([Sales Amount], 'Store'[Store] = "Market Square") - 260) <= Tol
+	),
+	ROW(
+		"Test", "Sales Amount for Unknown product",
+		"Expected", 60,
+		"Actual", CALCULATE([Sales Amount], 'Product'[Product] = "Unknown"),
+		"Pass", ABS(CALCULATE([Sales Amount], 'Product'[Product] = "Unknown") - 60) <= Tol
+	),
+	ROW(
+		"Test", "Margin % for January 2025",
+		"Expected", 0.3810,
+		"Actual", CALCULATE([Margin %], 'Date'[Year] = 2025, 'Date'[Month Number] = 1),
+		"Pass", ABS(CALCULATE([Margin %], 'Date'[Year] = 2025, 'Date'[Month Number] = 1) - 0.3810) <= Tol
+	)
+)

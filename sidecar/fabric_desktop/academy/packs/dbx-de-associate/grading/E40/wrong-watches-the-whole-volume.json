@@ -1,0 +1,49 @@
+{
+  "_about": "A model of two Lakeflow Jobs jobs' settings as JSON, in the shape the Jobs API uses. Each job has tasks, and a schedule or a trigger. trigger.file_arrival has url, min_time_between_triggers_seconds and wait_after_last_change_seconds; trigger.table_update has table_names, condition, min_time_between_triggers_seconds and wait_after_last_change_seconds. The needs block says what the team wants; it isn't part of the jobs.",
+  "needs": {
+    "orders_ingest": "Start when the partner's files land in the volume path /Volumes/main/landing/orders/incoming/. The files come in a burst over about 5 minutes: start only once 5 minutes have passed with no new file. Never start more often than once every 10 minutes. Drop the every-5-minutes schedule: it starts runs when nothing has arrived.",
+    "gold_refresh": "Start only when both main.silver.orders and main.silver.customers have been updated."
+  },
+  "jobs": {
+    "orders_ingest": {
+      "name": "orders_ingest",
+      "tasks": [
+        {
+          "task_key": "ingest",
+          "notebook_task": {
+            "notebook_path": "/Workspace/Shared/orders/ingest_files"
+          }
+        }
+      ],
+      "trigger": {
+        "pause_status": "UNPAUSED",
+        "file_arrival": {
+          "url": "/Volumes/main/landing/orders/",
+          "min_time_between_triggers_seconds": 600,
+          "wait_after_last_change_seconds": 300
+        }
+      }
+    },
+    "gold_refresh": {
+      "name": "gold_refresh",
+      "tasks": [
+        {
+          "task_key": "build_gold",
+          "notebook_task": {
+            "notebook_path": "/Workspace/Shared/orders/build_gold"
+          }
+        }
+      ],
+      "trigger": {
+        "pause_status": "UNPAUSED",
+        "table_update": {
+          "table_names": [
+            "main.silver.orders",
+            "main.silver.customers"
+          ],
+          "condition": "ALL_UPDATED"
+        }
+      }
+    }
+  }
+}

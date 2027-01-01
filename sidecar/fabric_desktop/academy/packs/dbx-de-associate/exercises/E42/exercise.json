@@ -1,0 +1,174 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "repair.json",
+  "reset": "Reset puts the original repair.json back.",
+  "id": "E42",
+  "title": "Broken: a nightly job fails at task 3; repair only what failed",
+  "objectives": [
+    "4.1",
+    "4.2"
+  ],
+  "mode": "troubleshoot",
+  "minutes": 25,
+  "prerequisites": [
+    "E36"
+  ],
+  "objective_text": "Implement control flows, such as retries and conditional tasks for branching and looping, in Lakeflow Jobs.",
+  "scenario": "orders_nightly failed last night: transform_orders timed out and the two tasks after it never started, so there is no morning report. The on-call engineer drafted a repair that reruns all five tasks, which would load the day's orders and customers into bronze twice, and would hit the same timeout. Fix the job and the repair request so only what failed runs again, and finishes.",
+  "fault": {
+    "summary": "transform_orders' 15-minute timeout is too short since the data doubled, and the drafted repair reruns every task.",
+    "symptom": "Last night transform_orders timed out and build_gold and publish_report never ran; the drafted repair would reload bronze and time out again.",
+    "planted": "job.tasks transform_orders has timeout_seconds 900, and repair.rerun_tasks lists all five tasks, including the two ingest tasks that succeeded and append to bronze."
+  },
+  "engine_label": "A model of a Lakeflow Jobs job definition, checked on this PC",
+  "verifies": [
+    "Your repair request reruns the failed task and the tasks it held up, and none that succeeded, and the job's timeout is raised first so the repair can finish, using the fields of the Jobs API's repair request, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the job runs or saves: no workspace, cluster or warehouse is used here, the notebooks, queries and pipelines it names don't exist on this PC, and only the fields this exercise is about are checked.",
+    "What a repair does to data the failed run had already written: each rerun task starts from the beginning."
+  ],
+  "expected": {
+    "description": "repair: run_id 7781204, rerun_tasks transform_orders, build_gold and publish_report (no ingest task, no rerun_all_failed_tasks); transform_orders.timeout_seconds between 1800 and 7200; the task graph unchanged."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "The repair reruns the task that failed and the two it held up, and nothing that succeeded.",
+      "fail": "The repair reruns the wrong tasks.",
+      "rules": [
+        {
+          "path": "repair.run_id",
+          "equals": 7781204,
+          "why": "A repair names the run to repair: last night's run."
+        },
+        {
+          "path": "repair.rerun_tasks",
+          "contains": "transform_orders",
+          "why": "transform_orders is the task that failed."
+        },
+        {
+          "path": "repair.rerun_tasks",
+          "contains": "build_gold",
+          "why": "build_gold never ran. List every task that didn't succeed: the failed task and the tasks downstream of it."
+        },
+        {
+          "path": "repair.rerun_tasks",
+          "contains": "publish_report",
+          "why": "publish_report never ran. List every task that didn't succeed: the failed task and the tasks downstream of it."
+        },
+        {
+          "path": "repair.rerun_tasks",
+          "not_contains": "ingest_orders",
+          "why": "ingest_orders succeeded. A rerun starts the task from the beginning, so its append would load the day twice."
+        },
+        {
+          "path": "repair.rerun_tasks",
+          "not_contains": "ingest_customers",
+          "why": "ingest_customers succeeded. A rerun starts the task from the beginning, so its append would load the day twice."
+        },
+        {
+          "path": "repair.rerun_all_failed_tasks",
+          "absent": true,
+          "why": "rerun_tasks and rerun_all_failed_tasks can't be used together."
+        },
+        {
+          "path": "repair.latest_repair_id",
+          "absent": true,
+          "why": "latest_repair_id is needed only from the second repair of a run on; this is the first."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "transform_orders has a timeout it can finish in, and the repair will use it.",
+      "fail": "transform_orders would time out again in the repair.",
+      "rules": [
+        {
+          "path": "job.tasks.2.task_key",
+          "equals": "transform_orders",
+          "why": "This check reads transform_orders as the third task, as in the starter. Keep the tasks in that order."
+        },
+        {
+          "path": "job.tasks.2.timeout_seconds",
+          "min": 1800,
+          "max": 7200,
+          "why": "A repair reruns tasks with the job's current settings, so raise the timeout first. The task now takes up to 25 minutes: give it at least 30 minutes (1800 seconds), and keep a timeout (no more than 2 hours) so a hang is still stopped."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The task graph is as it was.",
+      "fail": "The fix changed the task graph; don't add, remove or rewire tasks before a repair.",
+      "rules": [
+        {
+          "path": "job.tasks",
+          "count": 5
+        },
+        {
+          "path": "job.tasks.2.depends_on",
+          "count": 2,
+          "why": "Databricks says not to add or remove tasks or change dependencies before you repair a run."
+        },
+        {
+          "path": "job.tasks.2.depends_on",
+          "count": 1,
+          "where": {
+            "task_key": "ingest_orders"
+          }
+        },
+        {
+          "path": "job.tasks.2.depends_on",
+          "count": 1,
+          "where": {
+            "task_key": "ingest_customers"
+          }
+        },
+        {
+          "path": "job.tasks",
+          "count": 1,
+          "where": {
+            "task_key": "build_gold",
+            "depends_on": [
+              {
+                "task_key": "transform_orders"
+              }
+            ]
+          }
+        },
+        {
+          "path": "job.tasks",
+          "count": 1,
+          "where": {
+            "task_key": "publish_report",
+            "depends_on": [
+              {
+                "task_key": "build_gold"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "explanation": "A repair run reruns only the unsuccessful tasks of a run and the tasks that depend on them; tasks that succeeded are not run again. That matters here because each rerun task starts from the beginning: rerunning the two ingest tasks would append the same day to bronze a second time. In the repair request, rerun_tasks lists the task keys to rerun (it can't be combined with rerun_all_failed_tasks), and latest_repair_id is needed only from the second repair of a run on. A repair reruns tasks with the job's current settings, so fix the cause first: transform_orders now takes up to 25 minutes against a 15-minute timeout. Don't add, remove or rewire tasks before repairing.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/jobs/repair-job-failures",
+    "https://docs.databricks.com/api/jobs/v2/repair",
+    "https://docs.databricks.com/api/jobs/v2/create-job"
+  ],
+  "hints": [
+    "Which tasks succeeded last night? What would happen if they ran again?",
+    "List in rerun_tasks the task that failed and every task that never started because of it.",
+    "A repair uses the job's current settings. What made transform_orders fail, and what setting fixes it?",
+    "Change timeout_seconds and the repair request, nothing else."
+  ]
+}

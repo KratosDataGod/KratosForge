@@ -165,6 +165,11 @@ def test_a_delta_table_keeps_its_own_checks(engine):
     "DELETE dbo.tgt FROM dbo.src s WHERE dbo.tgt.id = s.id",
     "DELETE t FROM dbo.tgt t RIGHT JOIN dbo.src s ON t.id = s.id",
     "DELETE t FROM dbo.tgt AS t WHERE t.id = 2",
+    # WR-1034 (mutation batch 872): a quoted [top] is an alias, not TOP (n), so it is refused too
+    "DELETE [top] FROM dbo.tgt AS [top] JOIN dbo.src AS s ON s.id = [top].id",
+    "DELETE [TOP] FROM dbo.tgt AS [TOP]",
+    "DELETE [Top] FROM dbo.tgt AS [Top] WHERE [Top].id = 2",
+    'DELETE "top" FROM dbo.tgt AS "top"',
 ])
 def test_a_delete_with_a_second_from_is_refused_and_changes_nothing(engine, sql):
     """WR-1031: statements/delete-transact-sql (read 2026-12-19): "the FROM clause cannot be specified in a DELETE

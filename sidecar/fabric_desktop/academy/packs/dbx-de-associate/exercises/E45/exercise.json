@@ -1,0 +1,92 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E45",
+  "version": 1,
+  "status": "draft",
+  "title": "Broken: a merge conflict committed into a notebook source file",
+  "objectives": ["5.1"],
+  "objective_text": "Recognise a merge conflict in a notebook saved as a source file, resolve it so both changes survive, and finish the merge on the feature branch.",
+  "scenario": "Sam's pull request for feature/dedupe said it was behind main, so Sam merged main into the branch from the Git folder and committed. Since then the clean_orders notebook on the branch fails on its first code cell with a syntax error, and the reviewer has asked for it to be fixed before the pull request can be merged.",
+  "difficulty": 2,
+  "minutes": 20,
+  "mode": "troubleshoot",
+  "class": "local_verified",
+  "adapter": "git_lab",
+  "engine_label": "Git on this PC, in a repository made for this exercise",
+  "lesson": "lesson.md",
+  "starter": "session.git",
+  "files": ["clean-orders-v1.py", "clean-orders-dedupe.py", "clean-orders-main.py"],
+  "repo": {
+    "commits": [
+      {"branch": "main", "message": "Add the clean_orders notebook",
+       "files": {"notebooks/clean_orders.py": "clean-orders-v1.py"}},
+      {"branch": "feature/dedupe", "from": "main", "message": "Drop duplicate orders",
+       "files": {"notebooks/clean_orders.py": "clean-orders-dedupe.py"}},
+      {"branch": "main", "message": "Filter out test orders",
+       "files": {"notebooks/clean_orders.py": "clean-orders-main.py"}}
+    ],
+    "head": "feature/dedupe"
+  },
+  "datasets": [],
+  "fault": {
+    "summary": "Both branches changed the same line of the notebook, so the merge stopped on a conflict, and the conflict markers were committed as if they were code.",
+    "symptom": "notebooks/clean_orders.py on feature/dedupe holds <<<<<<<, ======= and >>>>>>> lines, so its first code cell is a syntax error.",
+    "planted": "The session runs git add -A and git commit straight after a merge that stopped on a conflict, without editing the file."
+  },
+  "required": [
+    "feature/dedupe has main merged in, with the merge finished and nothing left uncommitted.",
+    "notebooks/clean_orders.py on feature/dedupe keeps main's test-order filter and the branch's dropDuplicates([\"order_id\"]), with no conflict markers.",
+    "The notebook keeps its first line and its cell separators; main is unchanged."
+  ],
+  "expected": {"description": "feature/dedupe's notebook reads bronze.orders, filters out test orders and drops duplicate order_ids, in three cells, with no markers."},
+  "verifies": [
+    "Your Git session, run with Git on this PC, leaves feature/dedupe with main merged in, the merge finished, and a notebook source file that keeps both changes and its cells, with no conflict markers. main is untouched."
+  ],
+  "does_not_verify": [
+    "The Git folder's conflict screen in a Databricks workspace (Mark As Resolved, Continue Merge, Abort): here you resolve with Git directly on the same source file.",
+    "That the notebook runs: only its text is checked."
+  ],
+  "validation": [
+    {"kind": "repo_matches", "fail": "The merge of main into feature/dedupe isn't finished.",
+     "pass": "feature/dedupe has main merged in, and the merge is finished.",
+     "rules": [
+       {"clean": true, "why": "A merge isn't done until its result is committed."},
+       {"head": "feature/dedupe", "why": "The fix belongs on the pull request's branch."},
+       {"ancestor": "main", "of": "feature/dedupe", "why": "The pull request has to include main's latest commit."}
+     ]},
+    {"kind": "repo_matches", "fail": "The notebook on feature/dedupe doesn't keep both changes cleanly.",
+     "pass": "The notebook keeps the test-order filter and the dedupe, in its cells, with no markers.",
+     "rules": [
+       {"conflict_markers": false, "why": "Conflict markers are Git's notes to you, not code."},
+       {"file": "notebooks/clean_orders.py", "ref": "feature/dedupe", "contains": "where(\"status <> 'test'\")",
+        "why": "main's test-order filter must survive the merge."},
+       {"file": "notebooks/clean_orders.py", "ref": "feature/dedupe", "contains": "dropDuplicates([\"order_id\"])",
+        "why": "The branch's own change must survive the merge."},
+       {"file": "notebooks/clean_orders.py", "ref": "feature/dedupe", "contains": "# Databricks notebook source"},
+       {"file": "notebooks/clean_orders.py", "ref": "feature/dedupe", "contains": "# COMMAND ----------\n\norders = ",
+        "why": "Keep the cell separators: the read is a cell of its own."}
+     ]},
+    {"kind": "repo_matches", "fail": "main changed; the fix belongs on feature/dedupe until the pull request is merged.",
+     "pass": "main is as it was.",
+     "rules": [
+       {"file": "notebooks/clean_orders.py", "ref": "main", "not_contains": "dropDuplicates"}
+     ]}
+  ],
+  "hints": [
+    "Run the session and look at the notebook after the merge: git status names the conflicted file, and git diff shows the two versions of the line.",
+    "Between <<<<<<< and ======= is your branch's line; between ======= and >>>>>>> is main's. Neither is right alone.",
+    "Replace the git add -A line with a write block that holds the whole notebook as it should end up: one read line with both .where(...) and .dropDuplicates(...).",
+    "Then git add the file and git commit to finish the merge. -X ours or -X theirs would drop one side's change; git merge --abort leaves the branch behind main."
+  ],
+  "explanation": "Git merges changes on different lines by itself, but when both branches change the same line it stops and writes both versions into the file between conflict markers. The merge isn't finished until someone edits the file into its intended state and commits. Committing straight away, as the session did, records the markers as code, so the notebook's cell no longer parses. The fix keeps both intentions on the one line, main's filter and the branch's dedupe, keeps the notebook's first line and cell separators, and commits the merge on the feature branch. Picking a side with -X ours or -X theirs silently drops the other change, and aborting leaves the pull request behind main.",
+  "troubleshooting": [
+    "The notebook still has <<<<<<< lines: the file was committed without being edited after the merge.",
+    "The test-order filter is gone: the merge took your branch's side (-X ours).",
+    "The dedupe is gone: the merge took main's side (-X theirs).",
+    "main isn't in feature/dedupe: the merge was aborted.",
+    "The merge isn't finished: git add the resolved file and git commit."
+  ],
+  "remediation": ["https://docs.databricks.com/aws/en/repos/git-operations-with-repos",
+                  "https://docs.databricks.com/aws/en/notebooks/notebook-export-import"],
+  "reset": "Reset rebuilds the repository from the exercise's history and puts Sam's session back."
+}

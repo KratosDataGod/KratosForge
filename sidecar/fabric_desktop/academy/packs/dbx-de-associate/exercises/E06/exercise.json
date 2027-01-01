@@ -1,0 +1,70 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E06",
+  "version": 1,
+  "status": "draft",
+  "title": "Local files to bronze with an explicit schema and provenance columns",
+  "objectives": ["2.1"],
+  "objective_text": "Ingest CSV files into a bronze Delta table incrementally, with an explicit schema and provenance columns that say where each row came from.",
+  "scenario": "The tills drop a CSV of orders into a landing folder every day. Last month a schema guess turned store 007 into 7 and the regional report lost a store. Audit also asked which run loaded each row. Build the bronze load so the types are fixed, every row carries its source system and load id, and a rerun doesn't load a file twice.",
+  "difficulty": 2,
+  "minutes": 20,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "pyspark_lab",
+  "engine_label": "DuckDB's PySpark API on this PC (not Apache Spark), with streams run as availableNow",
+  "setup": "setup.sql",
+  "starter": "starter.py",
+  "lesson": "lesson.md",
+  "files": ["orders-2026-03-01.csv", "orders-2026-03-02.csv"],
+  "files_folder": "landing/orders",
+  "datasets": [
+    {"name": "Files/landing/orders", "rows": 5, "size": "small", "seeded": "two fixed CSV files with a header row"},
+    {"name": "ops.load_context", "rows": 1, "size": "small", "seeded": "fixed values in setup.sql"}
+  ],
+  "starting_environment": "Two CSV files in Files/landing/orders, a one-row ops.load_context table with this run's source system and load id, and a starter answer.py.",
+  "required": [
+    "Read the files with an explicit schema: order_id INT, store STRING, amount DECIMAL(10,2), ordered_at TIMESTAMP. The files have a header row.",
+    "Read them as a stream with trigger(availableNow=True) and a checkpoint folder that stays the same from run to run.",
+    "Add _source_system and _load_id from ops.load_context; don't type the values in.",
+    "Append to bronze.orders with order_id, store, amount, ordered_at, _source_system, _load_id, so a rerun loads no file twice."
+  ],
+  "expected": {"description": "bronze.orders has 5 rows, stores 007, 012 and 031 as text, order 3 with a NULL amount, and every row tagged pos-eu and run-20260302-01."},
+  "verifies": [
+    "Your PySpark loads the landing files with the right types and provenance columns, on the exercise data and with a run context you haven't seen, on this PC.",
+    "Running it again loads no file twice."
+  ],
+  "does_not_verify": [
+    "It doesn't run Auto Loader (format cloudFiles), schema inference or schema evolution, and it doesn't read a Unity Catalog volume: the files are in the exercise's Files folder.",
+    "It doesn't add the file's own name or path. On Databricks, the hidden _metadata column gives _metadata.file_name and _metadata.file_path; this PC's stream doesn't have it.",
+    "New files arriving between runs: the files are fixed, so the second run finds nothing new.",
+    "It doesn't run on Apache Spark or in a Databricks workspace."
+  ],
+  "validation": [
+    {"kind": "result_matches", "table": "bronze.orders", "data": "practice", "weight": 2, "required": true},
+    {"kind": "result_matches", "table": "bronze.orders", "data": "hidden", "weight": 2, "required": true},
+    {"kind": "table_shape", "table": "bronze.orders",
+     "columns": {"order_id": "INTEGER", "store": "VARCHAR", "amount": "DECIMAL(10,2)", "ordered_at": "TIMESTAMP",
+                 "_source_system": "VARCHAR", "_load_id": "VARCHAR"},
+     "unique": ["order_id"], "not_null": ["order_id", "store", "_source_system", "_load_id"], "weight": 1, "required": true},
+    {"kind": "idempotent", "table": "bronze.orders", "weight": 1, "required": true,
+     "fail": "Running your code again loaded the files again. Keep checkpointLocation the same folder on every run."}
+  ],
+  "hints": [
+    "Build a StructType with one StructField per column, and pass it with .schema(schema). StringType keeps 007 as 007.",
+    "With a schema and no header option, the header line is read as an order and order_id can't be read as a number. Add .option(\"header\", \"true\").",
+    "ctx[\"load_id\"] is this run's id. F.lit(ctx[\"load_id\"]) adds it to every row; a typed-in value is wrong on the next run.",
+    "spark.readStream.format(\"csv\")...load(\"Files/landing/orders\") then .writeStream.option(\"checkpointLocation\", \"Files/checkpoints/bronze_orders\").trigger(availableNow=True).toTable(\"bronze.orders\")."
+  ],
+  "explanation": "Bronze should keep the source's values faithfully, so give the reader the schema instead of letting it guess: a guess reads store 007 as the number 7 and money as a floating-point number. Provenance columns record where each row came from. Here the source system and load id come from the run's context, as a job passes them in parameters, so they change with every run and must never be typed in. On Databricks you would usually add _metadata.file_name too. Reading the folder as a stream with trigger(availableNow=True) takes every file not yet taken and stops, and the checkpoint remembers which files those were, so a rerun loads nothing twice.",
+  "troubleshooting": [
+    "store shows 7 instead of 007: the schema was inferred, or store is an integer. Make it StringType.",
+    "The run fails converting 'order_id': the header row was read as data. Set header to true.",
+    "amount is DOUBLE: use DecimalType(10, 2) for money.",
+    "The second run doubles bronze.orders: the checkpoint folder changes between runs.",
+    "Rows you haven't seen have the wrong load id: read it from ops.load_context."
+  ],
+  "remediation": ["https://docs.databricks.com/aws/en/ingestion/file-metadata-column"],
+  "reset": "Reset removes bronze.orders and the checkpoint, rebuilds ops.load_context and puts the starter back.",
+  "cleanup": "Everything lives in this exercise's folder on this PC; Reset or removing the exercise deletes it. Nothing is created in any workspace."
+}

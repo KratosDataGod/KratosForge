@@ -1,0 +1,210 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "uc.json",
+  "reset": "Reset puts the original uc.json back.",
+  "id": "E59",
+  "title": "Managed and external tables: create, alter, drop, convert",
+  "objectives": [
+    "7.1"
+  ],
+  "mode": "guided",
+  "minutes": 25,
+  "difficulty": 2,
+  "prerequisites": [],
+  "objective_text": "Differentiate between managed and external tables in Unity Catalog and perform basic operations (create, modify, delete, and convert between managed and external tables) on them.",
+  "scenario": "The retail team is setting up the retail.sales schema in Unity Catalog. One new table only Databricks uses, one table over files a partner's tool writes, and one old external table nobody outside Databricks reads any more. Decide which is managed and which is external, convert the old one, say what DROP TABLE does to each, and give data_engineers just enough to create the external table.",
+  "engine_label": "A model of Unity Catalog tables and grants, checked on this PC",
+  "verifies": [
+    "Your model makes orders managed, keeps partner_feed external at the partner's path, converts legacy_orders with SET MANAGED, says what DROP TABLE removes for each type, and grants data_engineers exactly what creating an external table needs, as the Unity Catalog docs describe, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the statements run: no Unity Catalog metastore, cloud storage or external location is used here.",
+    "Conversion requirements such as the runtime version, table protocol versions, or stopping OPTIMIZE jobs during the conversion.",
+    "Managed storage locations set on a catalog or schema, and changing the recovery period."
+  ],
+  "expected": {
+    "description": "orders MANAGED with no location; partner_feed EXTERNAL at s3://kf-retail-landing/partner_feed/; legacy_orders MANAGED through SET MANAGED; on_drop orders removes_table_and_data and partner_feed removes_table_keeps_files; recovery 7 and 14; data_engineers has USE CATALOG on retail, USE SCHEMA and CREATE TABLE on retail.sales, and CREATE EXTERNAL TABLE on the external location landing, and nothing broader."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "orders is a managed Delta table, with no location of its own.",
+      "fail": "orders isn't modelled as a managed table yet.",
+      "rules": [
+        {
+          "path": "tables.orders.type",
+          "equals": "MANAGED",
+          "why": "Managed tables are the default and recommended type. Unity Catalog manages their files and cleans them up after a drop."
+        },
+        {
+          "path": "tables.orders.location",
+          "absent": true,
+          "why": "A managed table's files live in the managed storage of its schema or catalog. Giving the table a LOCATION makes it external."
+        },
+        {
+          "path": "tables.orders.format",
+          "equals": "DELTA"
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "partner_feed is an external table at the partner's path.",
+      "fail": "partner_feed isn't an external table over the partner's files.",
+      "rules": [
+        {
+          "path": "tables.partner_feed.type",
+          "equals": "EXTERNAL",
+          "why": "The partner's files must survive a DROP TABLE. Unity Catalog doesn't delete an external table's files when you drop it."
+        },
+        {
+          "path": "tables.partner_feed.location",
+          "contains": "s3://kf-retail-landing/partner_feed",
+          "why": "An external table's LOCATION is the folder that holds its files, inside a registered external location."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "legacy_orders is converted to managed with ALTER TABLE ... SET MANAGED.",
+      "fail": "legacy_orders isn't converted to a managed table the documented way.",
+      "rules": [
+        {
+          "path": "tables.legacy_orders.type",
+          "equals": "MANAGED"
+        },
+        {
+          "path": "tables.legacy_orders.convert",
+          "equals": "SET MANAGED",
+          "why": "ALTER TABLE <name> SET MANAGED converts an external Delta table in place, under the same name. There is no need to recreate it."
+        },
+        {
+          "path": "tables.legacy_orders.location",
+          "absent": true,
+          "why": "After the conversion the table is managed, so its files are in managed storage."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "You know what DROP TABLE removes for each type, and the two recovery windows.",
+      "fail": "What a drop removes, or one of the recovery windows, isn't right.",
+      "rules": [
+        {
+          "path": "on_drop.orders",
+          "equals": "removes_table_and_data",
+          "why": "When a managed table is dropped, its data files are purged after the recovery period."
+        },
+        {
+          "path": "on_drop.partner_feed",
+          "equals": "removes_table_keeps_files",
+          "why": "Dropping an external table removes the table from Unity Catalog and leaves its files in cloud storage."
+        },
+        {
+          "path": "recovery.undrop_days_default",
+          "equals": 7,
+          "why": "By default a dropped table can be recovered with UNDROP TABLE for 7 days."
+        },
+        {
+          "path": "recovery.converted_external_files_kept_days",
+          "equals": 14,
+          "why": "After SET MANAGED, the old files stay in the external location for 14 days so you can roll back."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "data_engineers can create the external table, and has nothing broader.",
+      "fail": "data_engineers is missing a privilege it needs to create the external table, or has more than it needs.",
+      "rules": [
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "privilege": "ALL PRIVILEGES"
+          },
+          "why": "ALL PRIVILEGES gives far more than creating a table needs."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "EXTERNAL LOCATION",
+            "securable": "landing",
+            "principal": "data_engineers",
+            "privilege": "CREATE EXTERNAL TABLE"
+          },
+          "why": "Creating an external table needs CREATE EXTERNAL TABLE on the external location that holds its path."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "CATALOG",
+            "securable": "retail",
+            "principal": "data_engineers",
+            "privilege": "USE CATALOG"
+          },
+          "why": "Creating any table needs USE CATALOG on the parent catalog."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "retail.sales",
+            "principal": "data_engineers",
+            "privilege": "USE SCHEMA"
+          },
+          "why": "Creating any table needs USE SCHEMA on the parent schema."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "retail.sales",
+            "principal": "data_engineers",
+            "privilege": "CREATE TABLE"
+          },
+          "why": "Creating any table, managed or external, needs CREATE TABLE on the schema."
+        },
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "privilege": "CREATE EXTERNAL TABLE"
+          },
+          "why": "The docs recommend granting CREATE EXTERNAL TABLE on the external location, not elsewhere."
+        },
+        {
+          "path": "grants",
+          "count_max": 4,
+          "where": {
+            "principal": "data_engineers"
+          },
+          "why": "Grant only the four privileges creating the external table needs."
+        }
+      ]
+    }
+  ],
+  "explanation": "A managed table's files live in the managed storage of its schema or catalog, and Unity Catalog looks after them: you create it with no LOCATION, and when you drop it the data files are purged after the recovery period (7 days by default, in which UNDROP TABLE brings it back). An external table points at a LOCATION inside a registered external location; dropping it removes only the table from Unity Catalog and leaves the files, which is what partner_feed needs. ALTER TABLE ... SET MANAGED converts an external Delta table to managed in place; the old files stay in the external location for 14 days to allow a rollback. To create an external table a principal needs CREATE EXTERNAL TABLE on the external location, plus USE CATALOG, USE SCHEMA and CREATE TABLE on the parents.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/tables/managed",
+    "https://docs.databricks.com/aws/en/tables/external",
+    "https://docs.databricks.com/aws/en/tables/convert-to-managed"
+  ],
+  "hints": [
+    "Which tables must keep their files after a DROP TABLE? Those are external; the rest can be managed.",
+    "A managed table has no LOCATION. An external table's LOCATION is inside a registered external location.",
+    "Converting an external Delta table is one ALTER TABLE clause. Which one keeps the same table?",
+    "Creating an external table needs four privileges: one on the external location, three on the catalog and schema."
+  ]
+}

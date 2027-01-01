@@ -156,6 +156,28 @@ test("the run view shows a child pipeline's steps and a step that didn't wait; a
   assert.deepStrictEqual(app.errors, []);
 });
 
+// WR-1290: the run view's head says how much of the run ran for real, from the engine's count, and the
+// engine's note naming the mocked steps is in the notes; a record from before the count keeps "N mocks".
+test("the run view says how many activities ran for real and names the mocked ones in its notes", { skip }, async () => {
+  const note = "1 of 2 activities ran for real on this PC. Mocked, so they didn't run: Archive.";
+  status = () => ({ ...record("succeeded", [
+    { id: "a1", name: "Pause", type: "Wait", state: "succeeded", executed_by: "adapter", started: T0, ended: T0, seconds: 1 },
+    { id: "a2", name: "Archive", type: "Custom", state: "succeeded", executed_by: "mock", started: T0, ended: T0, seconds: 0 }]),
+    options: { mocked: ["Archive"] }, real: { ran: 2, real: 1, mocked: ["Archive"], inactive: [] }, notes: [note] });
+  await page().evaluate((id) => { plPage.runId = id; plPage.run = null; go("pipelineRun"); }, RUN);
+  await page().locator(".pl-row", { hasText: "Archive" }).waitFor();
+  const head = await page().locator(".pl-head").innerText();
+  assert.match(head, /Run 9a1b2c3d on this PC · .* · 1 of 2 ran for real · /);
+  assert.doesNotMatch(head, /1 mock/);
+  assert.match(await page().locator(".pl-timeline .pl-notes").last().innerText(), /Mocked, so they didn't run: Archive\./);
+  // Without the count (a run recorded before it), the head says how many mocks it had.
+  status = () => ({ ...record("succeeded", []), options: { mocked: ["Archive"] } });
+  await page().evaluate(() => { plPage.run = null; renderPipelineRun(); });
+  await page().waitForFunction(() => / · 1 mock · /.test(document.querySelector(".pl-head")?.innerText || ""));
+  assert.strictEqual(await page().evaluate(() => [plHowReal({ real: { ran: 0, real: 0 } }), plHowReal({}), plHowReal(null)].join("|")), "||");
+  assert.deepStrictEqual(app.errors, []);
+});
+
 test("Stop on a run that had already ended says so; a run that can't be read, or no run, goes nowhere", { skip }, async () => {
   status = () => record("running", []);
   await page().evaluate((id) => { plPage.runId = id; plPage.run = null; go("pipelineRun"); }, RUN);

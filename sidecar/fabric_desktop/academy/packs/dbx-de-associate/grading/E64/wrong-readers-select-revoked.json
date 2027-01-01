@@ -1,0 +1,201 @@
+{
+  "_about": "A model of ABAC in the crm catalog, as JSON. column_tags and table_tags are governed tag assignments (tag and value). table_level_masks are masks applied with ALTER TABLE ... SET MASK. policies holds ABAC policies by name, each as CREATE POLICY would define it: on (CATALOG, SCHEMA or TABLE) and securable, type (COLUMN MASK or ROW FILTER), function, to and except (lists of principals), for (TABLES), when (a table tag condition, {tag, value}, or null for every table in scope), match_columns (a column tag condition, {tag} or {tag, value}) and using (arguments: a matched column alias or a constant). A service principal is named by its application ID. Each entry in grants is one privilege on one securable, the state that GRANT <privilege> ON <on> <securable> TO <principal> leaves behind. REVOKE removes the entry, so to revoke a privilege, delete its entry. on is CATALOG, SCHEMA, TABLE, FUNCTION or EXTERNAL LOCATION; securable is the full name (catalog, catalog.schema or catalog.schema.table); principal is the group, user or service principal as named in needs. Write privileges as Databricks SQL spells them, such as USE CATALOG, USE SCHEMA, SELECT, MODIFY, CREATE TABLE.",
+  "needs": {
+    "masks": "Across the whole crm catalog, including schemas added later, mask every column tagged pii = ssn with crm.governance.mask_last4 (shows the last 4 characters) and every column tagged pii = email with crm.governance.redact (shows nothing useful), for the crm_readers group except privacy_officers. Name the policies mask_ssn and mask_email.",
+    "rows": "Members of us_analysts must not see EU customers' rows in tables tagged sensitivity = high, anywhere in the catalog. Use crm.governance.non_eu, which takes the region column, on the column tagged geo_region. Name the policy hide_eu_rows.",
+    "backup": "The nightly backup job runs as the service principal sp-crm-backup, application ID 3b9e1c74-0d2a-4f6b-8e15-a7c4d2f90b68, and deep clones every crm table. It must keep working.",
+    "tags": "A new column, crm.support.tickets.caller_ssn, holds SSNs and has no tag yet.",
+    "existing": "crm.sales.customers.ssn still has a mask applied by hand before ABAC. Grants stay as they are."
+  },
+  "catalog": "crm",
+  "schemas": [
+    "crm.sales",
+    "crm.support",
+    "crm.marketing",
+    "crm.governance"
+  ],
+  "governed_tags": {
+    "pii": [
+      "ssn",
+      "email",
+      "phone"
+    ],
+    "sensitivity": [
+      "low",
+      "high"
+    ],
+    "geo_region": []
+  },
+  "functions": {
+    "crm.governance.mask_last4": {
+      "args": [
+        "value STRING"
+      ],
+      "returns": "STRING"
+    },
+    "crm.governance.redact": {
+      "args": [
+        "value STRING"
+      ],
+      "returns": "STRING"
+    },
+    "crm.governance.non_eu": {
+      "args": [
+        "region STRING"
+      ],
+      "returns": "BOOLEAN"
+    }
+  },
+  "column_tags": [
+    {
+      "column": "crm.sales.customers.ssn",
+      "tag": "pii",
+      "value": "ssn"
+    },
+    {
+      "column": "crm.sales.customers.email",
+      "tag": "pii",
+      "value": "email"
+    },
+    {
+      "column": "crm.marketing.leads.email",
+      "tag": "pii",
+      "value": "email"
+    },
+    {
+      "column": "crm.sales.customers.region",
+      "tag": "geo_region",
+      "value": null
+    },
+    {
+      "column": "crm.support.tickets.caller_region",
+      "tag": "geo_region",
+      "value": null
+    },
+    {
+      "column": "crm.support.tickets.caller_ssn",
+      "tag": "pii",
+      "value": "ssn"
+    }
+  ],
+  "table_tags": [
+    {
+      "table": "crm.sales.customers",
+      "tag": "sensitivity",
+      "value": "high"
+    },
+    {
+      "table": "crm.support.tickets",
+      "tag": "sensitivity",
+      "value": "high"
+    },
+    {
+      "table": "crm.marketing.leads",
+      "tag": "sensitivity",
+      "value": "low"
+    }
+  ],
+  "table_level_masks": [],
+  "policies": {
+    "mask_ssn": {
+      "on": "CATALOG",
+      "securable": "crm",
+      "type": "COLUMN MASK",
+      "function": "crm.governance.mask_last4",
+      "to": [
+        "crm_readers"
+      ],
+      "except": [
+        "privacy_officers",
+        "3b9e1c74-0d2a-4f6b-8e15-a7c4d2f90b68"
+      ],
+      "for": "TABLES",
+      "when": null,
+      "match_columns": {
+        "tag": "pii",
+        "value": "ssn",
+        "alias": "col"
+      },
+      "on_column": "col",
+      "using": []
+    },
+    "mask_email": {
+      "on": "CATALOG",
+      "securable": "crm",
+      "type": "COLUMN MASK",
+      "function": "crm.governance.redact",
+      "to": [
+        "crm_readers"
+      ],
+      "except": [
+        "privacy_officers",
+        "3b9e1c74-0d2a-4f6b-8e15-a7c4d2f90b68"
+      ],
+      "for": "TABLES",
+      "when": null,
+      "match_columns": {
+        "tag": "pii",
+        "value": "email",
+        "alias": "col"
+      },
+      "on_column": "col",
+      "using": []
+    },
+    "hide_eu_rows": {
+      "on": "CATALOG",
+      "securable": "crm",
+      "type": "ROW FILTER",
+      "function": "crm.governance.non_eu",
+      "to": [
+        "us_analysts"
+      ],
+      "except": [
+        "3b9e1c74-0d2a-4f6b-8e15-a7c4d2f90b68"
+      ],
+      "for": "TABLES",
+      "when": {
+        "tag": "sensitivity",
+        "value": "high"
+      },
+      "match_columns": {
+        "tag": "geo_region",
+        "alias": "region"
+      },
+      "using": [
+        "region"
+      ]
+    }
+  },
+  "grants": [
+    {
+      "on": "CATALOG",
+      "securable": "crm",
+      "principal": "crm_readers",
+      "privilege": "USE CATALOG"
+    },
+    {
+      "on": "CATALOG",
+      "securable": "crm",
+      "principal": "crm_readers",
+      "privilege": "USE SCHEMA"
+    },
+    {
+      "on": "CATALOG",
+      "securable": "crm",
+      "principal": "3b9e1c74-0d2a-4f6b-8e15-a7c4d2f90b68",
+      "privilege": "USE CATALOG"
+    },
+    {
+      "on": "CATALOG",
+      "securable": "crm",
+      "principal": "3b9e1c74-0d2a-4f6b-8e15-a7c4d2f90b68",
+      "privilege": "USE SCHEMA"
+    },
+    {
+      "on": "CATALOG",
+      "securable": "crm",
+      "principal": "3b9e1c74-0d2a-4f6b-8e15-a7c4d2f90b68",
+      "privilege": "SELECT"
+    }
+  ]
+}

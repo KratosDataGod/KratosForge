@@ -1,0 +1,133 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "job.json",
+  "reset": "Reset puts the original job.json back.",
+  "id": "E36",
+  "title": "Retries and timeouts that match the failure",
+  "objectives": [
+    "4.1"
+  ],
+  "mode": "guided",
+  "minutes": 20,
+  "prerequisites": [],
+  "objective_text": "Implement control flows, such as retries and conditional tasks for branching and looping, in Lakeflow Jobs.",
+  "scenario": "The partner feed job fails in three different ways. The partner's API has short outages, and the job retries it at once, three times in a row, while it's still down. The schema check is set to retry forever when the partner changes the layout. And the silver load sometimes hangs all night. Give each task retries and a timeout that match how it fails.",
+  "engine_label": "A model of a Lakeflow Jobs job definition, checked on this PC",
+  "verifies": [
+    "Your job gives each task the retry and timeout settings its failure needs (retries spaced out for a short outage, no retries for a failure a person must fix, a timeout that's retried for a hang), using the Jobs API's task fields, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the job runs or saves: no workspace, cluster or warehouse is used here, the notebooks, queries and pipelines it names don't exist on this PC, and only the fields this exercise is about are checked.",
+    "How long a retry or a timeout really takes, or what the notebooks do when they run again."
+  ],
+  "expected": {
+    "description": "pull_partner_api: max_retries 3, min_retry_interval_millis 300000; check_schema: max_retries 0; load_silver: timeout_seconds 1800, retry_on_timeout true, max_retries 1."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "The API call retries 3 times, 5 minutes apart; the schema check never retries.",
+      "fail": "A task retries when it shouldn't, or too soon.",
+      "rules": [
+        {
+          "path": "tasks",
+          "count": 1,
+          "where": {
+            "task_key": "pull_partner_api",
+            "max_retries": 3,
+            "min_retry_interval_millis": 300000
+          },
+          "why": "max_retries 3 tries up to 3 more times. min_retry_interval_millis is in milliseconds: 5 minutes is 300000. Without it a failed run is retried straight away, while the API is still failing."
+        },
+        {
+          "path": "tasks",
+          "count": 1,
+          "where": {
+            "task_key": "check_schema",
+            "max_retries": 0
+          },
+          "why": "max_retries -1 retries forever and 0 never retries. A layout change needs a person, so set 0."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "load_silver stops after 30 minutes and is retried once.",
+      "fail": "load_silver can still hang all night, or isn't retried after it times out.",
+      "rules": [
+        {
+          "path": "tasks",
+          "count": 1,
+          "where": {
+            "task_key": "load_silver",
+            "timeout_seconds": 1800
+          },
+          "why": "timeout_seconds is per run of the task, in seconds: 30 minutes is 1800. 0 means no timeout."
+        },
+        {
+          "path": "tasks",
+          "count": 1,
+          "where": {
+            "task_key": "load_silver",
+            "retry_on_timeout": true,
+            "max_retries": 1
+          },
+          "why": "A timed-out run is retried only when retry_on_timeout is true; it's false by default. max_retries 1 allows one more try."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The task graph is as it was.",
+      "fail": "The fix changed the task graph.",
+      "rules": [
+        {
+          "path": "tasks",
+          "count": 3
+        },
+        {
+          "path": "tasks",
+          "count": 1,
+          "where": {
+            "task_key": "check_schema",
+            "depends_on": [
+              {
+                "task_key": "pull_partner_api"
+              }
+            ]
+          }
+        },
+        {
+          "path": "tasks",
+          "count": 1,
+          "where": {
+            "task_key": "load_silver",
+            "depends_on": [
+              {
+                "task_key": "check_schema"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "explanation": "Retries help only when the next try can succeed. A short outage needs retries spaced out, so min_retry_interval_millis sets the least time between the start of the failed run and the retry; without it the retry starts at once. A failure that needs a person, such as a changed file layout, should not be retried at all: max_retries 0 never retries, and -1 retries forever. A hang is different again: timeout_seconds stops a run that takes too long (0 means no timeout), and retry_on_timeout, false by default, decides whether a timed-out run is retried.",
+  "remediation": [
+    "https://docs.databricks.com/api/jobs/v2/create-job",
+    "https://docs.databricks.com/api/jobs/v2/submit-run"
+  ],
+  "hints": [
+    "Read each task's need, then pick: how many retries, how far apart, and is there a timeout?",
+    "min_retry_interval_millis is in milliseconds. How many milliseconds are 5 minutes?",
+    "What does max_retries -1 mean? What value never retries?",
+    "timeout_seconds 0 means no timeout. A timed-out run is retried only if retry_on_timeout is true."
+  ]
+}

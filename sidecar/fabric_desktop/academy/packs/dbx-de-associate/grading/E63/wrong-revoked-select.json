@@ -1,0 +1,119 @@
+{
+  "_about": "A model of a row filter and column masks on one Unity Catalog table, as JSON. row_filter is the filter function and where it is applied: table, the columns passed to it (on_columns), what it returns, and its logic as cases checked in order. Each case is if_member_of a group, then keep all_rows, or keep region_equals with a value. otherwise is what everyone else keeps: all_rows or no_rows. column_masks holds one mask per column, by column name: the function, what it returns, the groups that see the real value (show_value_to), and what everyone else sees (others_see). Group checks use is_account_group_member. Each entry in grants is one privilege on one securable, the state that GRANT <privilege> ON <on> <securable> TO <principal> leaves behind. REVOKE removes the entry, so to revoke a privilege, delete its entry. on is CATALOG, SCHEMA, TABLE, FUNCTION or EXTERNAL LOCATION; securable is the full name (catalog, catalog.schema or catalog.schema.table); principal is the group, user or service principal as named in needs. Write privileges as Databricks SQL spells them, such as USE CATALOG, USE SCHEMA, SELECT, MODIFY, CREATE TABLE.",
+  "needs": {
+    "hr_admins": "See every row and every real value.",
+    "payroll": "See every row and real salaries, but not real SSNs.",
+    "emea_hr": "See only rows where region is EMEA, with SSN and salary masked.",
+    "everyone_else": "Anyone else with SELECT on the table sees no rows.",
+    "where": "Apply the filter and masks to the table hr.people.employees itself, so every query on it is covered. The view hr.people.employees_v reads from the table.",
+    "grants": "Keep the existing grants: a filter or mask only narrows what a principal can already read."
+  },
+  "table": {
+    "name": "hr.people.employees",
+    "columns": {
+      "employee_id": "BIGINT",
+      "name": "STRING",
+      "region": "STRING",
+      "ssn": "STRING",
+      "salary": "DECIMAL(10,2)"
+    }
+  },
+  "views": {
+    "hr.people.employees_v": {
+      "reads": "hr.people.employees"
+    }
+  },
+  "row_filter": {
+    "table": "hr.people.employees",
+    "function": "hr.people.region_filter",
+    "on_columns": [
+      "region"
+    ],
+    "returns": "BOOLEAN",
+    "cases": [
+      {
+        "if_member_of": "hr_admins",
+        "keep": "all_rows"
+      },
+      {
+        "if_member_of": "payroll",
+        "keep": "all_rows"
+      },
+      {
+        "if_member_of": "emea_hr",
+        "keep": "region_equals",
+        "value": "EMEA"
+      }
+    ],
+    "otherwise": "no_rows"
+  },
+  "column_masks": {
+    "ssn": {
+      "function": "hr.people.ssn_mask",
+      "returns": "STRING",
+      "show_value_to": [
+        "hr_admins"
+      ],
+      "others_see": "***-**-****"
+    },
+    "salary": {
+      "function": "hr.people.salary_mask",
+      "returns": "DECIMAL(10,2)",
+      "show_value_to": [
+        "hr_admins",
+        "payroll"
+      ],
+      "others_see": null
+    }
+  },
+  "grants": [
+    {
+      "on": "CATALOG",
+      "securable": "hr",
+      "principal": "hr_admins",
+      "privilege": "USE CATALOG"
+    },
+    {
+      "on": "SCHEMA",
+      "securable": "hr.people",
+      "principal": "hr_admins",
+      "privilege": "USE SCHEMA"
+    },
+    {
+      "on": "TABLE",
+      "securable": "hr.people.employees",
+      "principal": "hr_admins",
+      "privilege": "SELECT"
+    },
+    {
+      "on": "CATALOG",
+      "securable": "hr",
+      "principal": "payroll",
+      "privilege": "USE CATALOG"
+    },
+    {
+      "on": "SCHEMA",
+      "securable": "hr.people",
+      "principal": "payroll",
+      "privilege": "USE SCHEMA"
+    },
+    {
+      "on": "TABLE",
+      "securable": "hr.people.employees",
+      "principal": "payroll",
+      "privilege": "SELECT"
+    },
+    {
+      "on": "CATALOG",
+      "securable": "hr",
+      "principal": "emea_hr",
+      "privilege": "USE CATALOG"
+    },
+    {
+      "on": "SCHEMA",
+      "securable": "hr.people",
+      "principal": "emea_hr",
+      "privilege": "USE SCHEMA"
+    }
+  ]
+}

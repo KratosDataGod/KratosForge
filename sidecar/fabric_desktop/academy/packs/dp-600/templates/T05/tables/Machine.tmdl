@@ -1,0 +1,40 @@
+/// Machine dimension in DirectQuery mode. It reads the machine register live from a SQL source, so it's in its own source group. Swap the placeholder server and database for a real source before you use it.
+table Machine
+	lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000010
+
+	column MachineKey
+		dataType: int64
+		isHidden
+		isKey
+		isNullable: false
+		summarizeBy: none
+		sourceColumn: MachineKey
+		lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000011
+
+	column Machine
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Machine
+		lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000012
+
+	column Line
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Line
+		lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000013
+
+	column Plant
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Plant
+		lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000014
+
+	partition Machine = m
+		mode: directQuery
+		source =
+				let
+				    Source = Sql.Database("your-server.database.windows.net", "your-database"),
+				    Machine = Source{[Schema = "dbo", Item = "Machine"]}[Data],
+				    Kept = Table.SelectColumns(Machine, {"MachineKey", "Machine", "Line", "Plant"})
+				in
+				    Kept

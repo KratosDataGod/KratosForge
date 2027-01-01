@@ -1,0 +1,149 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "bundle.json",
+  "reset": "Reset puts the original bundle.json back.",
+  "id": "E47",
+  "title": "Package a job and a pipeline in a bundle and promote it",
+  "objectives": [
+    "5.3"
+  ],
+  "mode": "challenge",
+  "minutes": 30,
+  "prerequisites": [
+    "E46"
+  ],
+  "objective_text": "Deploy bundles that package, configure and promote Lakeflow Jobs and Lakeflow Declarative Pipelines across dev, test and prod.",
+  "scenario": "The orders bundle deploys the nightly job, but the pipeline it refreshes was built by hand in the dev workspace and the job names that pipeline by its ID. Deployed to prod, the job would try to refresh a pipeline that doesn't exist there. Package the pipeline in the bundle beside the job, point the job at it, and make prod write to its own catalog.",
+  "engine_label": "A model of a bundle's databricks.yml, checked on this PC",
+  "verifies": [
+    "Your bundle packages the pipeline beside the job, has the job refresh the pipeline deployed with the same target through a ${resources...id} reference, and promotes both from dev to prod with a variable and target overrides, as the bundle docs describe, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the bundle validates or deploys: the Databricks CLI doesn't run here, and the file is JSON, not YAML.",
+    "That src/orders_silver.sql exists or is a valid pipeline source, or the pipeline's other settings."
+  ],
+  "expected": {
+    "description": "resources.pipelines.orders_silver: name orders_silver, catalog ${var.catalog}, schema silver, serverless true, libraries one file src/orders_silver.sql; refresh_silver's pipeline_id is ${resources.pipelines.orders_silver.id}; targets.prod.variables.catalog is prod; dev stays the default in development mode, prod in production mode."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "The pipeline is in the bundle and writes to the target's catalog.",
+      "fail": "The pipeline isn't packaged the way the team needs.",
+      "rules": [
+        {
+          "path": "resources.pipelines.orders_silver.name",
+          "equals": "orders_silver",
+          "why": "Add the pipeline under resources.pipelines, so every target deploys its own copy from the same source."
+        },
+        {
+          "path": "resources.pipelines.orders_silver.catalog",
+          "equals": "${var.catalog}",
+          "why": "A catalog typed in deploys the same value to every target; ${var.catalog} takes each target's value."
+        },
+        {
+          "path": "resources.pipelines.orders_silver.schema",
+          "equals": "silver",
+          "why": "The pipeline writes to the silver schema of the target's catalog."
+        },
+        {
+          "path": "resources.pipelines.orders_silver.serverless",
+          "equals": true
+        },
+        {
+          "path": "resources.pipelines.orders_silver.libraries",
+          "count": 1,
+          "where": {
+            "file": {
+              "path": "src/orders_silver.sql"
+            }
+          },
+          "why": "libraries lists the pipeline's source code: here one file, with a path relative to databricks.yml."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The job refreshes the pipeline deployed with the same target.",
+      "fail": "The job refreshes the wrong pipeline.",
+      "rules": [
+        {
+          "path": "resources.jobs.nightly_orders.tasks",
+          "count": 1,
+          "where": {
+            "task_key": "refresh_silver",
+            "pipeline_task": {
+              "pipeline_id": "${resources.pipelines.orders_silver.id}"
+            }
+          },
+          "why": "A pipeline ID typed in is the dev workspace's hand-built pipeline. ${resources.pipelines.orders_silver.id} is the ID of the pipeline this bundle deploys with the same target."
+        },
+        {
+          "path": "resources.jobs.nightly_orders.tasks",
+          "count": 1,
+          "where": {
+            "task_key": "refresh_silver",
+            "depends_on": [
+              {
+                "task_key": "ingest_orders"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "dev is the default in development mode; prod is production and writes to prod.",
+      "fail": "A target deploys to the wrong place or in the wrong mode.",
+      "rules": [
+        {
+          "path": "variables.catalog.default",
+          "equals": "dev"
+        },
+        {
+          "path": "targets.dev.default",
+          "equals": true
+        },
+        {
+          "path": "targets.dev.mode",
+          "equals": "development"
+        },
+        {
+          "path": "targets.prod.default",
+          "absent": true,
+          "why": "Only one target can be the default."
+        },
+        {
+          "path": "targets.prod.mode",
+          "equals": "production",
+          "why": "prod is deployed in production mode, not development mode."
+        },
+        {
+          "path": "targets.prod.variables.catalog",
+          "equals": "prod",
+          "why": "A target that doesn't set the variable gets its default, dev."
+        }
+      ]
+    }
+  ],
+  "explanation": "A bundle packages a job and the pipeline it runs together, so each target deploys both from the same source. Add the pipeline under resources.pipelines with its source code in libraries and its catalog and schema. The job must then refresh the pipeline deployed with the same target, not a hand-built one: ${resources.pipelines.orders_silver.id} is filled in with that pipeline's ID. A literal ID points every target at the dev workspace's pipeline. The catalog the pipeline writes to changes by target, so it reads ${var.catalog}, and prod overrides the variable in its own variables mapping.",
+  "remediation": [
+    "https://docs.databricks.com/aws/dev-tools/bundles/examples",
+    "https://docs.databricks.com/aws/en/dev-tools/bundles/job-task-types",
+    "https://docs.databricks.com/api/jobs/v2/create-job"
+  ],
+  "hints": [
+    "Start with resources.pipelines.orders_silver: name, catalog, schema, serverless and libraries.",
+    "A pipeline's catalog changes by target. Which variable already holds it?",
+    "${resources.<type>.<name>.<field>} reads a field of a resource in the bundle. Which field is the pipeline's ID?",
+    "What catalog does prod get if it doesn't override the variable?"
+  ]
+}

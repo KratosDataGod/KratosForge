@@ -193,10 +193,10 @@ def test_the_parity_harness_has_json_modify():
 def test_spaces_around_the_path_are_read_in_linear_time():
     import time
     assert modify('{"a":1}', "  lax $.a  ", "2", "number") == '{"a":2}'
-    began = time.perf_counter()
+    began = time.thread_time()
     with pytest.raises(ValueError, match="JSON path is not properly formatted"):
         modify('{"a":1}', "$" + " " * 200_000 + "x", "2", "number")  # quadratic backtracking took minutes here
-    assert time.perf_counter() - began < 2
+    assert time.thread_time() - began < 2
 
 
 def test_json_nested_too_deeply_gives_t_sqls_words_not_pythons(engine):

@@ -1,0 +1,92 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E60",
+  "version": 1,
+  "status": "draft",
+  "title": "PySpark joins: broadcast a small dimension",
+  "objectives": [
+    "2.2.6"
+  ],
+  "objective_text": "Join a large fact table to a small dimension in PySpark with a broadcast hint, keep only the dimension's current rows, keep facts whose key the dimension doesn't know, and write a summary table that a rerun replaces.",
+  "scenario": "Sales land in silver.sales, and silver.dim_store keeps every region a store has belonged to, with is_current on the latest. The regional report needs gold.sales_by_region: sales and number of sales per current region, with sales from stores not yet in the dimension under Unknown.",
+  "prerequisites": [],
+  "minutes": 30,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "pyspark_lab",
+  "engine_label": "DuckDB's PySpark API on this PC (not Apache Spark)",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.py",
+  "verifies": [
+    "Your PySpark code ran on DuckDB's PySpark API on this PC and built the right summary on the exercise's data and on data you haven't seen, and a rerun leaves it the same."
+  ],
+  "does_not_verify": [
+    "That the join was broadcast: DuckDB has no executors or query plans, so F.broadcast is accepted and has no effect.",
+    "Spark's join strategies, the broadcast threshold or performance on a Fabric Spark pool."
+  ],
+  "datasets": [],
+  "expected": {
+    "description": "gold.sales_by_region: East 47.50 (2), North 52.50 (4), Unknown 9.00 (1)."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "table": "gold.sales_by_region",
+      "weight": 2,
+      "required": true,
+      "data": "practice",
+      "pass": "gold.sales_by_region is right.",
+      "fail": "gold.sales_by_region isn't right: check the store rows you join and the sales with no store."
+    },
+    {
+      "kind": "result_matches",
+      "table": "gold.sales_by_region",
+      "weight": 2,
+      "required": true,
+      "data": "hidden",
+      "pass": "It also works on other data.",
+      "fail": "On other data the summary is wrong: don't depend on the exercise's stores or regions."
+    },
+    {
+      "kind": "table_shape",
+      "table": "gold.sales_by_region",
+      "weight": 1,
+      "required": true,
+      "columns": {
+        "region": "VARCHAR",
+        "sales": "DECIMAL",
+        "sale_count": "BIGINT"
+      },
+      "unique": [
+        "region"
+      ],
+      "not_null": [
+        "region"
+      ],
+      "pass": "gold.sales_by_region has the right columns and one row per region.",
+      "fail": "gold.sales_by_region's columns, types or keys are off: see the detail."
+    },
+    {
+      "kind": "idempotent",
+      "table": "gold.sales_by_region",
+      "weight": 1,
+      "required": true,
+      "pass": "Running it twice leaves the same summary.",
+      "fail": "A second run changed the summary: replace the table rather than adding to it."
+    }
+  ],
+  "hints": [
+    "Filter silver.dim_store on is_current before the join, or store 20's sales count twice.",
+    "how=\"left\" keeps sale 6, whose store 99 isn't in the dimension; F.coalesce turns its empty region into 'Unknown'.",
+    "Write with mode(\"overwrite\") so a rerun replaces the summary."
+  ],
+  "explanation": "Only the current store rows are joined, so each sale meets one store row; store 20's old South row would otherwise count its sales twice. The left join keeps sale 6 even though store 99 isn't in the dimension yet, and coalesce labels it Unknown. Broadcasting the four-row dimension means Spark ships it to every executor instead of shuffling the sales; here it's accepted and does nothing, because DuckDB has no executors. Overwriting makes a rerun safe.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/data-engineering/runtime",
+    "https://learn.microsoft.com/fabric/data-engineering/author-execute-notebook",
+    "https://learn.microsoft.com/fabric/data-factory/slowly-changing-dimension-type-two"
+  ],
+  "reset": "Reset rebuilds silver.sales and silver.dim_store from setup.sql, removes the tables your runs made, and puts the starter back.",
+  "parity": null
+}

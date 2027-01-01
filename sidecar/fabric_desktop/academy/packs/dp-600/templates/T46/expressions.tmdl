@@ -1,0 +1,7 @@
+/// Reserved, case-sensitive name. Must be a Date/Time parameter. The service overrides the value for each partition.
+expression RangeStart = #datetime(2026, 12, 1, 0, 0, 0) meta [IsParameterQuery=true, Type="DateTime", IsParameterQueryRequired=true]
+	lineageTag: 46b2c3d4-e5f6-4a07-9b18-000000000001
+
+/// Reserved, case-sensitive name. Must be a Date/Time parameter. In Desktop these two values keep the local load small.
+expression RangeEnd = #datetime(2027, 1, 1, 0, 0, 0) meta [IsParameterQuery=true, Type="DateTime", IsParameterQueryRequired=true]
+	lineageTag: 46b2c3d4-e5f6-4a07-9b18-000000000002

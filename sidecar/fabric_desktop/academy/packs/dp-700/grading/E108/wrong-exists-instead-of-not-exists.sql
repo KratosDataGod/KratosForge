@@ -1,0 +1,6 @@
+SELECT c.customer_id, c.name, c.email
+FROM sales.customers AS c
+WHERE EXISTS (
+    SELECT 1 FROM sales.orders AS o
+    WHERE o.customer_id = c.customer_id AND o.order_date >= DATE '2026-05-01'
+);

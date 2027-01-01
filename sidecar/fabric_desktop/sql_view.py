@@ -170,8 +170,9 @@ def check_size(rows: int, what: str) -> None:
 
 
 def view_page(table: pa.Table, offset: int, limit: int, sort: list[dict[str, Any]] | None = None,
-              filters: list[dict[str, Any]] | None = None) -> tuple[list[list[Any]], int]:
-    """Rows ``offset`` to ``offset + limit`` of ``table`` filtered and sorted, and how many rows match."""
+              filters: list[dict[str, Any]] | None = None, ids: list[int] | None = None) -> tuple[list[list[Any]], int]:
+    """Rows ``offset`` to ``offset + limit`` of ``table`` filtered and sorted, and how many rows match.
+    A list given as ``ids`` gets each row's position in ``table`` (S35: an edit names its row by it)."""
     import duckdb
     cols = [f"c{i}" for i in range(table.num_columns)]
     where, params = _where(table, cols, filters)
@@ -182,8 +183,11 @@ def view_page(table: pa.Table, offset: int, limit: int, sort: list[dict[str, Any
         # The snapshot's row order as a column: a scan of an Arrow table may run in parallel.
         con.register("t", table.rename_columns(cols).append_column("__row", pa.array(range(table.num_rows), pa.int64())))
         total = one_row(con.execute(f"SELECT count(*) FROM t{where}", params))[0] if where else table.num_rows
-        select = ", ".join(cols)
+        select = ", ".join([*cols, "__row"])
         rows = _rows(for_arrow(con, f"SELECT {select} FROM t{where}{order} LIMIT {int(limit)} OFFSET {int(offset)}", params))
+        if ids is not None:
+            ids.extend(int(r[-1]) for r in rows)
+        rows = [r[:-1] for r in rows]
     finally:
         con.close()
     return rows, int(total)

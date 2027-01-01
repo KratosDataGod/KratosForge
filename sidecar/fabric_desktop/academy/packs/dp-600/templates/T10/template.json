@@ -1,0 +1,23 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T10",
+  "title": "Time intelligence calculation group",
+  "objectives": [
+    "3.1.5"
+  ],
+  "files": [
+    "README.md",
+    "relationships.tmdl",
+    "tables/Date.tmdl",
+    "tables/Sales.tmdl",
+    "tables/Time Intelligence.tmdl"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/power-bi/transform-model/calculation-groups",
+    "https://learn.microsoft.com/en-us/analysis-services/tabular-models/calculation-groups",
+    "https://learn.microsoft.com/en-us/power-bi/transform-model/desktop-date-tables",
+    "https://learn.microsoft.com/en-us/power-bi/guidance/model-date-tables",
+    "https://learn.microsoft.com/en-us/analysis-services/tmdl/tmdl-overview"
+  ],
+  "label": "Native local: TMDL files you copy into a Power BI project"
+}

@@ -1342,6 +1342,9 @@ function renderQuery() {
     const extra = [...(wh || previewShown() ? ["messages", "chart"] : []), ...(wh || localExplainOn ? ["plan"] : []),
       ...(localExplainOn || (plat && previewShown()) ? ["profile"] : []), ...(previewShown() && PREVIEW_FEATURES.sqlHistory ? ["history"] : [])];
     const view = extra.includes(tab.view) ? tab.view : "results";
+    // S35 (WR-1371): Edit rows, for a finished query's own result (not a statement of several).
+    const editRowsOn = previewShown() && PREVIEW_FEATURES.sqlGridEdit && view === "results" && !m && ex?.state === "completed";
+    const editing = editRowsOn && tab.edit?.on && tab.edit.run === ex?.id && tab.edit.check?.editable;
     const viewTab = (id, label) => {
       const b = h("button", { role: "tab", class: `sql-view${view === id ? " on" : ""}`, "aria-selected": String(view === id),
         onclick: () => { tab.view = id; drawResults(); } }, label);
@@ -1367,6 +1370,7 @@ function renderQuery() {
           title: "A filter box under each column. Filters and sort apply to every row of the result on this PC; nothing runs again." }) : null,
       r && r.columns.length ? btn("Columns...", null, columnsDialog, "tool small",
         { title: "Show, hide and reorder the grid's columns" }) : null,
+      editRowsOn && r && r.columns.length && !busy ? sqlEditButton(tab, ref, { redraw: drawResults, start: startEditRows, stop: stopEditRows }) : null,
       copyMenu,
       exportMenu,
       h("span", { class: "sql-sep", "aria-hidden": "true" }),
@@ -1412,6 +1416,10 @@ function renderQuery() {
     } else if (tab.error && !partDone) {
       // The query's own error ("Binder Error: ..."), or why it stopped, is what the person needs to read.
       grid.replaceChildren(h("div", { class: "output error" }, h("pre", {}, tab.error.replace(/^Error: /, ""))));
+    } else if (r && r.columns.length && editing) {
+      grid.replaceChildren(...sqlEditView({ tab, ref, r, redraw: drawResults, openTab: (name, text) => openTab(name, text),
+        rerun: () => run(tab.ranSql || undefined),
+        historyAdd: (entry) => { sqlHistoryAdd(ref, entry); if (p.whAside === "history") p.whRedraw?.(); } }));
     } else if (r && r.columns.length) {
       // A redraw replaces the filter boxes: the one being typed in keeps its text (typed while a page was
       // loading, and not applied yet: its filter is still waiting, sqlgrid.js), focus and caret.
@@ -1430,6 +1438,34 @@ function renderQuery() {
     }
   }
   sqlPage.redraw = () => { if (here()) drawResults(); };
+  // S35: the first time on a table, Edit rows asks which columns pick out one row.
+  async function startEditRows() {
+    const e = sqlEditState(tab);
+    if (!e.check?.editable) return;
+    if (!e.keys) {  // the keys picked on this table before, while they're still columns of the result
+      const can = e.check.columns.filter((c) => c.key).map((c) => c.name);
+      const kept = (sqlEditKeysRead(ref, e.check.table) || []).filter((k) => can.includes(k));
+      if (kept.length) e.keys = kept;
+    }
+    if (!e.keys) {
+      const keys = await sqlEditPickKeys(ref, e.check);
+      if (!keys) return;
+      e.keys = keys;
+    }
+    e.on = true;
+    e.result = null;
+    drawResults();
+    // After the key dialog has closed and handed focus back: then into the grid's first cell.
+    setTimeout(() => grid.querySelector(".sql-edit-grid td[tabindex='0']")?.focus(), 80);
+    announce(`Edit rows on. ${sqlEditSummary(e)}.`);
+  }
+  function stopEditRows() {
+    const e = sqlEditState(tab);
+    e.on = false;
+    e.editing = null;
+    drawResults();
+    setTimeout(() => grid.closest(".sql-card")?.querySelector(".sql-edit-btn button")?.focus());
+  }
   // The results pane: as it is, maximized (the editor hidden) or hidden (the editor gets the room), as
   // SSMS's Ctrl+R. Kept for the page's tabs until the page is left; a run shows hidden results again.
   function applyPane() {
@@ -1465,17 +1501,19 @@ function renderQuery() {
   const monitor = wh && p.whMonitor?.key === sqlRefKey(ref) ? p.whMonitor : null;
   const monitorOn = !!(monitor && p.whMonitorShown);
   // A tablist holds only tabs (#905): each wrapper is presentational, and its × is for the mouse; with the
-  // keyboard, Delete on the tab closes it. New query sits beside the list, not in it.
+  // keyboard, Delete on the tab closes it and F2 renames it (as double-click). New query sits beside the list, not in it.
   // Delete and × ask first when the query has SQL of its own (keyClose); after Delete, focus goes to the tab now selected.
   const sqlTab = (cls, on, label, iconName, select, close, extra = {}, keyClose = close, mark = null) => h("div", { class: `sql-tab${cls}${on ? " on" : ""}`, role: "none" },
     h("button", { class: "name", role: "tab", "aria-selected": String(on), onclick: select,
-      ...(close ? { "aria-keyshortcuts": "Delete", onkeydown: async (e) => {
-        if (e.key !== "Delete") return;
+      ...(close || extra.rename ? { "aria-keyshortcuts": [close ? "Delete" : null, extra.rename ? "F2" : null].filter(Boolean).join(" "), onkeydown: async (e) => {
+        // F2 renames the query, as double-click does, for the keyboard.
+        if (e.key === "F2" && extra.rename && !e.shiftKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); extra.rename(); return; }
+        if (e.key !== "Delete" || !close) return;
         e.preventDefault();
         if (await keyClose() === false) return;
         document.querySelector(".sql-tabs [aria-selected=true]")?.focus();
       } } : {}),
-      ...extra }, icon(iconName, 14), label, mark),
+      ...(extra.rename ? { ondblclick: extra.rename } : {}), ...(({ rename, ...rest }) => rest)(extra) }, icon(iconName, 14), label, mark),
     close ? h("button", { class: "close", "aria-hidden": "true", tabindex: "-1", title: `Close ${label} (Delete)`, onclick: () => keyClose() }, "×") : null);
   p.dirtyDots = p.tabs.filter((t) => t.disk).map((t) => [t, h("span", { class: "sql-dirty", title: "Not saved to the file", "aria-label": "not saved", hidden: !sqlDiskDirty(t) })]);
   const dotFor = (t) => p.dirtyDots.find(([x]) => x === t)?.[1] || null;
@@ -1484,9 +1522,10 @@ function renderQuery() {
       p.tabs.map((t, i) => sqlTab("", i === p.active && !compareOn && !monitorOn, t.name, "code",
         () => { p.active = i; p.whCompareShown = p.whMonitorShown = false; renderQuery(); },
         p.tabs.length > 1 ? () => closeTab(i) : null,
-        { ondblclick: async () => {
+        { rename: async () => {
           const name = await askText("Rename query", "Name", t.name, "Rename");
           if (name) { t.name = name; saveQueryTabs(); renderQuery(); }
+          document.querySelector(".sql-tabs [aria-selected=true]")?.focus();
         } },
         async () => {
           if (t.disk) {
@@ -2120,6 +2159,7 @@ registerShortcuts("SQL query", [
   { keys: ["F2", "Shift+F2"], label: "In the editor: go to the next or previous bookmark", when: () => state.view === "query" },
   { keys: ["Ctrl+Shift+F2"], label: "In the editor: remove every bookmark", when: () => state.view === "query" },
   { keys: ["Delete"], label: "On a query tab: close it (asks first when it has SQL of its own)", when: () => !!document.querySelector(".sql-tabs") },
+  { keys: ["F2"], label: "On a query tab: rename it", when: () => !!document.querySelector(".sql-tabs") },
 ]);
 
 // Ctrl+R on the SQL page hides or shows the results pane wherever focus is (the editor handles it itself

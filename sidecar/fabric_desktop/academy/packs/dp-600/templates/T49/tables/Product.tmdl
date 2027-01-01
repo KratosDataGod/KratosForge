@@ -1,0 +1,33 @@
+/// Product dimension in Dual mode, from the same source as Sales, so both its relationships stay regular.
+table Product
+	lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000020
+
+	column ProductKey
+		dataType: int64
+		isHidden
+		isKey
+		isNullable: false
+		summarizeBy: none
+		sourceColumn: ProductKey
+		lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000021
+
+	column Product
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Product
+		lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000022
+
+	column Category
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Category
+		lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000023
+
+	partition Product = m
+		mode: dual
+		source =
+				let
+				    Products = SqlSource{[Schema = "dbo", Item = "DimProduct"]}[Data],
+				    Kept = Table.SelectColumns(Products, {"ProductKey", "Product", "Category"})
+				in
+				    Kept

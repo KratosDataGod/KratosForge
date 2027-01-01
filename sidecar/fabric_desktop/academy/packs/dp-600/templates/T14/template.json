@@ -1,0 +1,23 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T14",
+  "title": "Rolling periods",
+  "objectives": [
+    "3.1.4"
+  ],
+  "files": [
+    "README.md",
+    "relationships.tmdl",
+    "tables/Date.tmdl",
+    "tables/Sales.tmdl"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/dax/datesinperiod-function-dax",
+    "https://learn.microsoft.com/en-us/dax/datediff-function-dax",
+    "https://learn.microsoft.com/en-us/dax/best-practices/dax-divide-function-operator",
+    "https://learn.microsoft.com/en-us/dax/best-practices/dax-variables",
+    "https://learn.microsoft.com/en-us/power-bi/transform-model/desktop-date-tables",
+    "https://learn.microsoft.com/en-us/power-bi/transform-model/desktop-time-intelligence"
+  ],
+  "label": "Native local: TMDL files you copy into a Power BI project"
+}

@@ -1,0 +1,22 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T21",
+  "title": "Pareto (80/20) analysis",
+  "objectives": [
+    "3.1.4"
+  ],
+  "files": [
+    "README.md",
+    "relationships.tmdl",
+    "tables/Date.tmdl",
+    "tables/Product.tmdl",
+    "tables/Sales.tmdl"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/dax/window-function-dax",
+    "https://learn.microsoft.com/en-us/dax/orderby-function-dax",
+    "https://learn.microsoft.com/en-us/dax/isinscope-function-dax",
+    "https://learn.microsoft.com/en-us/analysis-services/tmdl/tmdl-overview"
+  ],
+  "label": "Native local: TMDL files you copy into a Power BI project"
+}

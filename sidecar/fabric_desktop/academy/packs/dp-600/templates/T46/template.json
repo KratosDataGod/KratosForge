@@ -1,0 +1,21 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T46",
+  "title": "Incremental refresh policy",
+  "objectives": [
+    "3.2.5"
+  ],
+  "files": [
+    "README.md",
+    "expressions.tmdl",
+    "tables/Sales.tmdl"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/power-bi/connect-data/incremental-refresh-overview",
+    "https://learn.microsoft.com/en-us/power-bi/connect-data/incremental-refresh-configure",
+    "https://learn.microsoft.com/en-us/power-bi/connect-data/incremental-refresh-xmla",
+    "https://learn.microsoft.com/en-us/power-bi/connect-data/incremental-refresh-troubleshoot",
+    "https://learn.microsoft.com/en-us/analysis-services/tmdl/tmdl-overview"
+  ],
+  "label": "Native local: TMDL files you copy into a Power BI project"
+}

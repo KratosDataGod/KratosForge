@@ -329,11 +329,16 @@ function diagnostics() {
   ].map((line) => redactReport(line)).join("\n");
 }
 
+// With no support contact set by IT, Send opens a new issue on KratosForge's public GitHub repository, so
+// the dialog says that before anything opens, and the diagnostics stay out unless the person adds them.
+// An organization's own contact (support_url) gets them by default, as before.
 function reportProblem() {
-  const what = h("textarea", { rows: 3, placeholder: "What were you doing, and what went wrong?" });
-  const info = h("textarea", { rows: 9, class: "mono", readonly: true }, diagnostics());
   const support = state.settings?.support_url?.value || "";
-  const report = () => redactReport(`${what.value.trim() || "(no description)"}\n\n${info.value}`);
+  const what = h("textarea", { rows: 3, placeholder: "What were you doing, and what went wrong?" });
+  const info = h("textarea", { rows: support ? 9 : 3, class: "mono", readonly: true }, diagnostics());
+  const add = h("input", { type: "checkbox" });
+  add.checked = !!support;
+  const report = () => redactReport(`${what.value.trim() || "(no description)"}${add.checked ? `\n\n${info.value}` : ""}`);
   const send = async () => {
     const text = report();
     if (support.startsWith("mailto:")) {
@@ -346,14 +351,24 @@ function reportProblem() {
     }
     closeDialog();
   };
+  const details = "(no data, file contents, passwords, email addresses or IDs)";
   showDialog("Report a problem", h("div", { class: "setup" },
+    support ? null : h("p", { class: "callout git-warn small", role: "note" },
+      h("span", {}, h("strong", {}, "This opens a public issue on GitHub that anyone can read. "),
+        "Don't write anything private, such as names, data or file contents.")),
     h("label", { class: "field" }, "What happened", what),
-    h("label", { class: "field" }, "Sent with it (no data, file contents, passwords, email addresses or ids)", info),
+    support
+      ? h("label", { class: "field" }, `Sent with it ${details}`, info)
+      : [h("label", { class: "field" }, `Details you can add ${details}`, info),
+        h("label", { class: "check" }, add, h("span", {}, "Add these details to the issue"))],
     h("p", { class: "muted-text small" }, support
       ? "Send copies all of this and opens your organization's support contact. Paste it there if it isn't filled in."
-      : "Send copies all of this and opens a new issue on GitHub. Paste it there.")),
+      : [h("strong", {}, "Open public issue"), " copies what you wrote and opens a new issue on GitHub. Paste it there."])),
   [btn("Copy only", null, () => copyText(report(), "Report"), "tool outline"), h("span", { class: "spacer" }),
-    btn("Cancel", null, closeDialog, "tool outline"), btn("Send", null, send, "tool primary")]);
+    btn("Cancel", null, closeDialog, "tool outline"), btn(support ? "Send" : "Open public issue", null, send, "tool primary")]);
+  // The warning is the dialog's description (describeDialog), read with its name. Start on Close, as
+  // before, not on the checkbox showDialog would pick as the first input.
+  document.querySelector("#dialog-root .dialog-head [aria-label=Close]")?.focus();
 }
 
 // ---------- Save support bundle (PB-062) ----------
@@ -1504,7 +1519,7 @@ function usageDialog(u) {
 const READY_MARK = { ok: ["ok", "Ready"], fail: ["error", "Needs attention"], warn: ["warning", "Worth a look"],
   wait: ["info", "Not checked yet"] };
 
-function readinessFix(row, rerun) {
+function readinessFix(row, rerun, cls = null) {
   const fixes = {
     sign_in: ["Sign in", async () => { if (await signIn()) render(); }],
     retry: ["Check again", rerun],
@@ -1513,7 +1528,7 @@ function readinessFix(row, rerun) {
     settings: ["Open Settings", () => go("settings")],
   };
   const fix = fixes[row.fix];
-  return fix ? btn(fix[0], null, fix[1], row.status === "fail" ? "tool primary small" : "tool outline small") : null;
+  return fix ? btn(fix[0], null, fix[1], cls || (row.status === "fail" ? "tool primary small" : "tool outline small")) : null;
 }
 
 function readinessRow(row, rerun, extra = null) {
@@ -1588,9 +1603,17 @@ function readinessShown() {
   try { return localStorage.getItem("fd.ready.hidden") !== "1"; } catch { return true; }
 }
 
+// The status strip's one More menu (WR-548): the strip's own actions first, then the page's (more).
+function stripMore(own, more = []) {
+  const items = [...own, ...more];
+  return items.length ? btn("More", "chevronDown", (e) => showMenu(e.currentTarget, items), "tool outline small",
+    { "aria-haspopup": "menu", "aria-expanded": "false", "data-menu-key": "home-strip-more" }) : null;
+}
+
 // Home's status strip (Home simplicity mockup): one line with the sign-in state and each check's
-// mark, then tail (Updated, Refresh, Learn more). Show checks opens the full list below it.
-function readinessCard({ tail = [] } = {}) {
+// mark, then tail (Updated) and one More menu (Show checks, Check again, then more: Refresh and the
+// guide). Show checks opens the full list below it.
+function readinessCard({ tail = [], more = [] } = {}) {
   if (!readinessShown()) return null;
   const box = h("section", { class: "card pad ready home-strip", "aria-labelledby": "ready-title" });
   let open = null;  // null: open only while a check needs attention or is worth a look; a press of Show or Hide checks decides after that
@@ -1605,8 +1628,8 @@ function readinessCard({ tail = [] } = {}) {
     const good = all.filter((r) => r.status === "ok").length;
     if (rows.every((r) => r.status === "ok") && writeRow?.status === "ok") {
       box.replaceChildren(h("div", { class: "row wrap" }, icon("ok", 18), h("b", { id: "ready-title" }, "Ready to work."),
-        h("span", { class: "muted-text small" }, `Checked ${checkedAt}`), btn("Check again", null, run, "tool link small"),
-        btn("Test again", null, retest, "tool link small"), h("span", { class: "grow" }), ...tail));
+        h("span", { class: "muted-text small" }, `Checked ${checkedAt}`), h("span", { class: "grow" }), ...tail,
+        stripMore([{ label: "Check again", action: run }, { label: "Test a write again", action: retest }], more)));
       return;
     }
     const capacityOk = rows.find((r) => r.key === "capacity")?.status === "ok";
@@ -1619,7 +1642,7 @@ function readinessCard({ tail = [] } = {}) {
     // (The line under the strip already says notebooks run on this PC either way.)
     const signedOut = rows.find((r) => r.fix === "sign_in" && r.status !== "ok");
     const lead = signedOut
-      ? [icon("warning", 18), h("b", { id: "ready-title" }, "Not signed in."), readinessFix(signedOut, run)]
+      ? [icon("warning", 18), h("b", { id: "ready-title" }, "Not signed in."), readinessFix(signedOut, run, "tool outline small")]
       : [h("b", { id: "ready-title" }, "Ready to work"), h("span", { class: "muted-text small" }, `${good} of ${rows.length + 1} ready`)];
     const chips = [...rows, write].filter((r) => r !== signedOut).map((r) => {
       const [mark, label] = READY_MARK[r.status] || READY_MARK.wait;
@@ -1627,10 +1650,9 @@ function readinessCard({ tail = [] } = {}) {
         h("span", { class: "ready-mark", role: "img", "aria-label": label }, icon(mark, 14)), r.title);
     });
     const shown = open ?? all.some((r) => (r.status === "fail" || r.status === "warn") && r !== signedOut);
-    const toggle = btn(shown ? "Hide checks" : "Show checks", null, () => { open = !shown; draw(lastRows, checkedAt); },
-      "tool link small", { "aria-expanded": String(shown) });
-    const line = h("div", { class: "row wrap ready-line" }, ...lead, h("span", { class: "ready-chips row wrap" }, ...chips), toggle,
-      h("span", { class: "grow" }), ...tail);
+    const toggle = { label: shown ? "Hide checks" : "Show checks", action: () => { open = !shown; draw(lastRows, checkedAt); } };
+    const line = h("div", { class: "row wrap ready-line" }, ...lead, h("span", { class: "ready-chips row wrap" }, ...chips),
+      h("span", { class: "grow" }), ...tail, stripMore([toggle], more));
     if (!shown) { box.replaceChildren(line); return; }
     const tools = h("div", { class: "row" }, h("span", { class: "grow" }), btn("Check again", null, run, "tool outline small"),
       btn("Hide", null, () => { try { localStorage.setItem("fd.ready.hidden", "1"); } catch { /* */ } box.remove(); }, "tool link small"));
@@ -1645,7 +1667,7 @@ function readinessCard({ tail = [] } = {}) {
   };
   async function run() {
     box.replaceChildren(h("div", { class: "row wrap ready-line" }, h("b", { id: "ready-title" }, "Ready to work"),
-      h("span", { class: "muted-text small" }, "Checking..."), h("span", { class: "grow" }), ...tail));
+      h("span", { class: "muted-text small" }, "Checking..."), h("span", { class: "grow" }), ...tail, stripMore([], more)));
     const rows = await attempt(() => rpc("readiness_check"), "Ready to work");
     if (rows) draw(rows, timeText(new Date()));
   }
@@ -1661,51 +1683,65 @@ function markDone(step) {
 
 // The main starting points, one small tile each, in a card that folds to its header line and
 // remembers that (fd.fold.home.getstarted). Someone who hid the old Get started card starts folded.
-// Tiles tick once tried: a notebook, a lakehouse opened, a metadata project; the rest never tick.
-// Returns { el, first, mark(project, notebookCount) } so Home ticks them once it has read those.
-// It stays open, above Recent notebooks, until this PC has a notebook; from then on it starts folded
-// to one line below the list (first: false), and anyone can open it again (Home simplicity mockup).
+// Three tiles show (WR-548): the hero's New notebook covers running a notebook, and More starting
+// points opens the rest in place (not rendered until then). Tiles tick once tried: a lakehouse opened,
+// a metadata project. Returns { el, first, mark(project, notebookCount) } so Home ticks them once it
+// has read those. It stays open, above Recent notebooks, until this PC has a notebook (fd.done.notebook);
+// from then on it starts folded to one line below the list (first: false), and anyone can open it again.
 function gettingStarted() {
   let hidden = false;
   try { hidden = localStorage.getItem("fd.getstarted.hidden") === "1"; } catch { /* shown */ }
   const done = (step) => { try { return localStorage.getItem(`fd.done.${step}`) === "1"; } catch { return false; } };
   const first = !done("notebook");
   const points = [
-    ["notebook", "notebook", "Run a notebook on this PC", "Python and Spark-style code on your own processor.", "New notebook", () => newNotebook()],
     ["import", "arrowUpload", "Bring your notebooks", "Import from Fabric or Databricks and run them here.", "Import", () => nbfImportDialog()],
     ["lakehouse", "onelake", "Explore OneLake", "Browse lakehouse tables and files, or query them with SQL.", "OneLake catalog", () => go("onelake")],
-    ["project", "metadata", "Build medallion tables", "Describe bronze, silver and gold once, and KratosForge builds and runs them.", "Data mesh", () => go("metadata"),
-      ["New lakehouse", () => newLakehouse()]],
+    ["project", "metadata", "Build medallion tables", "Make a lakehouse for each layer, then describe bronze, silver and gold in Data mesh.", "New lakehouse", () => newLakehouse()],
+  ];
+  const others = [
+    ["mesh", "metadata", "Data mesh", "Describe bronze, silver and gold once, and KratosForge builds and runs them.", "Data mesh", () => go("metadata")],
     ["optimize", "gauge", "Spend less Fabric capacity", "See what uses capacity and what could run on this PC.", "Optimize", () => go("optimize")],
     ["platform", "building", "Set up the platform", "For admins: workspaces, environments, access and governance.", "Platform", () => go("platform")],
   ];
   const tiles = new Map();
-  const grid = h("div", { class: "gs-grid" }, points.map(([key, ic, title, text, verb, run, also]) => {
-    const tile = h("div", { class: `gs-tile${key === "lakehouse" && done("lakehouse") ? " done" : ""}` },
+  const tile = ([key, ic, title, text, verb, run, also]) => {
+    const el = h("div", { class: `gs-tile${key === "lakehouse" && done("lakehouse") ? " done" : ""}` },
       h("div", { class: "row gs-title" }, icon(ic, 16), h("b", { class: "grow" }, title), h("span", { class: "gs-tick", title: "Tried" }, icon("ok", 14))),
       h("div", { class: "muted-text small" }, text),
       h("div", { class: "row gs-acts" }, btn(verb, null, run, "tool link small"), also ? btn(also[0], null, also[1], "tool link small") : null));
-    tiles.set(key, tile);
-    return tile;
-  }));
+    tiles.set(key, el);
+    return el;
+  };
   // Until this PC has opened a lakehouse, Fabric comes first: a notebook writes no table without one
   // (WR-1181). Picking one signs in first when needed; Home's status strip is the one Sign in button.
-  const connect = done("lakehouse") ? null : h("div", { class: "row wrap gs-connect" },
+  // Pick a lakehouse also opens OneLake, so its row stands in for the Explore OneLake tile until then,
+  // which moves under More starting points (Home keeps 10 controls above the fold, WR-548).
+  const fabricFirst = !done("lakehouse");
+  const shown = fabricFirst ? points.filter(([key]) => key !== "lakehouse") : points;
+  if (fabricFirst) others.unshift(points.find(([key]) => key === "lakehouse"));
+  const grid = h("div", { class: "gs-grid" }, shown.map(tile));
+  const connect = !fabricFirst ? null : h("div", { class: "row wrap gs-connect" },
     h("div", { class: "grow" }, h("b", {}, "Connect to Fabric to write tables"),
       h("div", { class: "muted-text small" },
         "Pick a lakehouse with your work account and notebooks write Delta tables straight to OneLake. Code runs on this PC either way.")),
     btn("Pick a lakehouse", "onelake", async () => { if (await ensureSignedIn()) go("onelake"); }, "tool primary small"));
   const learn = PREVIEW_FEATURES.academy && previewShown()
     ? btn("New to SQL or data work? Try the lessons in Academy", "beaker", () => { if (typeof academyPage === "object") academyPage.open = null; go("academy"); }, "tool link small") : null;
+  // The other starting points: hidden (so not counted or tabbed to) until More starting points opens them.
+  const rest = h("div", { class: "gs-more", id: "gs-more", hidden: true }, h("div", { class: "gs-grid" }, others.map(tile)),
+    h("div", { class: "row wrap gs-foot" }, learn, learnMore("get-started", "Read the user guide")));
+  const toggle = btn("More starting points…", null, () => {
+    rest.hidden = !rest.hidden;
+    toggle.setAttribute("aria-expanded", String(!rest.hidden));
+    toggle.lastChild.textContent = rest.hidden ? "More starting points…" : "Fewer starting points";
+  }, "tool link small gs-more-toggle", { "aria-expanded": "false", "aria-controls": "gs-more" });
   const el = foldable("home.getstarted",
     h("span", { class: "row gs-head" }, h("h2", {}, "Getting started with KratosForge"),
       h("span", { class: "muted-text small gs-again" }, "Open it again any time.")),
-    h("div", { class: "gs-body" }, connect, grid,
-      h("div", { class: "row wrap gs-foot" }, learn, learnMore("get-started", "Read the user guide"))),
+    h("div", { class: "gs-body" }, connect, grid, h("div", { class: "row wrap gs-foot" }, toggle), rest),
     { cls: "card pad get-started", start: hidden || !first });
   const mark = (project, notebookCount) => {
     if (notebookCount > 0) markDone("notebook");  // the next Home folds this card below the list
-    tiles.get("notebook").classList.toggle("done", notebookCount > 0);
     tiles.get("project").classList.toggle("done", !!project?.path);
   };
   return { el, first, mark };

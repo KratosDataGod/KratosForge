@@ -1,0 +1,70 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E106",
+  "version": 1,
+  "status": "draft",
+  "title": "A returns report that stops on an ambiguous column, a bad date and a zero quantity",
+  "objectives": [
+    "3.2.6"
+  ],
+  "objective_text": "Read the errors a T-SQL query raises and fix each cause: qualify an ambiguous column, convert text dates without stopping on bad ones, and divide without failing on zero, while keeping every row.",
+  "scenario": "The returns report has stopped running. The returns feed is typed by hand, so some dates aren't real dates and one return has a quantity of zero. Finance still wants every return in the report, with what can't be worked out left empty.",
+  "prerequisites": [],
+  "minutes": 20,
+  "mode": "troubleshoot",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "returns_report.sql",
+  "verifies": [
+    "Your query ran on DuckDB on this PC and returned all four returns with the right dates and refunds per unit, unknowns left empty."
+  ],
+  "does_not_verify": [
+    "The T-SQL error numbers and messages a Fabric Warehouse shows. DuckDB's messages differ, and it returns infinity for a division by zero instead of stopping.",
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint. The T-SQL spelling may differ."
+  ],
+  "datasets": [],
+  "expected": {
+    "description": "4 rows: return 1 2026-05-02 15.0; return 2 no date 12.5; return 3 2026-05-04 no per-unit refund; return 4 no date 15.0."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "pass": "The report runs and keeps all four returns, with the unknowns left empty.",
+      "fail": "The report's rows or values aren't right: keep every return, leave bad dates and per-unit refunds you can't work out empty."
+    }
+  ],
+  "fault": {
+    "summary": "The SELECT list names order_ref, which both tables have; CAST stops on 'n/a' and on 31 April; and refund / qty divides by a quantity of 0.",
+    "symptom": "The report fails with an ambiguous column error. Once that's fixed it fails converting a date. Then return 3 shows an endless refund per unit.",
+    "planted": [
+      {
+        "where": "returns_report.sql, SELECT order_ref",
+        "what": "order_ref is in both sales.returns_raw and sales.orders"
+      },
+      {
+        "where": "returns_report.sql, CAST(returned_on AS DATE)",
+        "what": "'n/a' and '2026-04-31' aren't dates"
+      },
+      {
+        "where": "returns_report.sql, refund / qty",
+        "what": "return 3 has qty 0"
+      }
+    ]
+  },
+  "hints": [
+    "order_ref is in both tables, so prefix every column with r. or o.",
+    "TRY_CAST(text AS DATE) gives NULL for 'n/a' and for 31 April instead of stopping.",
+    "refund / NULLIF(qty, 0) is NULL when qty is 0. A 0 refund per unit would claim something the data doesn't say."
+  ],
+  "explanation": "Qualifying the columns removes the ambiguity. TRY_CAST turns the two text values that aren't dates into NULL, and NULLIF(qty, 0) makes the division give NULL for the zero quantity, so all four returns stay in the report and the empty cells show what the feed must fix. Filtering out bad dates drops returns finance has to refund, leaving the division unguarded gives infinity here and an error in T-SQL, and a 0 per-unit refund states a value that isn't known.",
+  "remediation": [
+    "https://learn.microsoft.com/sql/t-sql/functions/try-cast-transact-sql",
+    "https://learn.microsoft.com/sql/t-sql/language-elements/nullif-transact-sql",
+    "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area"
+  ],
+  "reset": "Reset rebuilds the returns tables from setup.sql and puts the broken report back.",
+  "parity": null
+}

@@ -1,6 +1,6 @@
 // WR-1168: a learner's journey through Academy with the keyboard alone, as a screen reader hears it. Path's
 // sections and filter keep focus, an exercise opens on its heading, Start lands in the editor, Run and Check my
-// work say their result, a hint is read with focus kept, and the crumb returns to the link that opened the
+// work say their result, a hint takes focus and is read, and the crumb returns to the link that opened the
 // exercise. In Assessments, Review and finish, Finish exam, See answers and why and Back to results put focus
 // on the new view's heading, and the Show filters and Next keep it; Back to assessments returns to the tab. A pass's
 // explanation is read aloud. Check names are words, never raw ids.
@@ -89,7 +89,7 @@ test("Path: a section, Show only what's left and an exercise link keep the keybo
   if (axeSource) assert.deepStrictEqual(await axeFindings(page(), ".page.academy"), []);
 });
 
-test("An exercise: Start lands in the editor, Run and Check my work are read, a hint is read with focus kept", { skip }, async () => {
+test("An exercise: Start lands in the editor, Run and Check my work are read, a hint takes focus and is read", { skip }, async () => {
   await page().evaluate(() => academyOpen("E37"));
   await page().locator(".academy-exercise h1").waitFor();
   assert.strictEqual((await active()).tag, "H1");
@@ -114,13 +114,12 @@ test("An exercise: Start lands in the editor, Run and Check my work are read, a 
   await page().waitForFunction(() => window.__said.some((t) => /checks pass|Passed:/.test(t)));
   assert.match((await heard()).join(" | "), /Not yet: \d+ of \d+ checks pass|Passed: \d+ of \d+ checks/);
   assert.strictEqual((await active()).text, "Check my work");
-  // A hint: focus stays on Show the next hint and the hint is read.
+  // A hint: focus goes to the hint just shown (a note, read on focus; #4106), not the page.
   await press(page().locator(".academy-panel [role=tab]", { hasText: "Hints" }));
   await press(page().locator(".academy-panel button", { hasText: "Show a hint" }));
   await page().waitForFunction(() => academyPage.hint);
-  await page().waitForFunction(() => window.__said.some((t) => t.startsWith("Hint 1 of")));
-  const a = await active();
-  assert.ok(a.text === "Show the next hint" || a.tag === "BUTTON", JSON.stringify(a));
+  await page().waitForFunction(() => document.activeElement?.matches(".academy-panel .learn-hint")
+    && document.activeElement.textContent.startsWith("Hint 1 of"));
   // A pass: Read why this works reads the explanation aloud.
   await page().locator(".learn-editor").fill(SOLUTION);
   await press(page().locator("button", { hasText: "Check my work" }));

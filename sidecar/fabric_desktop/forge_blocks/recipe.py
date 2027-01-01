@@ -68,7 +68,7 @@ def _shape(recipe: Any) -> dict[str, list[str]]:
     if not isinstance(steps, list) or not steps:
         out.append("steps must be a list with at least one step.")
     elif len(steps) > MAX_STEPS:
-        out.append(f"A recipe holds at most {MAX_STEPS} steps.")
+        out.append(f"A recipe holds at most {MAX_STEPS} steps. Split it into two recipes.")
     return {"recipe": out} if out else {}
 
 
@@ -99,7 +99,8 @@ def check(recipe: Any) -> tuple[list[dict[str, Any]], dict[str, list[str]], list
             configs.append({})
             continue
         if engine not in block.templates:
-            errs.append(f"{block.data['name']} has no {ENGINES[engine]} version.")
+            errs.append(f"{block.data['name']} has no {ENGINES[engine]} version. "
+                        "Pick another engine, or use another block for this step.")
         full, cfg_errors = configure(block.id, step.get("config", {}))
         errs += [f"{k or 'settings'}: {' '.join(v)}" for k, v in cfg_errors.items()]
         configs.append(full)
@@ -107,15 +108,16 @@ def check(recipe: Any) -> tuple[list[dict[str, Any]], dict[str, list[str]], list
             for inp in block.data.get("inputs", []):
                 name = full.get(inp["name"])
                 if inp.get("kind") == "dataframe" and isinstance(name, str) and name not in known:
-                    errs.append(f"It reads {name}, which no earlier step makes and the recipe's inputs don't list.")
+                    errs.append(f"It reads {name}, which no earlier step makes and the recipe's inputs don't list. "
+                                "Add it to inputs, or read what an earlier step makes.")
             for out in block.data.get("outputs", []):
                 name = full.get(out["name"])
                 if not isinstance(name, str):
                     continue
                 if name in made_by:
-                    warnings.append(f"Step {i} replaces {name}, which step {made_by[name]} made.")
+                    warnings.append(f"Step {i} replaces {name}, which step {made_by[name]} made. Give its output another name.")
                 elif name in recipe.get("inputs", []):
-                    warnings.append(f"Step {i} replaces the input {name}.")
+                    warnings.append(f"Step {i} replaces the input {name}. Give its output another name.")
                 made_by[name] = i
                 if out.get("kind") == "dataframe":
                     known.add(name)
@@ -208,7 +210,7 @@ def from_notebook(cells: list[dict[str, Any]], name: str, engine: str | None = N
             steps.append({"block": m["id"], "config": m["config"]})
             engines.append(m["engine"])
     if not steps:
-        raise ValueError("This notebook has no cells written by a Forge Block.")
+        raise ValueError("This notebook has no cells written by a Forge Block. Open a notebook made with Forge Blocks.")
     chosen = engine or engines[0]
     return {"schema": SCHEMA, "name": name, "engine": chosen, "steps": steps}
 

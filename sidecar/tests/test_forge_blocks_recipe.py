@@ -35,7 +35,7 @@ def test_a_recipe_composes_into_one_notebook_in_step_order():
     assert "polars>=1.20" in nb["dependencies"]
     markers = [fb.read_marker(c["source"]) for c in nb["cells"] if c["type"] == "code"]
     assert [m["id"] for m in markers] == ["cleansing.standardize_text", "quality.required_fields", "quality.unique_key"]
-    assert nb["warnings"] == ["Step 3 replaces dq_metrics, which step 2 made."]
+    assert nb["warnings"] == ["Step 3 replaces dq_metrics, which step 2 made. Give its output another name."]
 
 
 @pytest.mark.parametrize("engine", ["polars", "duckdb"])
@@ -147,3 +147,24 @@ def test_a_step_that_replaces_data_nothing_later_reads_gets_a_note():
     nb = fr.compose(_clobber_recipe("duckdb"))
     assert nb["warnings"] == [("Step 2's code uses the name rows for its own work, so after it rows no longer holds "
                               "the recipe's input.")]
+
+
+def test_cli_compose_refuses_a_deeply_nested_file_plainly(tmp_path, capsys):
+    deep = tmp_path / "deep.json"
+    deep.write_text("[" * 100_000, encoding="utf-8")
+    with pytest.raises(SystemExit) as e:
+        cli.main(["blocks", "compose", str(deep)])
+    assert e.value.code == 2 and "isn't valid JSON" in capsys.readouterr().out
+
+
+def test_a_later_step_cannot_read_a_name_a_dict_result_took():
+    bad = _recipe(steps=[
+        {"block": "quality.required_fields", "config": {"source": "customers", "columns": ["id"], "metrics_name": "customers",
+                                                        "max_failure_pct": 100}},
+        {"block": "quality.unique_key", "config": {"source": "customers", "keys": ["id"]}}])
+    with pytest.raises(fr.RecipeError) as e:
+        fr.compose(bad)
+    assert e.value.problems == {"step 2": [
+        "It reads customers, but step 1 put a result that isn't a DataFrame in that name. Give step 1's output another name."]}
+    bad["steps"][0]["config"]["metrics_name"] = "customer_checks"
+    fr.compose(bad)

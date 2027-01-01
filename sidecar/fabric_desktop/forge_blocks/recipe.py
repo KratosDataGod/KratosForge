@@ -81,6 +81,7 @@ def check(recipe: Any) -> tuple[list[dict[str, Any]], dict[str, list[str]], list
     engine = recipe["engine"]
     known = set(recipe.get("inputs", []))
     made_by: dict[str, int] = {}
+    not_frame: dict[str, int] = {}  # DataFrame names a later step's other kind of result replaced
     configs: list[dict[str, Any]] = []
     warnings: list[str] = []
     for i, step in enumerate(recipe["steps"], start=1):
@@ -107,7 +108,10 @@ def check(recipe: Any) -> tuple[list[dict[str, Any]], dict[str, list[str]], list
         if not cfg_errors:
             for inp in block.data.get("inputs", []):
                 name = full.get(inp["name"])
-                if inp.get("kind") == "dataframe" and isinstance(name, str) and name not in known:
+                if inp.get("kind") == "dataframe" and isinstance(name, str) and name in not_frame:
+                    errs.append(f"It reads {name}, but step {not_frame[name]} put a result that isn't a DataFrame "
+                                f"in that name. Give step {not_frame[name]}'s output another name.")
+                elif inp.get("kind") == "dataframe" and isinstance(name, str) and name not in known:
                     errs.append(f"It reads {name}, which no earlier step makes and the recipe's inputs don't list. "
                                 "Add it to inputs, or read what an earlier step makes.")
             for out in block.data.get("outputs", []):
@@ -121,6 +125,10 @@ def check(recipe: Any) -> tuple[list[dict[str, Any]], dict[str, list[str]], list
                 made_by[name] = i
                 if out.get("kind") == "dataframe":
                     known.add(name)
+                    not_frame.pop(name, None)
+                elif name in known:
+                    known.discard(name)
+                    not_frame[name] = i
         if errs:
             problems[where] = errs
     return configs, problems, warnings

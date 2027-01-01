@@ -1411,7 +1411,7 @@ def _blocks_compose(args: argparse.Namespace) -> int:
     from pathlib import Path
 
     from .forge_blocks import recipe as fr
-    from .jsonfile import write_text
+    from .jsonfile import long_path_named
     from .notebook import to_ipynb
 
     path = Path(args.recipe)
@@ -1423,8 +1423,8 @@ def _blocks_compose(args: argparse.Namespace) -> int:
         return 2
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
-    except (ValueError, UnicodeDecodeError) as exc:
-        print(f"{path} isn't valid JSON ({exc}). Fix the file and try again.")
+    except (ValueError, UnicodeDecodeError, RecursionError) as exc:
+        print(f"{path} isn't valid JSON ({type(exc).__name__}). Fix the file and try again.")
         return 2
     if isinstance(data, dict) and args.engine:
         data["engine"] = args.engine
@@ -1445,10 +1445,13 @@ def _blocks_compose(args: argparse.Namespace) -> int:
     if out.suffix != ".ipynb":
         print("The new notebook's name must end in .ipynb. Add it and try again.")
         return 2
-    if out.exists():
+    text = json.dumps(to_ipynb(nb["cells"], None), indent=1) + "\n"
+    try:
+        with long_path_named(out), open(out, "x", encoding="utf-8", newline="\n") as f:  # "x": never replaces a file
+            f.write(text)
+    except FileExistsError:
         print(f"{out} already exists. Pick a new name.")
         return 2
-    write_text(out, json.dumps(to_ipynb(nb["cells"], None), indent=1) + "\n", newline="\n")
     print(f"Created {out}: {len(nb['steps'])} steps for {nb['engine']}. Nothing has run yet.")
     return 0
 

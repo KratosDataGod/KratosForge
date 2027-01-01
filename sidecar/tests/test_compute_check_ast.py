@@ -106,7 +106,7 @@ def test_prove_validate_advice_and_the_risk_check_read_the_same_unknown():
     advice = advisor.advise("nb", "a" * 64, compat, [])
     assert advice["place"] == advisor.FABRIC
     texts = [r["text"] for r in advice["reasons"] if r["kind"] == "compatibility"]
-    assert texts == [f"Unknown whether it runs on this PC: the check can't read cell 2: {unknown['text']}"]
+    assert texts == [f"It isn't known whether it runs on this PC, because the check can't read cell 2: {unknown['text']}"]
 
     facts = {"where": "fabric", "compatibility": compat}
     alt = [f for f in risk.check_compatibility(facts) if f["check"] == "local_alternative"]

@@ -30,7 +30,7 @@ from sqlglot import exp
 
 _NOT_YET = "This T-SQL can't be run on the local engine: "
 NAME = "__kf_json_modify"
-_PATH = re.compile(r"\s*(?:(append)\s+)?(?:(lax|strict)\s+)?(\$.*?)\s*", re.IGNORECASE | re.DOTALL)
+_PATH = re.compile(r"(?:(append)\s+)?(?:(lax|strict)\s+)?(\$.*)", re.IGNORECASE | re.DOTALL)  # on the stripped path
 _STEP = re.compile(r'\.(?:"((?:[^"\\]|\\.)*)"|([A-Za-z_$][\w$]*))|\[(\d+)\]')
 _TEXT_TYPES = {exp.DataType.Type.VARCHAR, exp.DataType.Type.NVARCHAR, exp.DataType.Type.CHAR, exp.DataType.Type.NCHAR,
                exp.DataType.Type.TEXT}
@@ -50,7 +50,7 @@ class JsonModifyError(ValueError):
 
 def _path_steps(text: str) -> tuple[bool, bool, list[str | int]]:
     """``(append, strict, steps)`` of a JSON_MODIFY path; a key is a str, an array index an int."""
-    found = _PATH.fullmatch(text)
+    found = _PATH.fullmatch(text.strip())  # stripped first, so spaces aren't backtracked over
     if found is None or not found.group(3).startswith("$"):
         raise JsonModifyError("JSON path is not properly formatted. Unexpected character is found at position 0.")
     rest, steps = found.group(3)[1:], []
@@ -248,6 +248,13 @@ def _refuse(what: str) -> JsonModifyError:
 def modify(document: str | None, path: str, value: str | None, kind: str) -> str | None:
     """JSON_MODIFY's answer: ``document`` with ``value`` (text, a number's text or JSON, as ``kind`` says, or NULL)
     put at ``path``."""
+    try:
+        return _modify(document, path, value, kind)
+    except RecursionError:  # JSON nested deeper than Python reads: T-SQL's words, not Python's
+        raise JsonModifyError("JSON text is not properly formatted. It is nested too deeply.") from None
+
+
+def _modify(document: str | None, path: str, value: str | None, kind: str) -> str | None:
     if document is None:
         return None
     append, strict, steps = _path_steps(path)
@@ -259,10 +266,8 @@ def modify(document: str | None, path: str, value: str | None, kind: str) -> str
         raise reader.fail(end)
     new = None if value is None or kind == "null" else escaped(value) if kind == "text" else \
         _checked_json(value) if kind == "json" else _checked_number(value)
-    if not steps:
-        if append or new is None:
-            raise _refuse("of the whole document ($) with append or NULL")
-        return new
+    if not steps:  # what a warehouse does with a value at '$' isn't documented
+        raise _refuse("of the whole document ($)")
     # follow the path to the parent of the last step
     start = reader.space(0)
     for step in steps[:-1]:

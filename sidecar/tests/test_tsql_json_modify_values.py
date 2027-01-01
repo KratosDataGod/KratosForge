@@ -121,6 +121,7 @@ def test_what_isnt_carried_is_refused_before_it_runs(engine, sql, message):
     ("""SELECT JSON_MODIFY('{"a":1}', '$.x.y', 1)""", "of a property whose parent object doesn't exist"),
     ("SELECT JSON_MODIFY('[1]', '$[3]', 1)", "adding an array element by its index"),
     ("SELECT JSON_MODIFY('[1]', '$[0]', NULL)", "deleting an array element with NULL"),
+    ("""SELECT JSON_MODIFY('{"a":1}', '$', 'x')""", r"of the whole document \(\$\)"),
 ])
 def test_what_a_warehouse_doesnt_document_is_refused_as_it_runs(engine, sql, what):
     with pytest.raises(Exception, match=f"JSON_MODIFY {what}.* isn't mapped yet") as caught:
@@ -187,3 +188,22 @@ def test_the_parity_harness_has_json_modify():
     outcome, table = parity_harness._on_tsql(case)
     assert outcome == "ok", table
     assert table.column("j").to_pylist() == ['{"a":2}']
+
+
+def test_spaces_around_the_path_are_read_in_linear_time():
+    import time
+    assert modify('{"a":1}', "  lax $.a  ", "2", "number") == '{"a":2}'
+    began = time.perf_counter()
+    with pytest.raises(ValueError, match="JSON path is not properly formatted"):
+        modify('{"a":1}', "$" + " " * 200_000 + "x", "2", "number")  # quadratic backtracking took minutes here
+    assert time.perf_counter() - began < 2
+
+
+def test_json_nested_too_deeply_gives_t_sqls_words_not_pythons(engine):
+    deep = "[" * 50_000
+    with pytest.raises(ValueError, match="^JSON text is not properly formatted") as caught:
+        modify(deep, "$.a", "1", "number")
+    assert "RecursionError" not in str(caught.value)
+    with pytest.raises(Exception, match="JSON text is not properly formatted") as caught:
+        engine.execute(f"SELECT JSON_MODIFY('{deep}', '$.a', 1)", dialect="tsql")
+    assert "RecursionError" not in str(caught.value) and ".py" not in str(caught.value)

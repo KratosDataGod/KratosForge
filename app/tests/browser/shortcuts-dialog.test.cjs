@@ -1,7 +1,7 @@
 // UX-019: the Keyboard shortcuts dialog, opened with "?", from the command bar and from Settings (see harness.cjs for how to run it).
 const { test, before, after } = require("node:test");
 const assert = require("node:assert");
-const { playwright, openApp } = require("./harness.cjs");
+const { playwright, openApp, SETTINGS_FOLDS_OPEN } = require("./harness.cjs");
 
 let app;
 const skip = !playwright && "Playwright is not installed";
@@ -10,7 +10,7 @@ const dialog = () => page().locator("#dialog-root .dialog[aria-label='Keyboard s
 
 before(async () => {
   if (skip) return;
-  app = await openApp({ engine: ["app_settings"] });  // Settings needs real settings to draw its cards
+  app = await openApp({ storage: SETTINGS_FOLDS_OPEN, engine: ["app_settings"] });  // Settings needs real settings to draw its cards
   await page().waitForSelector("#rail-main .rail-item");
 });
 
@@ -47,7 +47,8 @@ test("the command bar and Settings open it too", { skip }, async () => {
   assert.strictEqual(await dialog().count(), 0);
 
   await page().evaluate(() => go("settings"));
-  await page().locator("button", { hasText: "Keyboard shortcuts" }).click();
+  await page().getByRole("button", { name: "More help", exact: true }).click();  // Help and about's menu (WR-549)
+  await page().getByRole("menuitem", { name: "Keyboard shortcuts" }).click();
   await dialog().waitFor();
   await page().keyboard.press("Escape");
   assert.strictEqual(await dialog().count(), 0);

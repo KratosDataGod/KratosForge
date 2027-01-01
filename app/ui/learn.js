@@ -196,7 +196,7 @@ function learnAsk() {
       h("span", { class: "muted-text small learn-ask-say" }, say[value]))));
   const card = h("section", { class: "card pad learn-ask", "aria-labelledby": "learn-ask-title" },
     h("h2", { id: "learn-ask-title" }, "Would you like KratosForge to help you improve your development skills?"),
-    h("p", { class: "muted-text" }, "This only changes how much guidance you see beside your work. Checks run the same either way, and you can change it at any time with Learning guidance, above, or in Settings > Appearance > Layout."),
+    h("p", { class: "muted-text" }, "This only changes how much guidance you see beside your work. Checks run the same either way, and you can change it at any time with Learning guidance, above, or in Settings > Layout."),
     h("fieldset", { class: "learn-ask-modes" }, h("legend", {}, "How much guidance would you like?"), options),
     h("div", { class: "row" },
       btn("Save", null, () => choose(card.querySelector("input[name=learn-ask]:checked")?.value || "professional"), "tool primary"),

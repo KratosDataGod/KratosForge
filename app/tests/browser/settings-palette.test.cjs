@@ -3,7 +3,7 @@
 // (with its own confirms inside), the same file opens, or the same tab. All of it by keyboard alone.
 const { test, before, after } = require("node:test");
 const assert = require("node:assert");
-const { playwright, openApp } = require("./harness.cjs");
+const { playwright, openApp, SETTINGS_FOLDS_OPEN } = require("./harness.cjs");
 
 const skip = !playwright && "Playwright is not installed";
 let app;
@@ -12,6 +12,7 @@ const page = () => app.page;
 before(async () => {
   if (skip) return;
   app = await openApp({
+    storage: SETTINGS_FOLDS_OPEN,
     viewport: { width: 1280, height: 1000 },
     engine: ["app_settings", "support_bundle_preview"],
     mocks: {
@@ -61,8 +62,12 @@ async function closeIt() {
 // The dialog the same-named button on Settings > General opens, by keyboard.
 async function buttonOpens(name) {
   await page().evaluate(() => { state.settingsTab = "general"; go("settings"); });
-  const b = page().locator("#view").getByRole("button", { name, exact: true });
-  await b.focus();
+  // Keyboard shortcuts, Save support bundle and Guide for IT admins are in Help and about's More help menu.
+  if (["Keyboard shortcuts", "Save support bundle", "Guide for IT admins"].includes(name)) {
+    await page().locator("#view").getByRole("button", { name: "More help", exact: true }).focus();
+    await page().keyboard.press("Enter");
+    await page().locator("#menu").getByRole("menuitem", { name, exact: true }).focus();
+  } else await page().locator("#view").getByRole("button", { name, exact: true }).focus();
   await page().keyboard.press("Enter");
   const shown = await dialogName();
   await closeIt();

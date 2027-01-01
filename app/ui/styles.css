@@ -2408,7 +2408,7 @@ fieldset.plain legend { padding: 0; }
 .how-body { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; font-size: 13px; }
 .how-part p { margin: 2px 0 0; color: var(--muted); }
 @media (max-width: 1100px) { .with-how { grid-template-columns: minmax(0, 1fr); } }
-/* Settings > Appearance > Layout (features.js applyAppearance) */
+/* Settings > Layout (features.js applyAppearance) */
 .how-toggle[hidden] { display: none; }
 .how-toggle[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent); }
 body.explain-on-request .with-how { grid-template-columns: minmax(0, 1fr); }
@@ -5073,3 +5073,10 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .deploy-diff .add { color: var(--ok-ink, var(--ok)); }
 .deploy-diff .del { color: var(--danger); }
 .deploy-later { margin: 0; }
+
+/* Settings > General groups folded to one line (WR-549): the title, and a note when IT sets one of them */
+.settings-fold .fold-title { display: inline-flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.settings-fold .fold-title h2 { margin: 0; }
+.settings-fold .fold-locked { font-weight: 400; }
+.subfold { margin-top: 8px; }
+.subfold > .fold-head .fold-toggle { font-size: 13px; }

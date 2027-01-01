@@ -881,13 +881,17 @@ function motionSettingsCard(s, locked) {
       h("button", { class: now === value ? "on" : "", "aria-pressed": String(now === value), disabled: locked(key) ? true : null,
         onclick: () => now !== value && save({ [key]: value }) }, label))), source(key));
   };
-  return h("section", { class: "card pad motion-settings" }, h("h2", {}, "Appearance"),
+  const layoutKeys = Object.keys(LAYOUT_CHOICES).filter((key) => key !== "ui_color_mode");
+  // Appearance stays open. Layout and Living Experience are set once and rarely changed, so each folds
+  // to one line (WR-549).
+  return [h("section", { class: "card pad motion-settings" }, h("h2", {}, "Appearance"),
     typeof skinChooser === "function" && previewShown() ? skinChooser(locked) : null,  // skins.js
-    previewShown() || source("ui_color_mode") ? choice("ui_color_mode") : null,
-    h("h3", {}, "Layout"),
+    previewShown() || source("ui_color_mode") ? choice("ui_color_mode") : null),
+  settingsFold("settings.layout", "Layout", s, layoutKeys, [
     h("p", { class: "muted-text small" }, "How much every page shows. Nothing is removed: what you tuck away is one click from where it was."),
-    Object.keys(LAYOUT_CHOICES).filter((key) => key !== "ui_color_mode").map(choice),
-    h("h3", {}, "Living Experience"),
+    layoutKeys.map(choice)], "layout-settings"),
+  settingsFold("settings.living", "Living Experience", s,
+    ["motion_level", "motion_follow_system", ...motionFamilies().map(([key]) => key)], [
     h("p", { class: "muted-text small" }, "Quiet while you work, epic when you achieve. Effects only follow real work as it finishes; they never delay a run, take focus or cover your code. ",
       reduced ? h("b", {}, "Still now: Windows asks apps to reduce motion. ") : null, learnMore("motion-and-effects")),
     h("div", { class: "choices motion-levels", role: "radiogroup", "aria-label": "Experience mode" }, [0, 1, 2, 3].map(levelRow)),
@@ -900,7 +904,17 @@ function motionSettingsCard(s, locked) {
     settingRow("Respect Windows' reduced-motion setting",
       "When Windows' Animation effects are off, KratosForge shows no motion. Untick to keep the level you chose anyway.",
       toggle("motion_follow_system", "Respect Windows' reduced-motion setting", s.motion_follow_system?.value !== false), source("motion_follow_system")),
-    h("div", { class: "row" }, btn("Preview effects", "play", showMotionGallery, "tool outline")));
+    h("div", { class: "row" }, btn("Preview effects", "play", showMotionGallery, "tool outline"))], "living-settings")];
+}
+
+// A Settings group folded to its title line, closed until opened and remembered like Home's folds
+// (foldable). Folded, its settings aren't drawn. When IT's policy or an environment variable sets one
+// of them, the title line says so, so nobody has to open it to find out.
+function settingsFold(id, title, s, keys, body, cls = "") {
+  const fixed = keys.some((key) => fixedBy(s, key) !== null);
+  return foldable(id, h("span", { class: "fold-title" }, h("h2", {}, title),
+    fixed ? h("span", { class: "muted-text small fold-locked" }, "Your organization sets some of these") : null),
+  body, { start: true, cls: `card pad settings-fold ${cls}`.trim() });
 }
 
 // Settings > Living Experience > Preview effects: each effect on a sample, at the level and switches
@@ -1057,11 +1071,15 @@ async function renderSettings() {
     h("p", { class: "muted-text small" }, s.auto_update?.value === false
       ? "Your organization rolls out new builds, so KratosForge doesn't update itself. "
       : "KratosForge checks for an update each time it starts and installs it before opening. ",
-      `This is build ${state.build || "unknown"}. `, learnMore("updates")),
+      `This is build ${state.build || "unknown"}.`),
     h("div", { class: "choices" },
       channel("stable", "Stable", "Builds that have been checked and released. Recommended."),
       channel("preview", "Preview", "Every new build as soon as it's ready. For testers; things may change or break.")),
     s.channel.source === "default" ? null : h("div", { class: "setting-source" }, SOURCE_TEXT[s.channel.source]),
+    h("div", { class: "row wrap" }, btn("Check for updates", "sync", checkForUpdates, "tool link small")),
+    // The rest is rarely changed, so it folds (WR-549): what's new, the splash and the new-build alert.
+    foldable("settings.updates.more", h("span", {}, "More update options"), [
+    h("p", { class: "muted-text small" }, learnMore("updates")),
     settingRow("Show the forge after an update", "The first start on a new build shows what's new in a full-window splash. Off: a small What's new window instead.",
       h("label", { class: "switch" }, h("input", { type: "checkbox", checked: updateSplashOn() ? true : null,
         onchange: (e) => {
@@ -1077,9 +1095,9 @@ async function renderSettings() {
           renderUpdateBanner();
           render();
         } }), h("span", {}, updateWatchOn() ? "On" : "Off")))),
-    h("div", { class: "row wrap" }, btn("Check for updates", "sync", checkForUpdates, "tool link small"),
+    h("div", { class: "row wrap" },
       btn("What's new in this build", "rocket", () => showWhatsNew(true), "tool link small"),
-      btn("Show the update splash", "rocket", () => showUpdateSplash(true), "tool link small")));
+      btn("Show the update splash", "rocket", () => showUpdateSplash(true), "tool link small"))], { start: true, cls: "subfold" }));
 
   // Appearance > Living Experience (motion.js, docs/forge-animations.md)
   const display = s.motion_level ? motionSettingsCard(s, locked) : null;
@@ -1109,19 +1127,22 @@ async function renderSettings() {
   const usage = await usageSection(s);
 
   // Notifications
-  const notify = h("section", { class: "card pad" }, h("h2", {}, "Notifications"),
+  // Rarely changed once set, so it folds to one line (WR-549).
+  const notify = settingsFold("settings.notifications", "Notifications", s, [], [
     settingRow("Incident alerts", "Send late and failed tables to a Teams channel, a Power Automate flow or email. The bell always shows them.",
       btn("Set up", "alert", () => alertsDialog(), "tool outline")),
-    previewShown() ? await platformNoticesSection() : mailServerOnly());
+    previewShown() ? await platformNoticesSection() : mailServerOnly()]);
 
   // Help and about
   const about = h("section", { class: "card pad" }, h("h2", {}, "Help and about"),
     h("div", { class: "row wrap" },
       btn("User guide", "help", () => invoke("open_doc", { page: "user-guide.md" }).catch(() => {}), "tool outline"),
-      btn("Keyboard shortcuts", "help", shortcutsDialog, "tool outline"),
       btn("Report a problem", "bug", reportProblem, "tool outline"),
-      btn("Save support bundle", "save", saveSupportBundle, "tool outline"),
-      btn("Guide for IT admins", "shield", () => invoke("open_doc", { page: "permissions.md" }).catch(() => {}), "tool outline")),
+      btn("More help", "chevronDown", (e) => showMenu(e.currentTarget, [
+        { label: "Keyboard shortcuts", icon: "help", action: shortcutsDialog },
+        { label: "Save support bundle", icon: "save", action: saveSupportBundle },
+        { label: "Guide for IT admins", icon: "shield", action: () => invoke("open_doc", { page: "permissions.md" }).catch(() => {}) },
+      ]), "tool outline", { "aria-haspopup": "menu", "aria-expanded": "false" })),
     h("dl", { class: "about" },
       h("dt", {}, "Build"), h("dd", {}, state.build || "unknown"),
       h("dt", {}, "Engine Python"), h("dd", {}, state.python || "unknown"),
@@ -1164,7 +1185,7 @@ async function renderSettings() {
   if (state.view !== "settings") return;
   setView(settingsPageView(pageIntro("How KratosForge signs in, updates and talks to you. ", learnMore("settings")),
     tabs, tab === "integrations" ? integrations : tab === "connections" ? connections : tab === "environment" ? environment
-      : tab === "parity" ? parity : tab === "companion" ? companionBox : [account, updates, display, editor, previews, usage, platform, notify, about, advanced].filter(Boolean)));
+      : tab === "parity" ? parity : tab === "companion" ? companionBox : [account, updates, display, editor, previews, usage, platform, notify, about, advanced].flat().filter(Boolean)));
   if (tab === "integrations") {
     renderIntegrationsTab(integrations);
     return;
@@ -1186,7 +1207,13 @@ async function renderSettings() {
     return;
   }
   const optimize = previewShown() ? await optimizeSettingsSection() : null;
-  if (state.view === "settings" && optimize) notify.before(optimize);
+  // Optimize lakehouses is set once per PC, so it folds to one line like Notifications (WR-549). Its own
+  // card becomes the fold's body, under the fold's title.
+  if (state.view === "settings" && optimize) {
+    optimize.querySelector(":scope > h2")?.remove();
+    optimize.className = "optimize-settings";
+    notify.before(settingsFold("settings.optimize", "Optimize lakehouses", s, [], optimize));
+  }
 }
 
 // "policy" or "environment" when that sets the value, so Settings shows it read-only and says which
@@ -1236,7 +1263,8 @@ function advancedSection(s, locked, limitRow) {
   const onelake = s.onelake_writes ? oneLakeWritesSection(s, locked) : null;
   // SQL queries (SQL-003): the limits every SQL page query runs with on this PC.
   const sql = s.sql_page_rows ? sqlSettingsSection(s, locked) : null;
-  return foldable("settings.advanced", h("h2", {}, "Advanced"), [
+  const keys = Object.keys(s).filter((key) => /^(client_id|kernel_|cell_time_|onelake_|sql_|wh_|find_platforms$)/.test(key));
+  return settingsFold("settings.advanced", "Advanced", s, keys, [
     h("p", { class: "muted-text small" }, "Most people never need these: your own app registration, and the limits notebooks and SQL queries run with on this PC. ",
       learnMore("advanced-settings")),
     signInGroup, kernel, onelake, exerciseSandboxSection(), sql,
@@ -1247,7 +1275,7 @@ function advancedSection(s, locked, limitRow) {
         "aria-label": "Find tables on every platform",
         onchange: async (e) => { if (await saveSettings({ find_platforms: e.target.checked })) render(); } }),
       h("span", {}, s.find_platforms.value !== false ? "On" : "Off")),
-      fixedBy(s, "find_platforms")) : null].filter(Boolean), { start: true, cls: "card pad advanced" });
+      fixedBy(s, "find_platforms")) : null].filter(Boolean), "advanced");
 }
 
 // PB-131: Academy exercise scripts run in a Windows AppContainer, which KratosForge lets read its

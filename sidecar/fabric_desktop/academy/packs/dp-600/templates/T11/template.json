@@ -1,0 +1,24 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T11",
+  "title": "Year-to-date and month-to-date",
+  "objectives": [
+    "3.1.4"
+  ],
+  "files": [
+    "README.md",
+    "relationships.tmdl",
+    "tables/Date.tmdl",
+    "tables/Sales.tmdl"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/dax/totalytd-function-dax",
+    "https://learn.microsoft.com/en-us/dax/datesytd-function-dax",
+    "https://learn.microsoft.com/en-us/dax/datesmtd-function-dax",
+    "https://learn.microsoft.com/en-us/power-bi/transform-model/desktop-date-tables",
+    "https://learn.microsoft.com/en-us/power-bi/transform-model/desktop-time-intelligence",
+    "https://learn.microsoft.com/en-us/analysis-services/tabular-models/specify-mark-as-date-table-for-use-with-time-intelligence-ssas-tabular",
+    "https://learn.microsoft.com/en-us/analysis-services/tmdl/tmdl-overview"
+  ],
+  "label": "Native local: TMDL files you copy into a Power BI project"
+}

@@ -1,0 +1,72 @@
+/// Sales fact in US dollars, one row per region. The amounts span hundreds to billions so the compact format has something to show.
+table Sales
+	lineageTag: 0f48aa10-1c2d-4e3f-8a4b-000000000020
+
+	measure 'Sales Amount' = SUM(Sales[Amount])
+		formatString: #,0.00
+		lineageTag: 0f48aa10-1c2d-4e3f-8a4b-000000000021
+
+	/// Same number as Sales Amount. Only the format changes, so the value stays numeric for charts.
+	measure 'Sales (Compact)' = [Sales Amount]
+		lineageTag: 0f48aa10-1c2d-4e3f-8a4b-000000000022
+
+		formatStringDefinition =
+				VAR AbsValue = ABS(SELECTEDMEASURE())
+				RETURN
+				    SWITCH(
+				        TRUE(),
+				        AbsValue >= 1000000000, "#,0,,,.0\B",
+				        AbsValue >= 1000000, "#,0,,.0\M",
+				        AbsValue >= 1000, "#,0,.0\K",
+				        "#,0"
+				    )
+
+	/// Rate of the one selected currency, or 1 (US dollars) when none or several are selected.
+	measure 'Exchange Rate' = SELECTEDVALUE(Currency[Rate], 1)
+		formatString: #,0.00##
+		isHidden
+		lineageTag: 0f48aa10-1c2d-4e3f-8a4b-000000000023
+
+	measure 'Converted Sales' = [Sales Amount] * [Exchange Rate]
+		lineageTag: 0f48aa10-1c2d-4e3f-8a4b-000000000024
+
+		formatStringDefinition = SELECTEDVALUE(Currency[Format], "$#,0.00")
+
+	/// Both ideas at once. The currency symbol comes from the slicer and the K, M or B suffix from the value.
+	measure 'Converted Sales (Compact)' = [Converted Sales]
+		lineageTag: 0f48aa10-1c2d-4e3f-8a4b-000000000025
+
+		formatStringDefinition =
+				VAR Prefix = "\" & SELECTEDVALUE(Currency[Symbol], "$")
+				VAR AbsValue = ABS(SELECTEDMEASURE())
+				RETURN
+				    Prefix
+				        & SWITCH(
+				            TRUE(),
+				            AbsValue >= 1000000000, "#,0,,,.0\B",
+				            AbsValue >= 1000000, "#,0,,.0\M",
+				            AbsValue >= 1000, "#,0,.0\K",
+				            "#,0"
+				        )
+
+	column Region
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Region
+		lineageTag: 0f48aa10-1c2d-4e3f-8a4b-000000000026
+
+	column Amount
+		dataType: decimal
+		isHidden
+		summarizeBy: none
+		sourceColumn: Amount
+		lineageTag: 0f48aa10-1c2d-4e3f-8a4b-000000000027
+
+	partition Sales = m
+		mode: import
+		source =
+				#table(type table [Region = text, Amount = Currency.Type],
+				    {{"North", 850},
+				     {"South", 12400},
+				     {"East", 3400000},
+				     {"West", 2100000000}})

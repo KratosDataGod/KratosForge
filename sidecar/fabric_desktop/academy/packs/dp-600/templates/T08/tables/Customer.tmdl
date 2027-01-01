@@ -1,0 +1,23 @@
+table Customer
+	lineageTag: 3b1d6e52-8a8c-4f0e-b6c4-2e9d1f8a0010
+
+	column CustomerID
+		dataType: int64
+		isHidden
+		isKey
+		isNullable: false
+		summarizeBy: none
+		sourceColumn: CustomerID
+		lineageTag: 3b1d6e52-8a8c-4f0e-b6c4-2e9d1f8a0011
+
+	column Customer
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Customer
+		lineageTag: 3b1d6e52-8a8c-4f0e-b6c4-2e9d1f8a0012
+
+	partition Customer = m
+		mode: import
+		source =
+				#table(type table [CustomerID = Int64.Type, Customer = text],
+				    {{91, "Customer-91"}, {92, "Customer-92"}})

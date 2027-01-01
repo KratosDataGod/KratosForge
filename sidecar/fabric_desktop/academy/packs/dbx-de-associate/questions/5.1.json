@@ -21,7 +21,7 @@
         },
         {
           "id": "d",
-          "text": "In the cluster configuration"
+          "text": "In the cluster configuration's Git settings tab"
         }
       ],
       "answer": [
@@ -29,9 +29,9 @@
       ],
       "explanation": "The Git dialog of a Git folder lets you create and switch branches, then commit and push.",
       "source": "https://docs.databricks.com/aws/en/repos/git-operations-with-repos",
-      "version": 2,
+      "version": 3,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "5.1-q2",
@@ -117,7 +117,7 @@
         },
         {
           "id": "d",
-          "text": "A Unity Catalog schema"
+          "text": "A Unity Catalog schema or volume"
         }
       ],
       "answer": [
@@ -125,9 +125,9 @@
       ],
       "explanation": "Git folders are created by cloning a Git repository into the workspace, where you manage branches and commits.",
       "source": "https://docs.databricks.com/aws/en/repos/",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "5.1-q5",
@@ -161,6 +161,319 @@
       "version": 1,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "5.1-q6",
+      "type": "single",
+      "stem": "A data engineer has uncommitted edits in a Git folder and switches to another branch. The edits don't conflict with that branch's code. What happens to them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They carry over to the new branch unless they are discarded"
+        },
+        {
+          "id": "b",
+          "text": "They are committed to the old branch automatically before the switch"
+        },
+        {
+          "id": "c",
+          "text": "They are stashed and restored when the old branch is selected again"
+        },
+        {
+          "id": "d",
+          "text": "They are deleted, because a switch always resets the working files"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "When you switch branches, uncommitted changes carry over to the new branch if they don't conflict with its code. Discard them before or after switching to avoid carrying them.",
+      "source": "https://docs.databricks.com/aws/en/repos/git-operations-with-repos",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.1-q7",
+      "type": "single",
+      "stem": "A data engineer has finished a change in a Git folder but has no permission to commit to `main`. What is the supported way to get the change into `main`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use Reset in the Git dialog to point `main` at the working copy, then push"
+        },
+        {
+          "id": "b",
+          "text": "Create a new branch, commit and push to it, then open a pull request"
+        },
+        {
+          "id": "c",
+          "text": "Commit to `main` with the force option in the Git dialog"
+        },
+        {
+          "id": "d",
+          "text": "Export the notebook and ask an admin to import it into the production folder"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Without permission to commit to the default branch, create a new branch, commit and push, then use your Git provider's interface to open a pull request and merge it.",
+      "source": "https://docs.databricks.com/aws/en/repos/git-operations-with-repos",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.1-q8",
+      "type": "single",
+      "stem": "A team's Git provider blocks force pushes to shared branches. A data engineer needs the latest `main` changes in their feature branch from a Git folder. Which operation fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rebase, because it is the only way to bring in commits from another branch"
+        },
+        {
+          "id": "b",
+          "text": "Reset, because it keeps local commits and adds the commits from `main`"
+        },
+        {
+          "id": "c",
+          "text": "Merge, because it doesn't rewrite history or need a force push"
+        },
+        {
+          "id": "d",
+          "text": "Pull on `main`, because it updates every branch in the Git folder"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Merge uses git merge, which doesn't rewrite history or require force pushing. Rebase in Git folders ends with git push --force.",
+      "source": "https://docs.databricks.com/aws/en/repos/git-operations-with-repos",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.1-q9",
+      "type": "single",
+      "stem": "A merge in a Git folder stops on a conflict in one notebook. The data engineer edits the file by hand to keep the right lines. What finishes the merge?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Click Abort, then Commit & Push so that the merge is retried on the server with your edits"
+        },
+        {
+          "id": "b",
+          "text": "Click Pull, which accepts the remote version of every conflicting file"
+        },
+        {
+          "id": "c",
+          "text": "Delete the notebook, then run Reset to bring back the merged version"
+        },
+        {
+          "id": "d",
+          "text": "Remove the conflict markers, click Mark As Resolved, then click Continue Merge"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "For manual resolution, remove the unwanted lines and conflict markers, click Mark As Resolved, and after all conflicts are resolved click Continue Merge. Abort undoes the merge.",
+      "source": "https://docs.databricks.com/aws/en/repos/git-operations-with-repos",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.1-q10",
+      "type": "single",
+      "stem": "A data engineer runs Reset on a feature branch in a Git folder, choosing `main` as the target. What is the effect?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`main` replaces the branch's history; commits and uncommitted changes are lost locally and remotely"
+        },
+        {
+          "id": "b",
+          "text": "Only uncommitted changes are discarded, and the branch's pushed commits stay on the remote as they were"
+        },
+        {
+          "id": "c",
+          "text": "The branch is merged into `main`, and the feature branch is then deleted"
+        },
+        {
+          "id": "d",
+          "text": "The branch is reset locally, and the remote branch is untouched until the next push"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Reset is equivalent to git reset --hard followed by git push --force. Uncommitted and committed changes are lost on both the local and the remote branch.",
+      "source": "https://docs.databricks.com/aws/en/repos/git-operations-with-repos",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.1-q11",
+      "type": "single",
+      "stem": "After a Pull in a Git folder brings in upstream changes, a data engineer finds their notebook's variables are gone. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pull also detaches the notebook from its compute until it is attached again"
+        },
+        {
+          "id": "b",
+          "text": "A pull that brings in upstream changes clears notebook state"
+        },
+        {
+          "id": "c",
+          "text": "Pull restarts the cluster so new library versions take effect"
+        },
+        {
+          "id": "d",
+          "text": "The variables were committed to Git and replaced by the remote values"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Pulls that bring in upstream changes clear notebook state.",
+      "source": "https://docs.databricks.com/aws/en/repos/git-operations-with-repos",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.1-q12",
+      "type": "single",
+      "stem": "Five data engineers work on the same repository in one workspace. Which setup does Databricks recommend for their day-to-day development?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One shared Git folder for the team, with engineers taking turns on the `main` branch"
+        },
+        {
+          "id": "b",
+          "text": "One shared Git folder, with each engineer switching it to their own branch whenever they work in it"
+        },
+        {
+          "id": "c",
+          "text": "Each engineer clones the repo into their own user folder and works on their own feature branch"
+        },
+        {
+          "id": "d",
+          "text": "Each engineer edits in the production Git folder and pushes directly to `main`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each user clones the repository into their own `/Workspace/Users/<email>/` folder and works on their own branch. Changing a shared Git folder's branch changes it for everyone using that folder.",
+      "source": "https://docs.databricks.com/aws/en/repos/ci-cd",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.1-q13",
+      "type": "single",
+      "stem": "A scheduled job keeps a production Git folder in step with the deployment branch. It runs the code shown. What does it do?",
+      "snippet": "from databricks.sdk import WorkspaceClient\nw = WorkspaceClient()\nw.repos.update(repo_id=prod_repo_id, branch=\"main\")",
+      "language": "pyspark",
+      "snippet_label": "Notebook in a scheduled job",
+      "options": [
+        {
+          "id": "a",
+          "text": "It opens a pull request from the production Git folder into `main`"
+        },
+        {
+          "id": "b",
+          "text": "It creates a new branch named `main` in the production Git folder"
+        },
+        {
+          "id": "c",
+          "text": "It pushes the production Git folder's uncommitted local changes to the remote `main`"
+        },
+        {
+          "id": "d",
+          "text": "It updates the production Git folder to the latest commit of the `main` branch"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Databricks describes keeping a production Git folder in sync with a scheduled job that calls the Repos API through the Databricks SDK, w.repos.update(..., branch=...), or with external CI/CD that pulls when a pull request merges.",
+      "source": "https://docs.databricks.com/aws/en/repos/ci-cd",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.1-q14",
+      "type": "single",
+      "stem": "A team develops in Git folders and now wants to package and deploy its jobs and pipelines through CI/CD. What does Databricks recommend for the deployment?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Declarative Automation Bundles"
+        },
+        {
+          "id": "b",
+          "text": "Exporting notebooks as DBC archives"
+        },
+        {
+          "id": "c",
+          "text": "Copying the Git folder with the workspace import API"
+        },
+        {
+          "id": "d",
+          "text": "Editing production jobs by hand in the Jobs UI"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Databricks recommends Declarative Automation Bundles (formerly Databricks Asset Bundles) to package and deploy CI/CD workflows.",
+      "source": "https://docs.databricks.com/aws/en/repos/ci-cd",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.1-q15",
+      "type": "single",
+      "stem": "A job task points at a notebook in a Git folder. A data engineer switches the Git folder to a branch that doesn't contain that notebook, then switches back. The job can no longer find the notebook. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The job caches the branch name and must be redeployed after any branch switch in the Git folder"
+        },
+        {
+          "id": "b",
+          "text": "The switch deleted the notebook, and switching back recreated it with a new ID and URL"
+        },
+        {
+          "id": "c",
+          "text": "The notebook was moved to the trash and must be restored by an admin"
+        },
+        {
+          "id": "d",
+          "text": "Git folders lock notebooks used by jobs, so the switch renamed it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Switching branches can delete workspace assets that don't exist on the new branch. Switching back recreates them with new IDs and URLs, and this can't be reversed.",
+      "source": "https://docs.databricks.com/aws/en/repos/git-operations-with-repos",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

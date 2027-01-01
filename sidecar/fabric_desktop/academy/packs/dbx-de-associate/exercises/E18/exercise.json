@@ -1,0 +1,70 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E18",
+  "version": 1,
+  "status": "draft",
+  "title": "Broken: bronze is missing a day; reconcile the source and the target",
+  "objectives": ["2.1"],
+  "objective_text": "Find why an incremental ingest skipped a batch, reload what is missing by key without duplicating anything, and prove it with a source-to-target reconciliation.",
+  "scenario": "Finance closed the month and found that no orders from 3 March reached the warehouse. The daily load failed that day, an engineer restarted it the next morning, and it has run green ever since. The source system only keeps five days of extracts, so the missing orders have to be recovered before they age out.",
+  "difficulty": 2,
+  "minutes": 25,
+  "mode": "troubleshoot",
+  "class": "local_verified",
+  "adapter": "pyspark_lab",
+  "engine_label": "DuckDB's PySpark API on this PC (not Apache Spark)",
+  "setup": "setup.sql",
+  "starter": "starter.py",
+  "lesson": "lesson.md",
+  "datasets": [
+    {"name": "source.orders_extract", "rows": 10, "size": "small", "seeded": "fixed values in setup.sql"},
+    {"name": "bronze.orders", "rows": 8, "size": "small", "seeded": "fixed values in setup.sql"}
+  ],
+  "starting_environment": "Delta tables source.orders_extract (the last five days, 10 orders) and bronze.orders (8 orders, 3 March missing), and the daily job as answer.py.",
+  "fault": {
+    "summary": "The load takes only days after the newest day in bronze, so a day that failed is never loaded once a later day succeeds.",
+    "symptom": "bronze.orders has no rows for 2026-03-03 and the reconciliation shows 3 source rows against 0 in bronze, yet every run since has succeeded.",
+    "planted": "The job's watermark is max(batch_date) in bronze, compared with >, instead of checking which source rows bronze doesn't have."
+  },
+  "required": [
+    "Load every extract row whose order_id bronze.orders doesn't have, whatever its day, including a day that loaded only some of its rows.",
+    "Don't duplicate any order, and keep the older days the extract no longer holds.",
+    "Write audit.batch_reconciliation with batch_date, source_rows and bronze_rows for each day in the extract, counted after the load.",
+    "Running the job again changes neither table."
+  ],
+  "expected": {"description": "bronze.orders has 13 orders, 198 to 210, once each. audit.batch_reconciliation has five days, each with the same source_rows and bronze_rows."},
+  "verifies": [
+    "Your fixed job recovers every missing row by key without duplicating any, and its reconciliation matches the source, on the exercise data and on rows you haven't seen, on this PC.",
+    "Running it again leaves both tables as they were."
+  ],
+  "does_not_verify": [
+    "It doesn't run on Apache Spark or in a Databricks workspace, and it doesn't use the job's run history or repair-run feature to find the failed day.",
+    "Rows changed at the source after they were loaded: the reconciliation counts rows, so a changed amount would still match."
+  ],
+  "validation": [
+    {"kind": "result_matches", "table": "bronze.orders", "data": "practice", "weight": 2, "required": true},
+    {"kind": "result_matches", "table": "audit.batch_reconciliation", "data": "practice", "weight": 1, "required": true},
+    {"kind": "result_matches", "table": "bronze.orders", "data": "hidden", "weight": 2, "required": true},
+    {"kind": "result_matches", "table": "audit.batch_reconciliation", "data": "hidden", "weight": 1, "required": true},
+    {"kind": "table_shape", "table": "bronze.orders", "unique": ["order_id"], "not_null": ["order_id", "batch_date"],
+     "weight": 1, "required": true},
+    {"kind": "idempotent", "table": "bronze.orders", "weight": 1, "required": true},
+    {"kind": "idempotent", "table": "audit.batch_reconciliation", "weight": 1, "required": true}
+  ],
+  "hints": [
+    "Run the job and read audit.batch_reconciliation. Which day doesn't match? Then look at what the load compares.",
+    "max(batch_date) says how far bronze got, not whether every day before it arrived. Once 4 March loaded, 3 March was behind the watermark for good.",
+    "Ask which source rows bronze doesn't have: extract.join(bronze.select(\"order_id\"), \"order_id\", \"left_anti\").",
+    "A day can fail halfway. Compare by order_id, not by batch_date, and append only those rows."
+  ],
+  "explanation": "A watermark on max(batch_date) assumes the days arrive in order and never fail. When a day fails and a later day succeeds, the watermark jumps past the failed day and the job never looks back, so every later run is green while the gap stays. Reconciling source and target by key finds what is missing: a left anti join keeps the extract rows whose order_id bronze doesn't have, which covers a whole missing day and a day that loaded only part of its rows. Appending only those rows doesn't duplicate anything and keeps the days the extract no longer holds, which reloading or overwriting from the extract would double or lose. The reconciliation, counted after the load, shows each day matching, and a rerun finds nothing missing.",
+  "troubleshooting": [
+    "3 March is still missing: the load still compares days with the newest day in bronze.",
+    "Days appear twice: the job appends the whole extract, or reloads the newest day with >=.",
+    "1 March disappeared: bronze was overwritten from the extract, which only keeps five days.",
+    "On rows you haven't seen, a day is still short: the job looks for missing days, not missing rows, so a half-loaded day is skipped."
+  ],
+  "remediation": ["https://docs.databricks.com/aws/en/lakehouse/medallion"],
+  "reset": "Reset rebuilds source.orders_extract and bronze.orders from setup.sql, removes audit.batch_reconciliation and puts the broken job back.",
+  "cleanup": "Everything lives in this exercise's folder on this PC; Reset or removing the exercise deletes it. Nothing is created in any workspace."
+}

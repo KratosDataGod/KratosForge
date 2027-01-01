@@ -93,7 +93,8 @@ test("pinning a notebook puts it in Pinned at the top of Home", { skip }, async 
   assert.strictEqual(await p.locator(".home-pins").count(), 0);
   await p.locator(".home-notebooks tr", { hasText: "TPC-H data" }).getByRole("button", { name: "Pin to Home", exact: true }).click();
   assert.ok(app.calls.some((c) => c.method === "set_item_pin" && c.params.kind === "notebook" && c.params.id === "TPC-H data" && c.params.on === true));
-  await p.click('button:text-is("Refresh")');
+  await p.click('.home-strip button:text-is("More")');  // Refresh is in the strip's More menu (WR-548)
+  await p.click('#menu [role=menuitem]:text-is("Refresh")');
   await p.waitForSelector(".home-pins");
   assert.match(await p.textContent(".home-pins"), /TPC-H data/);
   assert.match(await p.textContent(".home-pins"), /KF_Dev · This PC/);

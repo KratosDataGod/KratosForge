@@ -1,0 +1,41 @@
+// T43 test 04: does the total equal the sum of its parts?
+// SUMX over VALUES evaluates the measure once per value and adds the results.
+// Additive measures (Sales Amount, Total Cost, Margin) should match the model total.
+// Order Count is a distinct count, so it isn't additive across products.
+// SO-1001 has two lines with two products, so the products add up to 4 while the total is 3.
+// A test that expects 4 there documents that the measure is non-additive on purpose.
+DEFINE
+	VAR Tol = 0.0001
+EVALUATE
+UNION(
+	ROW(
+		"Test", "Sales Amount: sum over products = total",
+		"Expected", 680,
+		"Actual", SUMX(VALUES('Product'[Product]), [Sales Amount]),
+		"Pass", ABS(SUMX(VALUES('Product'[Product]), [Sales Amount]) - [Sales Amount]) <= Tol
+	),
+	ROW(
+		"Test", "Total Cost: sum over stores = total",
+		"Expected", 425,
+		"Actual", SUMX(VALUES('Store'[Store]), [Total Cost]),
+		"Pass", ABS(SUMX(VALUES('Store'[Store]), [Total Cost]) - [Total Cost]) <= Tol
+	),
+	ROW(
+		"Test", "Margin: sum over months = total",
+		"Expected", 255,
+		"Actual", SUMX(VALUES('Date'[Month]), [Margin]),
+		"Pass", ABS(SUMX(VALUES('Date'[Month]), [Margin]) - [Margin]) <= Tol
+	),
+	ROW(
+		"Test", "Order Count: sum over stores = total",
+		"Expected", 3,
+		"Actual", SUMX(VALUES('Store'[Store]), [Order Count]),
+		"Pass", SUMX(VALUES('Store'[Store]), [Order Count]) = [Order Count]
+	),
+	ROW(
+		"Test", "Order Count: sum over products is 4, not the total 3",
+		"Expected", 4,
+		"Actual", SUMX(VALUES('Product'[Product]), [Order Count]),
+		"Pass", SUMX(VALUES('Product'[Product]), [Order Count]) = 4
+	)
+)

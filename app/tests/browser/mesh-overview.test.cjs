@@ -42,7 +42,8 @@ test("Data mesh opens on the organization's domains, with how they feed each oth
   assert.match(await page().textContent(".mf-domain.me"), /This project's domain/);
   assert.match(await page().textContent(".mf-feeds"), /Sales\s*→\s*Finance\s*Orders/);
   assert.ok(await page().$(".how-it-works"));
-  assert.ok(await page().$('.meta-groups .tab.active:has-text("Domains") .preview-tag'), "the tab shows it is in Preview");
+  assert.ok(await page().$('.meta-groups .tab.active:has-text("Domains")'), "Domains is the open tab");
+  assert.strictEqual(await page().$(".meta-groups .preview-tag"), null, "the tab carries no Preview tag (WR-1375)");
 });
 
 test("a domain lists its projects, their layers, products and readers", { skip }, async () => {
@@ -76,10 +77,11 @@ test("a layer's table shows its whole lineage, both ways, out to the projects re
   assert.deepStrictEqual(app.errors, []);
 });
 
-test("the Preview tag stays in view on every level, once, on the tab", { skip }, async () => {
+test("no level shows a Preview tag, on the tab or in the crumbs (WR-1375)", { skip }, async () => {
   await page().click('.mf-domain:has-text("Sales")');
-  assert.ok(await page().$('.meta-groups .tab.active:has-text("Domains") .preview-tag'));
+  assert.ok(await page().$('.meta-groups .tab.active:has-text("Domains")'));
+  assert.strictEqual(await page().$(".meta-groups .preview-tag, .mf-crumbs .preview-tag"), null);
   await page().click('.mf-layers .layer-chip:has-text("gold")');
-  assert.ok(await page().$('.meta-groups .tab.active:has-text("Domains") .preview-tag'));
-  assert.strictEqual(await page().$(".mf-crumbs .preview-tag"), null);
+  assert.ok(await page().$('.meta-groups .tab.active:has-text("Domains")'));
+  assert.strictEqual(await page().$(".meta-groups .preview-tag, .mf-crumbs .preview-tag"), null);
 });

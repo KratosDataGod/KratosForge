@@ -1,0 +1,161 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E55",
+  "title": "Liquid clustering and predictive optimization",
+  "objectives": [
+    "6.4"
+  ],
+  "mode": "guided",
+  "minutes": 20,
+  "difficulty": 2,
+  "objective_text": "Understand the features of Liquid Clustering and predictive optimization.",
+  "scenario": "Three tables need a new layout. orders is partitioned by order_date and Z-ordered by customer_id, with nightly OPTIMIZE and weekly VACUUM jobs; events has no layout at all and its queries keep changing; inventory_snapshots is an external table. The account has predictive optimization enabled, but during a migration someone turned it off for the main catalog. Plan the layout and the maintenance.",
+  "engine_label": "A model of table layout and maintenance settings, checked on this PC",
+  "verifies": [
+    "Your layout and maintenance plan replaces partitioning and Z-order with liquid clustering keys, uses automatic clustering only where predictive optimization can run, turns predictive optimization back on for the catalog, and keeps scheduled OPTIMIZE only for the external table, as the Databricks docs on liquid clustering and predictive optimization describe, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "Running CLUSTER BY, OPTIMIZE or ALTER CATALOG: no Delta table or Unity Catalog runs here.",
+    "How long reclustering takes, which keys automatic clustering would pick, or what predictive optimization costs."
+  ],
+  "expected": {
+    "description": "orders: CLUSTER BY (order_date, customer_id), no partitions or Z-order. events: CLUSTER BY AUTO. inventory_snapshots: CLUSTER BY (snapshot_date, warehouse_id) with its nightly OPTIMIZE kept, without ZORDER. main: INHERIT or ENABLE. The orders OPTIMIZE and VACUUM jobs off."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "orders is clustered on the columns its queries filter on, without partitions or Z-order.",
+      "fail": "orders' layout isn't right for liquid clustering.",
+      "rules": [
+        {
+          "path": "tables.orders.partitioned_by",
+          "equals": null,
+          "why": "Liquid clustering isn't compatible with partitioning."
+        },
+        {
+          "path": "tables.orders.zorder_by",
+          "equals": null,
+          "why": "Liquid clustering isn't compatible with ZORDER."
+        },
+        {
+          "path": "tables.orders.cluster_by",
+          "contains": "order_date",
+          "why": "When you replace partitioning and Z-order, use both the partition columns and the ZORDER BY columns as clustering keys."
+        },
+        {
+          "path": "tables.orders.cluster_by",
+          "contains": "customer_id",
+          "why": "When you replace partitioning and Z-order, use both the partition columns and the ZORDER BY columns as clustering keys."
+        },
+        {
+          "path": "tables.orders.cluster_by",
+          "count_max": 4,
+          "why": "You can specify up to four clustering keys."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "events lets Databricks choose and change its keys.",
+      "fail": "events isn't set up for queries that keep changing.",
+      "rules": [
+        {
+          "path": "tables.events.cluster_by",
+          "equals": "AUTO",
+          "why": "With CLUSTER BY AUTO, Databricks picks keys from the table's query history and changes them when the queries change. It needs predictive optimization and a Unity Catalog managed table."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The external table has its own keys and its own OPTIMIZE job.",
+      "fail": "inventory_snapshots relies on something that doesn't run on external tables, or uses Z-order.",
+      "rules": [
+        {
+          "path": "tables.inventory_snapshots.cluster_by",
+          "contains": "snapshot_date",
+          "why": "Predictive optimization doesn't run on external tables, so automatic clustering can't choose keys: name them."
+        },
+        {
+          "path": "tables.inventory_snapshots.cluster_by",
+          "contains": "warehouse_id"
+        },
+        {
+          "path": "maintenance_jobs.optimize_inventory_nightly.enabled",
+          "equals": true,
+          "why": "Without predictive optimization, schedule OPTIMIZE yourself: it clusters new data incrementally."
+        },
+        {
+          "path": "maintenance_jobs.optimize_inventory_nightly.sql",
+          "not_contains": "ZORDER",
+          "why": "A clustered table is optimized with plain OPTIMIZE; ZORDER isn't compatible with clustering."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Predictive optimization maintains the managed tables, and their scheduled jobs are off.",
+      "fail": "Predictive optimization is still off for main, or old scheduled jobs still run on managed tables.",
+      "rules": [
+        {
+          "path": "catalogs.main.predictive_optimization",
+          "one_of": [
+            "INHERIT",
+            "ENABLE"
+          ],
+          "why": "A catalog set to DISABLE blocks predictive optimization even though the account enables it. INHERIT takes the account's setting; ENABLE turns it on explicitly."
+        },
+        {
+          "path": "maintenance_jobs.optimize_orders_nightly.enabled",
+          "equals": false,
+          "why": "Predictive optimization runs OPTIMIZE on managed tables; Databricks recommends turning scheduled OPTIMIZE jobs off. This one also uses ZORDER."
+        },
+        {
+          "path": "maintenance_jobs.vacuum_orders_weekly.enabled",
+          "equals": false,
+          "why": "Predictive optimization also runs VACUUM on managed tables."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Which tables are managed hasn't changed.",
+      "fail": "The answer changed whether a table is managed; plan for the tables as they are.",
+      "rules": [
+        {
+          "path": "tables.orders.managed",
+          "equals": true
+        },
+        {
+          "path": "tables.events.managed",
+          "equals": true
+        },
+        {
+          "path": "tables.inventory_snapshots.managed",
+          "equals": false
+        }
+      ]
+    }
+  ],
+  "explanation": "Liquid clustering organizes a table's data by its clustering keys, and replaces partitioning and ZORDER, which it can't be combined with. Unlike partition columns, keys can be changed later without rewriting existing data. For orders, the columns its queries filter on are its old partition column and its Z-order column, so both become keys; there can be up to four. events is queried differently every quarter, the case automatic liquid clustering is for: CLUSTER BY AUTO lets Databricks choose keys from the query history and change them when it pays off. That needs predictive optimization, which runs only on Unity Catalog managed tables, so the external inventory table gets explicit keys and keeps a nightly OPTIMIZE, which clusters new data incrementally. Predictive optimization runs OPTIMIZE, VACUUM and ANALYZE on managed tables when they're worth running. It's enabled by default for accounts, but a catalog set to DISABLE overrides that, so main must go back to INHERIT or ENABLE. With it on, Databricks recommends turning off scheduled OPTIMIZE jobs, and predictive optimization's OPTIMIZE never runs ZORDER.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/delta/clustering",
+    "https://docs.databricks.com/aws/en/optimizations/predictive-optimization"
+  ],
+  "hints": [
+    "Liquid clustering replaces partitioning and ZORDER, and can't be combined with either. Moving from both, use the partition columns and the ZORDER BY columns as keys.",
+    "CLUSTER BY AUTO needs predictive optimization, which runs only on Unity Catalog managed tables. Which table isn't managed?",
+    "A catalog set to DISABLE overrides the account's setting. INHERIT or ENABLE fixes it.",
+    "Where predictive optimization runs, scheduled OPTIMIZE and VACUUM jobs aren't needed. Where it doesn't, keep OPTIMIZE, without ZORDER."
+  ],
+  "cleanup": "Remove the exercise's workspace folder. Nothing was created outside it."
+}

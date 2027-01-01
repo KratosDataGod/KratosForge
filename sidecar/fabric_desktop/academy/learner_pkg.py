@@ -26,6 +26,7 @@ SOURCES: dict[str, Path] = {
     "spark_compat.py": _ENGINE / "spark_compat.py",
     "sql.py": _ENGINE / "sql.py",
     "duckdb_rows.py": _ENGINE / "duckdb_rows.py",
+    "duckdb_functions.py": _ENGINE / "duckdb_functions.py",  # WR-1330: keep_try_cast registers its functions
     "spark_builtins_sql.py": _ENGINE / "spark_builtins_sql.py",
     "sql_dialects.py": _ENGINE / "sql_dialects.py",
     "spark_sql_names.py": _ENGINE / "spark_sql_names.py",

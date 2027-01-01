@@ -1,0 +1,21 @@
+{
+  "_about": "A model of a Lakeflow Jobs job's settings as JSON, in the shape the Jobs API uses. tasks lists each task: task_key, depends_on (each entry a task_key, plus outcome when it depends on an If/else task), run_if, one task type (notebook_task, sql_task, pipeline_task, condition_task or for_each_task) and retry settings (max_retries, min_retry_interval_millis, retry_on_timeout, timeout_seconds). parameters are job parameters; schedule and trigger start runs. The needs block says what the team wants; it isn't part of the job.",
+  "needs": {
+    "when": "Run at 06:30 on weekdays, Monday to Friday, Amsterdam time, so the run follows the clocks when they change for summer time.",
+    "go_live": "The job goes live next month. Keep the schedule paused until then."
+  },
+  "name": "morning_sales",
+  "tasks": [
+    {
+      "task_key": "build_sales",
+      "notebook_task": {
+        "notebook_path": "/Workspace/Shared/sales/build_sales"
+      }
+    }
+  ],
+  "schedule": {
+    "quartz_cron_expression": "0 30 18 ? * MON-FRI",
+    "timezone_id": "Europe/Amsterdam",
+    "pause_status": "PAUSED"
+  }
+}

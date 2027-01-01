@@ -1194,7 +1194,8 @@ class LocalEngine:
             sized = _TEXT_LENGTH.fullmatch(str(text or ""))
             columns = found.get(schema, {}).get(table, {})
             if sized and columns.get(sized.group(2)) == "VARCHAR":
-                columns[sized.group(2)] = f"VARCHAR({sized.group(1)})"
+                kind = "CHAR" if _CHAR_MARK.search(str(text)) else "VARCHAR"  # WR-723: tsql.py marks a CHAR(n)
+                columns[sized.group(2)] = f"{kind}({sized.group(1)})"
             # WR-800: a datetime2(n) or time(n) column DuckDB has no type for keeps its n in its check too
             digits = tsql_precision.recorded(str(text or ""))
             if digits and digits[0] in columns:
@@ -2099,6 +2100,7 @@ def _render(plan: list[dict[str, Any]], depth: int = 0) -> list[str]:
 # The length check tsql.py gives a VARCHAR(n) or CHAR(n) column, as DuckDB writes it back: (n, column).
 _TEXT_LENGTH = re.compile(r"CASE\s+WHEN \(\(strlen\(rtrim\(.+, ' '\)\) > (\d+)\)\) THEN .*column ''(.+?)''\.'\)\) "
                           r"ELSE .*", re.DOTALL)
+_CHAR_MARK = re.compile(r"ELSE \(?(?:NOT|\(NOT) \(?'char' IS NULL\)?\)? END")
 _RENAME = re.compile(r"^\s*ALTER\s+(TABLE|VIEW)\b.*\bRENAME\b", re.IGNORECASE | re.DOTALL)
 _ALTER = re.compile(r"^\s*ALTER\s+TABLE\s+(IF\s+EXISTS\s+)?(?P<name>[^\s;]+)\s+(ADD|DROP|ALTER)\b", re.IGNORECASE)
 _TRUNCATE = re.compile(r"^\s*TRUNCATE\s+(TABLE\s+)?(?P<name>[^\s;]+)\s*;?\s*", re.IGNORECASE)

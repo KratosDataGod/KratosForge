@@ -1,0 +1,43 @@
+{
+  "_about": "A model of two COPY INTO statements. Each holds the statement's clauses; leave out a clause you don't need. Option values are strings, as in SQL ('true').",
+  "needs": {
+    "files": "Partner order files land in s3://kf-partner/orders/. They are text files ending .csv, with a header row, fields separated by | (pipe). From March the partner added a column, coupon_code.",
+    "table": "main.bronze.partner_orders was created with CREATE TABLE IF NOT EXISTS main.bronze.partner_orders; and no columns, so the first load sets its schema. amount must arrive as a number, not a string. New columns must reach the table without anyone changing it by hand.",
+    "nightly": "Runs every night, loads each new file once, and keeps loading when a new column appears.",
+    "reload": "orders_2026-03-02.csv was loaded with wrong amounts. The partner replaced it with a corrected file of the same name, and the team already deleted that file's rows from the table. Load the corrected file once, and only that file."
+  },
+  "statements": {
+    "nightly": {
+      "target_table": "main.bronze.partner_orders",
+      "source": "s3://kf-partner/orders/",
+      "fileformat": "CSV",
+      "pattern": "*.csv",
+      "format_options": {
+        "header": "true",
+        "delimiter": "|",
+        "mergeSchema": "true"
+      },
+      "copy_options": {
+        "mergeSchema": "true"
+      }
+    },
+    "reload": {
+      "target_table": "main.bronze.partner_orders",
+      "source": "s3://kf-partner/orders/",
+      "fileformat": "CSV",
+      "format_options": {
+        "header": "true",
+        "delimiter": "|",
+        "inferSchema": "true",
+        "mergeSchema": "true"
+      },
+      "copy_options": {
+        "mergeSchema": "true",
+        "force": "true"
+      },
+      "files": [
+        "orders_2026-03-02.csv"
+      ]
+    }
+  }
+}

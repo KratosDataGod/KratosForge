@@ -1,0 +1,9 @@
+# E45: Sam's session from yesterday. Sam merged main into feature/dedupe so the pull request would be up
+# to date, and since then the clean_orders notebook won't run: its first code cell is a syntax error.
+# Find what went wrong, then change this session so the merge keeps both changes and finishes cleanly.
+# A line starting with git runs that Git command. To change a file, write its whole new content between
+# "write <path>" and "end". Run shows what each line did.
+git status
+git merge main
+git add -A
+git commit -m "Merge main into feature/dedupe"

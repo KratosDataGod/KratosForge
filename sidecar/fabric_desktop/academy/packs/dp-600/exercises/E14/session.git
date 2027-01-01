@@ -1,0 +1,14 @@
+# E14: finish the blank-safe Margin % on feature/margin-blank, bring main's change in, and deliver it to main.
+# A line starting with git runs that Git command. To change a file, write its whole new content
+# between "write <path>" and "end" (TMDL indents with tabs). Run shows what each line did.
+#
+# 1. Switch to feature/margin-blank.
+# 2. In Sales.SemanticModel/definition/tables/Sales.tmdl, change the Margin % expression to
+#    IF(ISBLANK([Total Cost]), BLANK(), DIVIDE([Total Sales] - [Total Cost], [Total Sales]))
+#    then add and commit the file.
+# 3. Merge main into your branch. A teammate changed the line right below yours, so expect a conflict.
+# 4. Resolve it so Sales.tmdl keeps your expression, main's formatString and main's new measure,
+#    then add and commit to finish the merge.
+# 5. Switch to main and merge your branch in.
+git status
+git log --oneline --all --graph

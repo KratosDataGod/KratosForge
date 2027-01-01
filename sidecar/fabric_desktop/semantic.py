@@ -15,6 +15,7 @@ reads what it writes back and reports anything that would come back different.
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 import uuid
@@ -247,12 +248,175 @@ def model_bim(tables: list[ModelTable], rels: list[Relationship], sql_server: st
     return {"compatibilityLevel": 1604, "model": model}
 
 
+class WouldDrop(ValueError):
+    """Updating the model would drop objects someone added to it in Fabric; ``objects`` names them."""
+
+    def __init__(self, objects: list[str]) -> None:
+        super().__init__(f"Updating would drop {len(objects)} object(s) added in Fabric")
+        self.objects = objects
+
+
+def ours(lineage_tag: Any) -> bool:
+    """Whether an object's lineage tag (or a relationship's name) is one ``tag`` makes. Those are name-based UUIDs
+    (version 5); Power BI and Fabric give the objects people add random ones (version 4), and some tools none."""
+    try:
+        return isinstance(lineage_tag, str) and uuid.UUID(lineage_tag).version == 5
+    except ValueError:
+        return False
+
+
+def _names(table: dict[str, Any]) -> set[str]:
+    return {o["name"].lower() for k in ("columns", "measures", "hierarchies") for o in table.get(k) or []
+            if isinstance(o, dict) and isinstance(o.get("name"), str)}
+
+
+def _generated(table: dict[str, Any], entity: str) -> set[str]:
+    """The lineage tags ``_table`` gives the measures and columns of ``entity``'s table, for the columns ``table``
+    (as read from the model) has: so an object counts as generated only if its tag is the exact one this app
+    makes for it, not merely a name-based UUID, which other tools write too."""
+    cols = {str(c.get(k)) for c in table.get("columns") or [] for k in ("name", "sourceColumn") if c.get(k)}
+    return ({tag("measure", entity)} | {tag("measure", entity, c) for c in cols}
+            | {tag("column", entity, c) for c in cols})
+
+
+def _rel_ours(r: dict[str, Any]) -> bool:
+    return r.get("name") == tag("rel", *(str(r.get(k)) for k in ("fromTable", "fromColumn", "toTable", "toColumn")))
+
+
+_SECURITY = ("modelPermission", "tablePermissions", "columnPermissions", "members")
+
+
+def _security(role: dict[str, Any]) -> list[Any]:
+    return [role.get(k) for k in _SECURITY]
+
+
+def carry_forward(model: dict[str, Any], existing: dict[str, str],
+                  entities: list[str] | tuple[str, ...] = ()) -> tuple[list[str], list[str]]:
+    """Add to ``model`` (a ``model_bim`` document, changed in place) what someone added in Fabric to the model it
+    replaces: measures, calculated columns and hierarchies in this app's tables, whole tables (calculated tables,
+    calculation groups), relationships, roles, perspectives, cultures and shared expressions. Whatever this app
+    generated is left as built, so a column or measure it no longer makes goes away as before.
+
+    ``existing`` is the replaced model's TMDL, keyed by path, and ``entities`` the metadata project's entities: a
+    table is this app's only if its lineage tag is ``tag('table', entity)`` for one of them. Returns (kept, would_drop): what was carried, and what
+    can't be (its table or column is gone, its name is now taken, or the TMDL reader can't read it yet), named as
+    ``measure 'x' in 'Sales'``. The caller writes nothing while would_drop has anything in it."""
+    old, report = tmdl.to_bim(existing)
+    kept: list[str] = []
+    drop = [f"{r.get('object')} (KratosForge can't read it yet)" for r in report]
+    new = model["model"]
+    old_model = old.get("model") or {}
+    tables = new.setdefault("tables", [])
+    by_tag = {t.get("lineageTag"): t for t in tables}
+    by_name = {t["name"].lower(): t for t in tables}
+    entity_of = {tag("table", e): e for e in entities}
+    for t in old_model.get("tables") or []:
+        name = str(t.get("name"))
+        entity = entity_of.get(t.get("lineageTag"))
+        if entity is None and ours(t.get("lineageTag")) and t.get("lineageTag") not in by_tag:
+            # A name-based tag this project doesn't make: an entity since removed, or another tool's table.
+            drop.append(f"table '{name}' (KratosForge doesn't make it from this project, so delete it in Fabric "
+                        "if it isn't used)")
+            continue
+        if entity is None and t.get("lineageTag") not in by_tag:  # a table added in Fabric: carried whole
+            if name.lower() in by_name:
+                drop.append(f"table '{name}' (KratosForge now makes a table with that name)")
+            else:
+                tables.append(t)
+                by_name[name.lower()] = t
+                kept.append(f"table '{name}'")
+            continue
+        mine = by_tag.get(t.get("lineageTag"))
+        generated = _generated(t, entity) | _generated(mine or {}, entity) if entity else set()
+        for kind, collection in (("measure", "measures"), ("column", "columns"), ("hierarchy", "hierarchies")):
+            for o in t.get(collection) or []:
+                if o.get("lineageTag") in generated:
+                    continue  # generated: built again from the metadata, or gone with what it was made from
+                what = f"{kind} '{o.get('name')}' in '{name}'"
+                if mine is None:
+                    drop.append(f"{what} (this update leaves '{name}' out)")
+                elif kind == "column" and o.get("type") != "calculated":
+                    drop.append(f"{what} (it reads a lakehouse column this model doesn't have)")
+                elif str(o.get("name")).lower() in _names(mine):
+                    drop.append(f"{what} (KratosForge now makes one with that name)")
+                elif kind == "hierarchy" and not {lv.get("column") for lv in o.get("levels") or []} <= {
+                        c.get("name") for c in mine.get("columns") or []}:
+                    drop.append(f"{what} (one of its columns is gone)")
+                else:
+                    mine.setdefault(collection, []).append(o)
+                    kept.append(what)
+    columns = {t["name"]: {c.get("name") for c in t.get("columns") or []} for t in tables}
+    rels = new.setdefault("relationships", [])
+    taken = {r["name"] for r in rels}
+    for r in old_model.get("relationships") or []:
+        if _rel_ours(r):
+            continue
+        what = f"relationship {r.get('fromTable')}.{r.get('fromColumn')} to {r.get('toTable')}.{r.get('toColumn')}"
+        if r.get("fromColumn") not in columns.get(r.get("fromTable"), ()) or r.get("toColumn") not in columns.get(
+                r.get("toTable"), ()):
+            drop.append(f"{what} (one of its columns is gone)")
+        elif r.get("name") in taken:
+            drop.append(f"{what} (its name is taken)")
+        else:
+            rels.append(r)
+            taken.add(r["name"])
+            kept.append(what)
+    if not rels:
+        del new["relationships"]
+    for e in old_model.get("expressions") or []:
+        if ours(e.get("lineageTag")):
+            continue  # this app's DatabaseQuery, built again for the current endpoint
+        if e.get("name") in {x.get("name") for x in new.get("expressions") or []}:
+            drop.append(f"expression '{e.get('name')}' (its name is taken)")
+        else:
+            new.setdefault("expressions", []).append(e)
+            kept.append(f"expression '{e.get('name')}'")
+    for collection, kind in (("roles", "role"), ("perspectives", "perspective"), ("cultures", "culture")):
+        for o in old_model.get(collection) or []:
+            if o.get("name") in {x.get("name") for x in new.get(collection) or []}:
+                drop.append(f"{kind} '{o.get('name')}' (its name is taken)")
+                continue
+            refs = {p.get("name") for p in o.get("tablePermissions") or o.get("tables") or []} if kind != "culture" else set()
+            if not refs <= set(columns):
+                drop.append(f"{kind} '{o.get('name')}' (a table it names is gone)")
+            else:
+                new.setdefault(collection, []).append(o)
+                kept.append(f"{kind} '{o.get('name')}'")
+    for key, value in old_model.items():  # model settings and annotations set in Fabric
+        if key not in new and key not in ("tables", "relationships", "expressions", "roles", "perspectives", "cultures"):
+            new[key] = value
+    return kept, drop
+
+
 def build(tables: list[ModelTable], rels: list[Relationship], sql_server: str, sql_endpoint_id: str,
-          descriptions: dict[str, dict[str, str]] | None = None) -> dict[str, str]:
+          descriptions: dict[str, dict[str, str]] | None = None, existing: dict[str, str] | None = None,
+          kept: list[str] | None = None, entities: list[str] | None = None) -> dict[str, str]:
     """TMDL definition parts, keyed by path, for Fabric's semantic model API: ``model_bim`` written by
     ``tmdl.from_bim``, which reads its own output back. Anything that wouldn't come back as built raises
-    ValueError, so a model that would differ from the plan is never sent."""
-    files, report = tmdl.from_bim(model_bim(tables, rels, sql_server, sql_endpoint_id, descriptions))
+    ValueError, so a model that would differ from the plan is never sent.
+
+    ``existing`` is the TMDL of the model this replaces: what was added to it in Fabric is carried forward
+    (``carry_forward``; ``entities`` defaults to the tables'), and its names are appended to ``kept``. If anything
+    added in Fabric can't be carried, WouldDrop names it and nothing is built. Roles are read back from the built
+    TMDL too: one whose permissions, filters or members would come back different is refused, so a role is never
+    written weaker than it was."""
+    bim = model_bim(tables, rels, sql_server, sql_endpoint_id, descriptions)
+    carried: list[str] = []
+    roles: list[dict[str, Any]] = []
+    if existing:
+        carried, drop = carry_forward(bim, existing, entities if entities is not None else [t.entity for t in tables])
+        if drop:
+            raise WouldDrop(drop)
+        roles = copy.deepcopy(bim["model"].get("roles") or [])
+    files, report = tmdl.from_bim(bim)
+    if roles and not report:
+        back = {r.get("name"): _security(r) for r in tmdl.to_bim(files)[0]["model"].get("roles") or []}
+        changed = [f"role '{r.get('name')}' (KratosForge can't write its permissions back exactly as they are)" for r in roles
+                   if back.get(r.get("name")) != _security(r)]
+        if changed:
+            raise WouldDrop(changed)
+    if kept is not None:
+        kept.extend(carried)
     if report:
         lost = ", ".join(str(r.get("object"))[:80] for r in report[:3])
         raise ValueError(f"The model wouldn't read back from TMDL as built ({lost}), so it wasn't written.")

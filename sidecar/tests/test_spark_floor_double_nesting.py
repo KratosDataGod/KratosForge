@@ -9,6 +9,7 @@ import time
 import pytest
 
 from fabric_desktop.spark_decimals import spark_decimal_columns
+from tests.cpu_time import gc_paused
 
 
 @pytest.fixture(autouse=True)
@@ -29,9 +30,10 @@ def test_nested_floor_and_ceil_of_a_double_grow_linearly(fn):
     sizes = [len(spark_decimal_columns([_nested(d, fn)], [("x", "DOUBLE")])[0][0]) for d in (1, 2, 8)]
     # each level adds the same: it was four times the level below (147,654 characters at 5 levels)
     assert sizes[2] - sizes[1] == 6 * (sizes[1] - sizes[0])
-    started = time.thread_time()  # CPU time on this thread: other suites sharing the CPU do not count
-    spark_decimal_columns([_nested(40, fn)], [("x", "DOUBLE")])
-    assert time.thread_time() - started < 10
+    with gc_paused():
+        started = time.thread_time()  # CPU time on this thread: other suites sharing the CPU do not count
+        spark_decimal_columns([_nested(40, fn)], [("x", "DOUBLE")])
+        assert time.thread_time() - started < 10
 
 
 @pytest.fixture

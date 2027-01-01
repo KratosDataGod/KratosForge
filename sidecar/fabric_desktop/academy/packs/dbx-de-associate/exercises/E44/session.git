@@ -1,0 +1,11 @@
+# E44: the orders repository, as your Git folder has it. A line starting with git runs that Git command.
+# To change a file, write its whole new content between "write <path>" and "end". Run shows what each
+# line did.
+#
+# 1. Create the branch feature/dedupe-orders from main as it is now.
+# 2. In notebooks/clean_orders.py, add a cell that drops duplicate orders (by order_id) before the write.
+#    Keep the rest of the file as main has it, including its first line and the cell separators.
+# 3. Commit the change on your branch with a message that says what it does.
+# main only changes through pull requests, so don't commit to it.
+git status
+git log --oneline --all

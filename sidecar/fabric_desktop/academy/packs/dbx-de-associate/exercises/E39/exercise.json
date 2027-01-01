@@ -1,0 +1,86 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "job.json",
+  "reset": "Reset puts the original job.json back.",
+  "id": "E39",
+  "title": "Schedules: cron, time zone and pause",
+  "objectives": [
+    "4.3"
+  ],
+  "mode": "guided",
+  "minutes": 15,
+  "prerequisites": [],
+  "objective_text": "Implement job schedules in Lakeflow Jobs, knowing the trigger types: scheduled, file arrival and table update.",
+  "scenario": "The morning sales job was given a schedule copied from a Linux crontab. It doesn't save, it's in UTC though the team works in Amsterdam, and it would start running today though the job goes live next month. Write the schedule properly.",
+  "engine_label": "A model of a Lakeflow Jobs job definition, checked on this PC",
+  "verifies": [
+    "Your job's schedule has a Quartz cron expression for 06:30 on weekdays, an Amsterdam time zone and a paused status, in the shape the Jobs API uses, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the job runs or saves: no workspace, cluster or warehouse is used here, the notebooks, queries and pipelines it names don't exist on this PC, and only the fields this exercise is about are checked.",
+    "When runs would start: the model compares your expression with known good spellings and doesn't run a Quartz scheduler, so another valid spelling may be marked wrong."
+  ],
+  "expected": {
+    "description": "schedule.quartz_cron_expression is 0 30 6 ? * MON-FRI (or 2-6), timezone_id Europe/Amsterdam, pause_status PAUSED."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "The cron expression is 06:30 on weekdays, in Quartz syntax.",
+      "fail": "The cron expression doesn't say 06:30 on weekdays in Quartz syntax.",
+      "rules": [
+        {
+          "path": "schedule.quartz_cron_expression",
+          "one_of": [
+            "0 30 6 ? * MON-FRI",
+            "0 30 6 ? * 2-6",
+            "0 30 6 ? * MON,TUE,WED,THU,FRI"
+          ],
+          "why": "A job schedule uses Quartz cron syntax: seconds, minutes, hours, day of month, month, day of week. One of the two day fields is ?. In Quartz, day 1 is Sunday, so Monday to Friday is MON-FRI or 2-6."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The schedule follows Amsterdam time.",
+      "fail": "The schedule runs in the wrong time zone.",
+      "rules": [
+        {
+          "path": "schedule.timezone_id",
+          "equals": "Europe/Amsterdam",
+          "why": "timezone_id is a Java time zone ID, and the schedule is worked out in that zone. In UTC, 06:30 is 07:30 or 08:30 in Amsterdam, depending on the season."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The schedule is paused until go-live.",
+      "fail": "The schedule would start running now.",
+      "rules": [
+        {
+          "path": "schedule.pause_status",
+          "equals": "PAUSED",
+          "why": "pause_status is UNPAUSED or PAUSED, and UNPAUSED is the default. A paused schedule keeps its settings and starts no runs."
+        }
+      ]
+    }
+  ],
+  "explanation": "A scheduled job's schedule has three fields. quartz_cron_expression uses Quartz syntax, which starts with a seconds field and needs ? in either the day-of-month or the day-of-week field, so a five-field crontab line won't do; in Quartz the days of the week run from 1 for Sunday, or you can write MON-FRI. timezone_id is a Java time zone ID such as Europe/Amsterdam; a zone with daylight saving time keeps the run at 06:30 local time all year, while UTC keeps it at the same absolute time. pause_status PAUSED keeps the schedule without starting runs until you set it back to UNPAUSED.",
+  "remediation": [
+    "https://docs.databricks.com/api/jobs/v2/create-job",
+    "https://docs.databricks.com/aws/en/jobs/scheduled"
+  ],
+  "hints": [
+    "Quartz cron has six fields here: seconds, minutes, hours, day of month, month, day of week.",
+    "Use ? in the day-of-month field when you set the day of the week.",
+    "Which Java time zone ID is Amsterdam's?",
+    "Which pause_status keeps the schedule without starting runs?"
+  ]
+}

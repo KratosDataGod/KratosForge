@@ -630,7 +630,7 @@ def test_synthetic_data_types_each_column_by_its_kind_even_when_all_missing(engi
         got = {k: str(v) for k, v in df.schema.items()}
         types = {"int": "Int64", "float": "Float64", "text": "String", "bool": "Boolean", "date": "Date", "ts": "Datetime(time_unit='us', time_zone=None)"}
     elif engine == "duckdb":
-        got = dict(zip(df.columns, map(str, df.types)))
+        got = dict(zip(df.columns, map(str, df.types), strict=True))
         types = {"int": "BIGINT", "float": "DOUBLE", "text": "VARCHAR", "bool": "BOOLEAN", "date": "DATE", "ts": "TIMESTAMP"}
     else:
         got = {f.name: f.dataType.simpleString() for f in df.schema.fields}

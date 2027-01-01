@@ -13,6 +13,9 @@ class _Svc(AcademyMixin):
     def __init__(self, root):
         self.root = root
 
+    def _profile_path(self):   # the catalog also reads Learn progress for its lessons (WR-762)
+        return self.root / "profile.json"
+
 
 def test_the_catalog_lists_planned_packs_by_name_only(tmp_path):
     cat = _Svc(tmp_path).academy_catalog()

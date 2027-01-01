@@ -1,0 +1,26 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T05",
+  "title": "Manufacturing analytics semantic model",
+  "objectives": [
+    "3.1.2",
+    "3.1.7"
+  ],
+  "files": [
+    "README.md",
+    "relationships.tmdl",
+    "tables/Date.tmdl",
+    "tables/Machine.tmdl",
+    "tables/Product.tmdl",
+    "tables/Production.tmdl",
+    "tables/Shift.tmdl"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/power-bi/transform-model/desktop-composite-models",
+    "https://learn.microsoft.com/en-us/power-bi/transform-model/desktop-storage-mode",
+    "https://learn.microsoft.com/en-us/power-bi/transform-model/desktop-relationships-understand",
+    "https://learn.microsoft.com/en-us/power-bi/guidance/star-schema",
+    "https://learn.microsoft.com/en-us/analysis-services/tmdl/tmdl-overview"
+  ],
+  "label": "Native local: TMDL files you copy into a Power BI project"
+}

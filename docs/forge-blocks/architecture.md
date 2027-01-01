@@ -83,6 +83,13 @@ were read at); every save keeps the last 20 versions; a standard block update ne
 asset, which shows *update available* and *customized* and regenerates only when the developer asks.
 Imported assets get a new id, `trusted: false`, and nothing in them runs until a person inserts and runs it.
 
+An asset may also carry optional `marketplace` fields (WR-918): `licence` (a short licence id such as MIT
+or proprietary), `price_class` (free, included or paid), `entitlement` (the commercial catalog capability
+it belongs to) and `publisher`. They are checked when the file is read, and an unknown key marks the file
+damaged. They describe an asset and never grant anything: what is available is decided by the app's
+entitlement check. `integrity` (a SHA-256 of the cells) is computed when an asset is read, exported or
+imported, never taken from the file.
+
 ## Integration with existing capabilities
 
 | Capability | How Forge Blocks uses it | Owner to coordinate with |

@@ -1,0 +1,40 @@
+/// Disconnected currency table for a slicer. It has no relationship. Measures read the selected row with SELECTEDVALUE.
+table Currency
+	lineageTag: 0f48aa10-1c2d-4e3f-8a4b-000000000001
+
+	column Code
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Code
+		lineageTag: 0f48aa10-1c2d-4e3f-8a4b-000000000002
+
+	column Symbol
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: Symbol
+		lineageTag: 0f48aa10-1c2d-4e3f-8a4b-000000000003
+
+	/// Units of this currency per 1 US dollar. A single fixed rate keeps the sample hand-checkable.
+	column Rate
+		dataType: double
+		isHidden
+		summarizeBy: none
+		sourceColumn: Rate
+		lineageTag: 0f48aa10-1c2d-4e3f-8a4b-000000000004
+
+	/// The format string the Converted Sales measure uses when this currency is selected.
+	column Format
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: Format
+		lineageTag: 0f48aa10-1c2d-4e3f-8a4b-000000000005
+
+	partition Currency = m
+		mode: import
+		source =
+				#table(type table [Code = text, Symbol = text, Rate = number, Format = text],
+				    {{"USD", "$", 1, "$#,0.00"},
+				     {"EUR", "€", 0.9, "€#,0.00"},
+				     {"JPY", "¥", 150, "¥#,0"}})

@@ -61,11 +61,34 @@ test("with Ready to work hidden, the sign-in callout asks instead, and only it",
   assert.match(await p.textContent(".page.home .home-strip ~ .sub"), /^Fabric isn't checked until you sign in\.$/);
 });
 
-test("with no notebooks there is no Continue, and New notebook is still there", { skip }, async () => {
+test("with no notebooks there is no Continue, and New notebook is the one filled button", { skip }, async () => {
   await app?.close();
   app = await openApp({ mocks: { list_notebooks: () => [], readiness_check: () => readiness } });
   const p = app.page;
   await p.waitForFunction(() => state.view === "home" && homeCache.done, null, { timeout: 20000 });
-  assert.strictEqual(await p.locator(".home-actions button.primary, .home-hero-actions button.primary").count(), 0);
-  assert.ok(await p.$('.home-actions button:has-text("New notebook"), .home-hero-actions button:has-text("New notebook")'));
+  const filled = p.locator(".home-actions button.primary, .home-hero-actions button.primary");
+  assert.strictEqual(await filled.count(), 1);
+  assert.match(await filled.textContent(), /^New notebook$/);
+  assert.ok(!(await p.textContent(".home-actions, .home-hero-actions")).includes("Continue"));
+});
+
+test("each item of the strip's More menu, picked from the keyboard, leaves focus on More", { skip }, async () => {
+  const p = await home();
+  const more = '[data-menu-key="home-strip-more"]';
+  await p.waitForSelector(more);
+  await p.focus(more);
+  await p.keyboard.press("Enter");
+  const labels = await p.$$eval("#menu [role=menuitem]", (els) => els.map((e) => e.textContent.trim()));
+  const keep = labels.filter((l) => /checks|Refresh|Check again/.test(l));
+  assert.ok(keep.length >= 2, `menu items: ${labels.join(", ")}`);
+  for (const label of keep) {
+    await p.focus(more);
+    await p.keyboard.press("Enter");
+    await p.locator("#menu [role=menuitem]", { hasText: label }).first().focus();
+    await p.keyboard.press("Enter");
+    await p.waitForFunction((sel) => document.activeElement?.matches(sel), more, { timeout: 5000 });
+    await p.waitForTimeout(300);  // a redraw that lands later still leaves it there
+    assert.ok(await p.evaluate((sel) => document.activeElement?.matches(sel), more), `focus after ${label}`);
+  }
+  assert.deepStrictEqual(app.errors, []);
 });

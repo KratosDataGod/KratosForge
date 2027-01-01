@@ -117,12 +117,12 @@ def test_a_temp_table_is_made_temporary(engine):
     assert tsql(engine, "SELECT a FROM #t")["rows"] == [[1]]
 
 
-def test_two_decimal_averages_note_floating_point_once():
-    out, notes = translate("SELECT AVG(1.50) + AVG(2.50)")
-    assert out == [
-        "SELECT CAST(CAST(AVG(1.50) AS DECIMAL(38, 6)) + CAST(AVG(2.50) AS DECIMAL(38, 6)) AS DECIMAL(38, 6))"
-    ]
-    assert len(notes) == 1 and notes[0].startswith("A decimal AVG")
+def test_two_decimal_averages_are_exact_and_need_no_note():
+    """WR-1330: a decimal AVG is its SUM divided exactly by its COUNT, so there's no floating-point note (there was
+    one, given once for both)."""
+    (text,), notes = translate("SELECT AVG(1.50) + AVG(2.50)")
+    assert "AVG(" not in text and text.count("SUM(1.50)") and text.count("SUM(2.50)")
+    assert text.endswith(" AS DECIMAL(38, 6))") and notes == []
 
 
 def test_a_float_average_stays_as_it_is_and_a_windowed_integer_sum_stays_an_int(engine):
@@ -210,7 +210,7 @@ def test_a_decimal_divided_by_a_random_decimal_is_worked_out_in_floating_point()
     assert out == [
         "SELECT CAST(1.5 / CAST((SELECT RANDOM()) AS DECIMAL(10, 2)) AS DECIMAL(15, 12))"  # WR-747
     ]
-    assert notes and notes[0].startswith("A decimal AVG, or decimal arithmetic")
+    assert notes and notes[0].startswith("A decimal division with RAND or NEWID")
 
 
 def test_a_time_and_a_datetime2_with_no_fraction_as_text_have_whole_seconds(engine):

@@ -103,11 +103,11 @@ test("Import previews every change and writes only after the confirm, keeping wh
   assert.match(text, /What changes in SM_Gold/);
   assert.match(text, /Needs DAX/);
   assert.match(text, /Can't carry over \(1\)/);
-  assert.strictEqual(await dialog.locator("button:has-text('Update SM_Gold...')").count(), 1);
+  assert.strictEqual(await dialog.locator("button:has-text('Update SM_Gold…')").count(), 1);
   await shot(page, "2-import-preview", ".dialog");
   // Untick "Keep it": the measure goes in remove.
   await dialog.locator("label:has-text('Keep it') input").uncheck();
-  await dialog.locator("button:has-text('Update SM_Gold...')").click();
+  await dialog.locator("button:has-text('Update SM_Gold…')").click();
   await page.locator(".dialog:has-text('Update SM_Gold?')").waitFor();
   assert.ok(calls.filter(([n]) => n === "import").every(([, p]) => !p.confirmed), "nothing is written before the confirm");
   assert.match(await page.locator(".dialog").textContent(), /1 measure is BLANK\(\) until someone writes it in DAX\. No refresh runs\./);
@@ -235,7 +235,7 @@ test("Ossie file to TMDL over a folder already there: Keep it ticks, then a dang
   assert.match(await dialog.textContent(), /1 added, 0 changed, 1 removed \(0 kept\)\./, "kept counts what is left after the ticks");
   assert.deepStrictEqual(calls.filter(([n]) => n === "to_tmdl").pop()[1].remove, ["dim_customer"]);
   await shot(page, "7-tmdl-existing", ".dialog");
-  await dialog.locator("button:has-text('Replace TMDL in orders...')").click();
+  await dialog.locator("button:has-text('Replace TMDL in orders…')").click();
   const confirm = page.locator(".dialog:has-text('Replace TMDL in orders?')");
   await confirm.waitFor();
   assert.match(await confirm.textContent(), /definition\/tables\/fact_sales\.tmdlChanged.*definition\/tables\/dim_channel\.tmdlNew.*definition\/roles\/EU only\.tmdlSame/);

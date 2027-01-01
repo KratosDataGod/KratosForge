@@ -1,0 +1,43 @@
+{
+  "about": "The geo_enrichment job's compute, as the Clusters API describes it. The event log and driver log lines are in the lesson.",
+  "cluster_name": "geo-enrichment-job",
+  "spark_version": "15.4.x-scala2.12",
+  "node_type_id": "i3.xlarge",
+  "autoscale": {
+    "min_workers": 2,
+    "max_workers": 8
+  },
+  "data_security_mode": "SINGLE_USER",
+  "single_user_name": "geo-etl-sp",
+  "init_scripts": [
+    {
+      "volumes": {
+        "destination": "/Volumes/ops/platform/init/install_gdal.sh"
+      }
+    }
+  ],
+  "libraries": [
+    {
+      "pypi": {
+        "package": "pyarrow==8.0.0"
+      }
+    },
+    {
+      "pypi": {
+        "package": "geo-helpers==3.2.0"
+      }
+    },
+    {
+      "whl": "/Volumes/ops/platform/wheels/orders_utils-2.4.1-py3-none-any.whl"
+    }
+  ],
+  "spark_conf": {
+    "spark": {
+      "sql": {
+        "shuffle": {
+          "partitions": "auto"
+        }
+      }
+    }
+  }
+}

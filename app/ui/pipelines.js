@@ -390,7 +390,8 @@ async function plRunsTab(p, main) {
     h("thead", {}, h("tr", {}, h("th", {}, "Status"), h("th", {}, "Started"), h("th", { class: "n" }, "Took"), h("th", {}, "Activities"))),
     h("tbody", {}, runs.map((r) => h("tr", { class: "click", onclick: () => openPipelineRun(r.run_id) },
       h("td", {}, plStatePill(r.state, (r.options?.mocked || []).length)), h("td", {}, when(r.started)), h("td", { class: "n" }, plTook(r.seconds)),
-      h("td", { class: "muted-text" }, `${r.counts?.succeeded || 0} succeeded, ${r.counts?.failed || 0} failed${(r.options?.mocked || []).length ? `, ${r.options.mocked.length} mocked` : ""}`)))))
+      h("td", { class: "muted-text" }, `${r.counts?.succeeded || 0} succeeded, ${r.counts?.failed || 0} failed${plHowReal(r) ? ` · ${plHowReal(r)}`
+        : (r.options?.mocked || []).length ? `, ${r.options.mocked.length} mocked` : ""}`)))))
     : emptyState({ icon: "history", title: "No runs here yet", text: "Run on this PC and its record shows here.",
       action: btn("Run on this PC", "play", () => pipelineRunDialog(), "tool primary") }));
 }
@@ -682,6 +683,13 @@ async function plFollow(id) {
   announce(`${r?.pipeline || "Pipeline"} run: ${text}`);
 }
 
+// How much of a run ran for real (the engine's real count, WR-1290): "3 of 7 ran for real". A run
+// recorded before the count has none, and its line keeps saying how many mocks it had.
+function plHowReal(r) {
+  const n = r?.real;
+  return n && typeof n.ran === "number" && n.ran ? `${n.real} of ${n.ran} ran for real` : "";
+}
+
 function plStateWord(s) {
   return { succeeded: "Succeeded", failed: "Failed", cancelled: "Cancelled", interrupted: "Interrupted" }[s] || s;
 }
@@ -714,7 +722,7 @@ function plDrawRun(help) {
       h("div", { class: "pl-title" }, h("h1", {}, r.pipeline, " ", plStatePill(r.state, mocked.length), " ", previewTag()),
         h("p", { class: "muted-text" }, [`Run ${r.run_id.slice(0, 8)} on this PC`, r.started ? `started ${timeText(r.started)}` : "",
           took(r.seconds ?? (Date.now() - Date.parse(r.started)) / 1000) + (running ? " so far" : ""), params,
-          mocked.length ? `${mocked.length} mock${mocked.length === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · "), " · ", help)),
+          plHowReal(r) || (mocked.length ? `${mocked.length} mock${mocked.length === 1 ? "" : "s"}` : "")].filter(Boolean).join(" · "), " · ", help)),
       h("div", { class: "pl-actions" },
         plPage.pipeline?.imp?.name === r.pipeline ? btn("Back to the pipeline", null, () => go("pipelines"), "tool outline") : null,
         btn("Run again with the same settings", "restart", () => pipelineRunDialog(settings), "tool outline",

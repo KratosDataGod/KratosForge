@@ -44,7 +44,7 @@
         },
         {
           "id": "b",
-          "text": "The new column is silently dropped forever"
+          "text": "The new column is silently dropped and never added, while the stream keeps running without any error"
         },
         {
           "id": "c",
@@ -61,9 +61,9 @@
       "explanation": "In the default addNewColumns mode, Auto Loader adds the new columns to the schema and the stream fails with an UnknownFieldException; restarting resumes processing with the updated schema.",
       "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/schema",
       "case": "quarry-retail",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.3-q3",
@@ -72,7 +72,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Nowhere; it infers from scratch every time"
+          "text": "Nowhere; it infers the schema from scratch on every run of the stream"
         },
         {
           "id": "b",
@@ -84,7 +84,7 @@
         },
         {
           "id": "d",
-          "text": "In the cluster's driver log"
+          "text": "In the cluster's driver log, which is read back when the stream restarts"
         }
       ],
       "answer": [
@@ -92,9 +92,9 @@
       ],
       "explanation": "cloudFiles.schemaLocation stores the inferred schema and its evolution so later runs reuse it.",
       "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/schema",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.3-q4",
@@ -103,11 +103,11 @@
       "options": [
         {
           "id": "a",
-          "text": "Data that didn't match the schema, such as unexpected fields or type mismatches, so it isn't lost"
+          "text": "Data that didn't match the schema, such as unexpected fields or type mismatches"
         },
         {
           "id": "b",
-          "text": "The file names that were skipped"
+          "text": "The names and full paths of files that were skipped because they couldn't be parsed"
         },
         {
           "id": "c",
@@ -123,9 +123,9 @@
       ],
       "explanation": "The rescued data column collects values that couldn't be parsed into the schema, so nothing is silently dropped.",
       "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/schema",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.3-q5",
@@ -157,6 +157,319 @@
       "version": 1,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "2.3-q6",
+      "type": "single",
+      "stem": "Auto Loader infers the schema of a new JSON source. How much data does it sample by default to do this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The first 50 GB or 1,000 files, whichever limit is reached first"
+        },
+        {
+          "id": "b",
+          "text": "The first 5 GB or 100 files per directory, whichever limit is reached first"
+        },
+        {
+          "id": "c",
+          "text": "Every file in the source path, however large it is"
+        },
+        {
+          "id": "d",
+          "text": "Only the single newest file in the source path"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Auto Loader samples the first 50 GB or 1000 files, whichever comes first, to infer the schema. Both limits can be changed with Spark configuration.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/schema",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.3-q7",
+      "type": "single",
+      "stem": "An Auto Loader stream reads CSV files, and every column lands as a string. The data engineer wants numbers and dates typed. Which option does that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`.option(\"cloudFiles.schemaEvolutionMode\", \"rescue\")`"
+        },
+        {
+          "id": "b",
+          "text": "`.option(\"cloudFiles.inferColumnTypes\", \"true\")`"
+        },
+        {
+          "id": "c",
+          "text": "`.option(\"cloudFiles.useNotifications\", \"true\")`"
+        },
+        {
+          "id": "d",
+          "text": "`.option(\"cloudFiles.maxFilesPerTrigger\", \"1\")`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "For JSON, CSV and XML, Auto Loader infers every column as a string by default. Setting cloudFiles.inferColumnTypes to true enables type inference.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/schema",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.3-q8",
+      "type": "single",
+      "stem": "Auto Loader infers `order_date` as a string, but it must be a DATE. The rest of the inferred schema is fine. What is the simplest fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`.option(\"cloudFiles.schemaEvolutionMode\", \"order_date DATE\")`"
+        },
+        {
+          "id": "b",
+          "text": "`.option(\"cloudFiles.format\", \"order_date DATE\")`"
+        },
+        {
+          "id": "c",
+          "text": "`.option(\"cloudFiles.schemaHints\", \"order_date DATE\")`"
+        },
+        {
+          "id": "d",
+          "text": "`.option(\"rescuedDataColumn\", \"order_date DATE\")`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "cloudFiles.schemaHints takes SQL schema syntax to override the inferred type of chosen columns while the rest of the schema is still inferred.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/schema",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.3-q9",
+      "type": "single",
+      "stem": "A producer adds fields without notice. The Auto Loader stream must never stop and must never change its schema, but the extra values must be kept. Which schema evolution mode fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`addNewColumns`, which sends new columns to the rescued data column"
+        },
+        {
+          "id": "b",
+          "text": "`failOnNewColumns`, which sends new columns to the rescued data column"
+        },
+        {
+          "id": "c",
+          "text": "`none`, which sends new columns to the rescued data column by default"
+        },
+        {
+          "id": "d",
+          "text": "`rescue`, which sends new columns to the rescued data column"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "In rescue mode the schema never changes and the stream doesn't fail; new columns are written to the rescued data column. addNewColumns stops the stream once to add columns, failOnNewColumns fails, and none ignores new columns unless rescuedDataColumn is set.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/schema",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.3-q10",
+      "type": "single",
+      "stem": "A regulated feed must not accept unexpected columns: the stream should stop until someone reviews the change. Which `cloudFiles.schemaEvolutionMode` fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`failOnNewColumns`"
+        },
+        {
+          "id": "b",
+          "text": "`addNewColumns`"
+        },
+        {
+          "id": "c",
+          "text": "`rescue`"
+        },
+        {
+          "id": "d",
+          "text": "`none`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "failOnNewColumns makes the stream fail and stay failed until the schema is updated or the offending file removed. The schema isn't updated automatically.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/schema",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.3-q11",
+      "type": "single",
+      "stem": "A data engineer passes an explicit schema with `.schema(...)` to Auto Loader and sets no evolution mode. A file with an extra column arrives. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The stream stops and adds the column to the schema location, because the default mode with a given schema is `addNewColumns`"
+        },
+        {
+          "id": "b",
+          "text": "The extra column is ignored and the stream keeps running, because the default mode with a given schema is `none`"
+        },
+        {
+          "id": "c",
+          "text": "The stream fails until the offending file is removed, because the default mode with a given schema is `failOnNewColumns`"
+        },
+        {
+          "id": "d",
+          "text": "The extra column goes to `_rescued_data`, because the default mode with a given schema is `rescue`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "When a schema is provided, the default schema evolution mode is none: new columns are ignored and the stream doesn't fail. Values are only kept if rescuedDataColumn is set.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/schema",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.3-q12",
+      "type": "single",
+      "stem": "A data engineer starts Auto Loader with no file detection options set. How does it discover new files?",
+      "options": [
+        {
+          "id": "a",
+          "text": "File notification mode, which subscribes to cloud storage events with no setup"
+        },
+        {
+          "id": "b",
+          "text": "Directory listing mode, which needs a queue service and notification setup in the cloud account"
+        },
+        {
+          "id": "c",
+          "text": "Directory listing mode, which lists the input directory and needs no extra permission setup"
+        },
+        {
+          "id": "d",
+          "text": "File notification mode, which lists the input directory on each trigger"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Auto Loader uses directory listing mode by default. It finds new files by listing the input directory and needs no permissions beyond access to the data.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/file-detection-modes",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.3-q13",
+      "type": "single",
+      "stem": "An Auto Loader stream in directory listing mode is getting slower as the bucket grows. What does Databricks recommend for most workloads?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Directory listing with a shorter processing-time trigger, which lists files more often"
+        },
+        {
+          "id": "b",
+          "text": "Switching to COPY INTO, which never lists the directory"
+        },
+        {
+          "id": "c",
+          "text": "Splitting the bucket so each stream lists fewer files with a full listing on each run"
+        },
+        {
+          "id": "d",
+          "text": "File notification mode using file events, which scales better than directory listing"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Databricks recommends file notification mode using file events for most workloads; it is more performant and scalable than directory listing.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/file-detection-modes",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.3-q14",
+      "type": "single",
+      "stem": "An Auto Loader backfill must not overload the cluster. By default, how many files does it take per micro-batch, and which option changes it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Up to 1,000 files; change it with `cloudFiles.maxFilesPerTrigger`"
+        },
+        {
+          "id": "b",
+          "text": "Up to 100 files; change it with `cloudFiles.maxFilesPerTrigger`"
+        },
+        {
+          "id": "c",
+          "text": "Up to 1,000 files; change it with `cloudFiles.schemaHints`"
+        },
+        {
+          "id": "d",
+          "text": "Every available file; change it with `cloudFiles.inferColumnTypes`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "By default Auto Loader processes up to 1000 files per micro-batch. cloudFiles.maxFilesPerTrigger and cloudFiles.maxBytesPerTrigger adjust the rate.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/production",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.3-q15",
+      "type": "single",
+      "stem": "A data engineer reviews this scheduled Auto Loader job. Which statement about it is correct?",
+      "snippet": "(spark.readStream\n    .format(\"cloudFiles\")\n    .option(\"cloudFiles.format\", \"json\")\n    .option(\"cloudFiles.schemaLocation\", \"/Volumes/main/raw/chk/events\")\n    .load(\"/Volumes/main/raw/landing/events\")\n  .writeStream\n    .option(\"checkpointLocation\", \"/Volumes/main/raw/chk/events\")\n    .trigger(availableNow=True)\n    .toTable(\"main.bronze.events\"))",
+      "language": "pyspark",
+      "snippet_label": "Notebook cell",
+      "options": [
+        {
+          "id": "a",
+          "text": "It runs continuously, checking the landing folder for new files every minute and writing them to a Unity Catalog table until stopped"
+        },
+        {
+          "id": "b",
+          "text": "It runs as a batch: it processes the files that arrived before it started, writes them to a Unity Catalog table and stops"
+        },
+        {
+          "id": "c",
+          "text": "It fails at start, because the schema location and the checkpoint location are not allowed to be the same path"
+        },
+        {
+          "id": "d",
+          "text": "It reloads every file in the landing folder on each run, because the availableNow trigger ignores the checkpoint location"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "trigger(availableNow=True) processes all files that arrived before the query start time and then stops. The checkpoint records processed files, so each run handles only new ones. The schema location may reuse the checkpoint location.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/production",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

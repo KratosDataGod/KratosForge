@@ -1,0 +1,68 @@
+{
+  "_about": "A model of an Auto Loader stream as Python would set it: read_stream is spark.readStream (its format and options, then load(path)); write_stream is writeStream (its options, trigger and toTable). Each option is an entry {option, value}, in any order; values are strings, as in Python (\"true\"). Then predict three runs and the table's columns after run 1.",
+  "needs": {
+    "files": "JSON order events land in /Volumes/main/landing/raw/orders/. Fields: order_id, customer_id, amount (a number), order_ts.",
+    "paths": "Each stream keeps its state in its own folder under /Volumes/main/bronze/_state/: this one's schema in /Volumes/main/bronze/_state/orders/schema and its checkpoint in /Volumes/main/bronze/_state/orders/checkpoint. The customers stream uses /Volumes/main/bronze/_state/customers/.",
+    "table": "main.bronze.orders. amount must be a number, not a string.",
+    "schedule": "A nightly job. It should take what has arrived and stop, not run all day."
+  },
+  "read_stream": {
+    "format": "cloudFiles",
+    "options": [
+      {
+        "option": "cloudFiles.format",
+        "value": "json"
+      },
+      {
+        "option": "cloudFiles.schemaLocation",
+        "value": "/Volumes/main/bronze/_state/orders/schema"
+      },
+      {
+        "option": "cloudFiles.inferColumnTypes",
+        "value": "true"
+      }
+    ],
+    "load": "/Volumes/main/landing/raw/orders/"
+  },
+  "write_stream": {
+    "options": [
+      {
+        "option": "checkpointLocation",
+        "value": "/Volumes/main/bronze/_state/customers/checkpoint"
+      }
+    ],
+    "trigger": {
+      "availableNow": true
+    },
+    "toTable": "main.bronze.orders"
+  },
+  "runs": [
+    {
+      "run": 1,
+      "note": "The first night: o1.json and o2.json have arrived.",
+      "files_processed": [
+        "o1.json",
+        "o2.json"
+      ]
+    },
+    {
+      "run": 2,
+      "note": "The job is rerun by hand; nothing new has arrived.",
+      "files_processed": []
+    },
+    {
+      "run": 3,
+      "note": "The next night: o3.json has arrived.",
+      "files_processed": [
+        "o3.json"
+      ]
+    }
+  ],
+  "table_columns_after_run_1": [
+    "order_id",
+    "customer_id",
+    "amount",
+    "order_ts",
+    "_rescued_data"
+  ]
+}

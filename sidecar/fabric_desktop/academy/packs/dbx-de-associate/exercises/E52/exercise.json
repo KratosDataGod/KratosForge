@@ -1,0 +1,67 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "duckdb_lab",
+  "engine_label": "Recorded Lakeflow Jobs run history, queried with DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "health.sql",
+  "datasets": [],
+  "parity": null,
+  "id": "E52",
+  "title": "Pipeline health: statuses, blockers and failure rates",
+  "objectives": [
+    "6.2"
+  ],
+  "objective_text": "Use the Lakeflow Jobs UI to monitor pipeline health by interpreting job statuses, viewing DAG-based task graphs to spot upstream blockers, and tracking pipeline run times and failure rates.",
+  "scenario": "The data platform team reviews its jobs every Monday. This week the run history of three jobs was exported: nightly_orders, hourly_clicks and weekly_finance. The dashboard someone built shows hourly_clicks as healthy, yet the clicks team says sessions go missing every few hours. Build the health report: failure rate, run time, and the task that blocks each job most often.",
+  "minutes": 20,
+  "mode": "challenge",
+  "difficulty": 2,
+  "verifies": [
+    "Your query reads recorded job and task statuses the way Lakeflow Jobs defines them: canceled runs left out, Timed Out counted as a failure, Succeeded with failures counted as a success whose tasks still failed, and Upstream failed tasks never blamed as the cause. Checked by running it with DuckDB on this PC.",
+    "The job_runs and task_runs tables are as they were."
+  ],
+  "does_not_verify": [
+    "Using the Jobs UI itself: the matrix view, the run's task graph or the Finished runs count graph. The statuses here are a recording.",
+    "Repairing a run or changing a task's Run if condition."
+  ],
+  "expected": {
+    "description": "Columns job_name, finished_runs, failed_runs, failure_rate_pct, runs_with_failed_tasks, root_task, median_minutes. One row per job, highest failure rate first."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Your health report matches the answer.",
+      "fail": "Your health report doesn't match. Check which statuses count as finished and as failed, and which task statuses mean the task itself failed."
+    },
+    {
+      "kind": "unchanged",
+      "tables": [
+        "job_runs",
+        "task_runs"
+      ],
+      "pass": "The recorded run history is untouched.",
+      "fail": "The answer changed the run history. Report on it; don't edit it."
+    }
+  ],
+  "hints": [
+    "List the distinct run_status and status values first. Which of them mean the run didn't finish, and which mean it failed?",
+    "A job run's status comes from its leaf tasks. Succeeded with failures means a task failed but every leaf task succeeded, so it isn't a failed run, but it belongs in runs_with_failed_tasks.",
+    "A task marked Upstream failed never ran: its dependency failed. Count only Failed and Timed Out when you look for the root task.",
+    "count(*) FILTER (WHERE ...) counts part of a group; row_number() OVER (PARTITION BY job_name ORDER BY count(*) DESC, task_key) picks the top task per job."
+  ],
+  "explanation": "Lakeflow Jobs decides a run's status from its leaf tasks, the tasks nothing depends on. If a leaf fails, the run is Failed; if some task failed but every leaf succeeded, the run is Succeeded with failures. hourly_clicks ends with a cleanup task whose Run if condition is All done, so it runs and succeeds even when sessionize fails: five runs lost their sessions while the run status stayed green. That's why the report counts runs with failed tasks separately from failed runs. In nightly_orders, the silver task fails and the tasks after it are marked Upstream failed because the default Run if condition, All succeeded, wasn't met. They never ran, so blaming them hides the real blocker. Canceled runs say nothing about health, so they stay out of the rate, and a run that times out has failed as surely as one that errors.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/jobs/monitor",
+    "https://docs.databricks.com/aws/en/jobs/run-if"
+  ],
+  "reset": "Reset rebuilds the two tables from setup.sql and puts the starter query back.",
+  "cleanup": "Remove the exercise's workspace folder. Nothing was created outside it.",
+  "review_notes": [
+    "result_matches reads the answer's last SELECT, so an answer could type the three rows as literals; unchanged protects the tables."
+  ]
+}

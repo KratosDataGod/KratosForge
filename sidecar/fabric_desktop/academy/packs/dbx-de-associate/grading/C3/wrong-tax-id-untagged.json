@@ -1,0 +1,446 @@
+{
+  "_about": "A model of the finance platform in Unity Catalog and the CI workflow that ships it, as JSON. catalog.managed_location is the catalog's managed storage (null for none); each schema can have its own managed_location too (null for none). tables holds each table by short name: its full_name, type (MANAGED or EXTERNAL), format and, for an external table only, its location. convert is the clause you would run after ALTER TABLE <name> to change a table's type (leave it out when nothing is converted). on_drop says what DROP TABLE removes: removes_table_and_data or removes_table_keeps_files. Each entry in grants is one privilege on one securable, the state that GRANT <privilege> ON <on> <securable> TO <principal> leaves behind. REVOKE removes the entry, so to revoke a privilege, delete its entry. on is CATALOG, SCHEMA, TABLE, FUNCTION or EXTERNAL LOCATION; securable is the full name (catalog, catalog.schema or catalog.schema.table) or the external location's name; principal is the group as named in needs, or a service principal's application ID. Write privileges as Databricks SQL spells them, such as USE CATALOG, USE SCHEMA, SELECT, MODIFY, CREATE TABLE, CREATE EXTERNAL TABLE. row_filters holds one row filter per table, by the table's short name: the table's full name, the function, the columns passed to it (on_columns), what it returns, and its logic as cases checked in order. Each case is if_member_of a group, then keep all_rows, or keep region_equals with a value. otherwise is what everyone else keeps: all_rows or no_rows. column_masks holds one mask per column, by column name: the table, the function, what it returns, the groups that see the real value (show_value_to), and what everyone else sees (others_see). Group checks use is_account_group_member. column_tags are governed tag assignments on columns (column, tag, value). policies holds ABAC policies by name, each as CREATE POLICY would define it: on (CATALOG, SCHEMA or TABLE) and securable, type (COLUMN MASK or ROW FILTER), function, to and except (lists of principals), for (TABLES), when (a table tag condition, {tag, value}, or null for every table in scope), match_columns (a column tag condition, {tag} or {tag, value}, with an alias), on_column (the alias the mask is applied to) and using (extra arguments). ci models the CI workflow (like a GitHub Actions file): on.push.branches lists the branches that start it; env sets environment variables for every step, and ${{ secrets.NAME }} reads a repository secret; steps run in order, each with a name and a run command. ci.access_tests is the access matrix written as test cases: one entry per principal and table, {principal, table, expect}, where expect is allowed or denied and table is the full name. The Unit tests step (pytest tests/) checks every case against the grants in this document, so a change that breaks the matrix fails the run before Deploy.",
+  "needs": {
+    "storage": "The finance catalog's managed tables, in every schema now and later, are stored in s3://kf-fin-managed/finance/, a path inside the external location fin_managed, kept apart from other teams' data. Set it once, at the level Databricks recommends for isolating a catalog's data.",
+    "layout": "The finance catalog has three schemas: raw (landed data), curated (cleaned tables for reporting) and governance (only the filter, mask and policy functions, managed by the governance team; nobody in this file gets privileges on it).",
+    "bank_feed": "finance.raw.bank_feed is Delta data the bank's own tool writes to s3://kf-fin-landing/bank_feed/, under the external location fin_landing. Those files must survive if someone drops the table in Unity Catalog. data_engineers create this table.",
+    "legacy_ledger": "finance.raw.legacy_ledger is an external Delta table. Nothing outside Databricks uses it any more. Convert it to a managed table without recreating it.",
+    "curated": "finance.curated.transactions and finance.curated.customers are new. Only Databricks reads and writes them; Unity Catalog manages their files, and a dropped table's data is cleaned up.",
+    "data_engineers": "Build and fix raw and curated: read and write every current and future table in both schemas, create tables there, and create the external table bank_feed. They see every row of transactions, but card numbers, emails and tax IDs masked.",
+    "finance_admins": "Read every current and future curated table, every row, with real card numbers, emails and tax IDs. Never raw. Some finance admins are also members of data_engineers; they still see real values.",
+    "emea_analysts": "Read every current and future curated table, but only EMEA rows of transactions, with card numbers, emails and tax IDs masked. Never raw.",
+    "auditors": "Read finance.raw.legacy_ledger, and nothing else.",
+    "ci_service_principal": "The CI workflow signs in as the service principal sp-fin-deploy, application ID c41e7b2a-9d35-4f08-b6e1-5a2d8f3c7e90. It only deploys the bundle and reads no table.",
+    "least_privilege": "Grant each principal only the privileges it needs, by name, at the level that covers what it needs and no higher. No ALL PRIVILEGES and no MANAGE.",
+    "masks": "transactions.card_number keeps its hand-applied column mask, finance.governance.card_mask. Every other PII column in the catalog, now and later, is masked by one ABAC policy, mask_pii, attached once for the whole catalog: it matches columns tagged pii (any value) and applies finance.governance.redact for data_engineers and emea_analysts, except finance_admins. customers.email is tagged already; customers.tax_id holds tax IDs.",
+    "rows": "transactions has a row filter, finance.governance.region_filter, on its region column: finance_admins and data_engineers keep every row, emea_analysts keep rows where region is EMEA, and anyone else keeps none.",
+    "ci": "On every push to main: validate the bundle, run the unit tests, and only then deploy to the prod target, signed in as sp-fin-deploy with OAuth (client ID and secret kept as repository secrets).",
+    "history": "A change merged last week touched the grants. Check every grant against the needs: the access tests must catch anything that lets a principal read more than it should."
+  },
+  "external_locations": {
+    "fin_landing": {
+      "url": "s3://kf-fin-landing/"
+    },
+    "fin_managed": {
+      "url": "s3://kf-fin-managed/"
+    }
+  },
+  "principals": {
+    "data_engineers": {
+      "kind": "group"
+    },
+    "finance_admins": {
+      "kind": "group"
+    },
+    "emea_analysts": {
+      "kind": "group"
+    },
+    "auditors": {
+      "kind": "group"
+    },
+    "c41e7b2a-9d35-4f08-b6e1-5a2d8f3c7e90": {
+      "kind": "service principal",
+      "display_name": "sp-fin-deploy"
+    }
+  },
+  "governed_tags": {
+    "pii": [
+      "email",
+      "tax_id",
+      "card"
+    ]
+  },
+  "functions": {
+    "finance.governance.region_filter": {
+      "args": [
+        "region STRING"
+      ],
+      "returns": "BOOLEAN"
+    },
+    "finance.governance.card_mask": {
+      "args": [
+        "card_number STRING"
+      ],
+      "returns": "STRING"
+    },
+    "finance.governance.redact": {
+      "args": [
+        "value STRING"
+      ],
+      "returns": "STRING"
+    }
+  },
+  "catalog": {
+    "name": "finance",
+    "managed_location": "s3://kf-fin-managed/finance/"
+  },
+  "schemas": {
+    "raw": {
+      "full_name": "finance.raw",
+      "managed_location": null
+    },
+    "curated": {
+      "full_name": "finance.curated",
+      "managed_location": null
+    },
+    "governance": {
+      "full_name": "finance.governance",
+      "managed_location": null
+    }
+  },
+  "tables": {
+    "bank_feed": {
+      "full_name": "finance.raw.bank_feed",
+      "type": "EXTERNAL",
+      "format": "DELTA",
+      "location": "s3://kf-fin-landing/bank_feed/"
+    },
+    "legacy_ledger": {
+      "full_name": "finance.raw.legacy_ledger",
+      "type": "MANAGED",
+      "format": "DELTA",
+      "convert": "SET MANAGED"
+    },
+    "transactions": {
+      "full_name": "finance.curated.transactions",
+      "type": "MANAGED",
+      "format": "DELTA",
+      "columns": {
+        "txn_id": "BIGINT",
+        "account_id": "BIGINT",
+        "region": "STRING",
+        "amount": "DECIMAL(12,2)",
+        "card_number": "STRING"
+      }
+    },
+    "customers": {
+      "full_name": "finance.curated.customers",
+      "type": "MANAGED",
+      "format": "DELTA",
+      "columns": {
+        "customer_id": "BIGINT",
+        "name": "STRING",
+        "region": "STRING",
+        "email": "STRING",
+        "tax_id": "STRING"
+      }
+    }
+  },
+  "on_drop": {
+    "bank_feed": "removes_table_keeps_files",
+    "transactions": "removes_table_and_data"
+  },
+  "grants": [
+    {
+      "on": "CATALOG",
+      "securable": "finance",
+      "principal": "data_engineers",
+      "privilege": "USE CATALOG"
+    },
+    {
+      "on": "SCHEMA",
+      "securable": "finance.raw",
+      "principal": "data_engineers",
+      "privilege": "USE SCHEMA"
+    },
+    {
+      "on": "SCHEMA",
+      "securable": "finance.raw",
+      "principal": "data_engineers",
+      "privilege": "SELECT"
+    },
+    {
+      "on": "SCHEMA",
+      "securable": "finance.raw",
+      "principal": "data_engineers",
+      "privilege": "MODIFY"
+    },
+    {
+      "on": "SCHEMA",
+      "securable": "finance.raw",
+      "principal": "data_engineers",
+      "privilege": "CREATE TABLE"
+    },
+    {
+      "on": "SCHEMA",
+      "securable": "finance.curated",
+      "principal": "data_engineers",
+      "privilege": "USE SCHEMA"
+    },
+    {
+      "on": "SCHEMA",
+      "securable": "finance.curated",
+      "principal": "data_engineers",
+      "privilege": "SELECT"
+    },
+    {
+      "on": "SCHEMA",
+      "securable": "finance.curated",
+      "principal": "data_engineers",
+      "privilege": "MODIFY"
+    },
+    {
+      "on": "SCHEMA",
+      "securable": "finance.curated",
+      "principal": "data_engineers",
+      "privilege": "CREATE TABLE"
+    },
+    {
+      "on": "EXTERNAL LOCATION",
+      "securable": "fin_landing",
+      "principal": "data_engineers",
+      "privilege": "CREATE EXTERNAL TABLE"
+    },
+    {
+      "on": "CATALOG",
+      "securable": "finance",
+      "principal": "finance_admins",
+      "privilege": "USE CATALOG"
+    },
+    {
+      "on": "SCHEMA",
+      "securable": "finance.curated",
+      "principal": "finance_admins",
+      "privilege": "USE SCHEMA"
+    },
+    {
+      "on": "SCHEMA",
+      "securable": "finance.curated",
+      "principal": "finance_admins",
+      "privilege": "SELECT"
+    },
+    {
+      "on": "CATALOG",
+      "securable": "finance",
+      "principal": "emea_analysts",
+      "privilege": "USE CATALOG"
+    },
+    {
+      "on": "SCHEMA",
+      "securable": "finance.curated",
+      "principal": "emea_analysts",
+      "privilege": "USE SCHEMA"
+    },
+    {
+      "on": "SCHEMA",
+      "securable": "finance.curated",
+      "principal": "emea_analysts",
+      "privilege": "SELECT"
+    },
+    {
+      "on": "CATALOG",
+      "securable": "finance",
+      "principal": "auditors",
+      "privilege": "USE CATALOG"
+    },
+    {
+      "on": "SCHEMA",
+      "securable": "finance.raw",
+      "principal": "auditors",
+      "privilege": "USE SCHEMA"
+    },
+    {
+      "on": "TABLE",
+      "securable": "finance.raw.legacy_ledger",
+      "principal": "auditors",
+      "privilege": "SELECT"
+    }
+  ],
+  "row_filters": {
+    "transactions": {
+      "table": "finance.curated.transactions",
+      "function": "finance.governance.region_filter",
+      "on_columns": [
+        "region"
+      ],
+      "returns": "BOOLEAN",
+      "cases": [
+        {
+          "if_member_of": "finance_admins",
+          "keep": "all_rows"
+        },
+        {
+          "if_member_of": "data_engineers",
+          "keep": "all_rows"
+        },
+        {
+          "if_member_of": "emea_analysts",
+          "keep": "region_equals",
+          "value": "EMEA"
+        }
+      ],
+      "otherwise": "no_rows"
+    }
+  },
+  "column_masks": {
+    "card_number": {
+      "table": "finance.curated.transactions",
+      "function": "finance.governance.card_mask",
+      "returns": "STRING",
+      "show_value_to": [
+        "finance_admins"
+      ],
+      "others_see": "****-****-****-****"
+    }
+  },
+  "column_tags": [
+    {
+      "column": "finance.curated.customers.email",
+      "tag": "pii",
+      "value": "email"
+    }
+  ],
+  "policies": {
+    "mask_pii": {
+      "on": "CATALOG",
+      "securable": "finance",
+      "type": "COLUMN MASK",
+      "function": "finance.governance.redact",
+      "to": [
+        "data_engineers",
+        "emea_analysts"
+      ],
+      "except": [
+        "finance_admins"
+      ],
+      "for": "TABLES",
+      "when": null,
+      "match_columns": {
+        "tag": "pii",
+        "alias": "col"
+      },
+      "on_column": "col",
+      "using": []
+    }
+  },
+  "ci": {
+    "on": {
+      "push": {
+        "branches": [
+          "main"
+        ]
+      }
+    },
+    "env": {
+      "DATABRICKS_HOST": "https://prod-ws.cloud.databricks.com",
+      "DATABRICKS_CLIENT_ID": "${{ secrets.DATABRICKS_CLIENT_ID }}",
+      "DATABRICKS_CLIENT_SECRET": "${{ secrets.DATABRICKS_CLIENT_SECRET }}"
+    },
+    "steps": [
+      {
+        "name": "Validate",
+        "run": "databricks bundle validate -t prod"
+      },
+      {
+        "name": "Unit tests",
+        "run": "pytest tests/"
+      },
+      {
+        "name": "Deploy",
+        "run": "databricks bundle deploy -t prod"
+      }
+    ],
+    "access_tests": [
+      {
+        "principal": "data_engineers",
+        "table": "finance.raw.bank_feed",
+        "expect": "allowed"
+      },
+      {
+        "principal": "data_engineers",
+        "table": "finance.raw.legacy_ledger",
+        "expect": "allowed"
+      },
+      {
+        "principal": "data_engineers",
+        "table": "finance.curated.transactions",
+        "expect": "allowed"
+      },
+      {
+        "principal": "data_engineers",
+        "table": "finance.curated.customers",
+        "expect": "allowed"
+      },
+      {
+        "principal": "finance_admins",
+        "table": "finance.raw.bank_feed",
+        "expect": "denied"
+      },
+      {
+        "principal": "finance_admins",
+        "table": "finance.raw.legacy_ledger",
+        "expect": "denied"
+      },
+      {
+        "principal": "finance_admins",
+        "table": "finance.curated.transactions",
+        "expect": "allowed"
+      },
+      {
+        "principal": "finance_admins",
+        "table": "finance.curated.customers",
+        "expect": "allowed"
+      },
+      {
+        "principal": "emea_analysts",
+        "table": "finance.raw.bank_feed",
+        "expect": "denied"
+      },
+      {
+        "principal": "emea_analysts",
+        "table": "finance.raw.legacy_ledger",
+        "expect": "denied"
+      },
+      {
+        "principal": "emea_analysts",
+        "table": "finance.curated.transactions",
+        "expect": "allowed"
+      },
+      {
+        "principal": "emea_analysts",
+        "table": "finance.curated.customers",
+        "expect": "allowed"
+      },
+      {
+        "principal": "auditors",
+        "table": "finance.raw.bank_feed",
+        "expect": "denied"
+      },
+      {
+        "principal": "auditors",
+        "table": "finance.raw.legacy_ledger",
+        "expect": "allowed"
+      },
+      {
+        "principal": "auditors",
+        "table": "finance.curated.transactions",
+        "expect": "denied"
+      },
+      {
+        "principal": "auditors",
+        "table": "finance.curated.customers",
+        "expect": "denied"
+      },
+      {
+        "principal": "c41e7b2a-9d35-4f08-b6e1-5a2d8f3c7e90",
+        "table": "finance.raw.bank_feed",
+        "expect": "denied"
+      },
+      {
+        "principal": "c41e7b2a-9d35-4f08-b6e1-5a2d8f3c7e90",
+        "table": "finance.raw.legacy_ledger",
+        "expect": "denied"
+      },
+      {
+        "principal": "c41e7b2a-9d35-4f08-b6e1-5a2d8f3c7e90",
+        "table": "finance.curated.transactions",
+        "expect": "denied"
+      },
+      {
+        "principal": "c41e7b2a-9d35-4f08-b6e1-5a2d8f3c7e90",
+        "table": "finance.curated.customers",
+        "expect": "denied"
+      }
+    ]
+  }
+}

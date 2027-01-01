@@ -1,0 +1,108 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "compute.json",
+  "reset": "Reset puts the original compute.json back.",
+  "id": "E03",
+  "title": "Choose compute for five workloads: serverless, SQL warehouse, job, all-purpose",
+  "objectives": [
+    "1.2"
+  ],
+  "mode": "challenge",
+  "minutes": 20,
+  "difficulty": 2,
+  "prerequisites": [],
+  "objective_text": "Understand Databricks compute services, their characteristics, limits and cost models, and select the most suitable option for each workload.",
+  "scenario": "The data platform team is moving five workloads onto Databricks. Last quarter everything ran on one big all-purpose cluster that nobody turned off, and the bill doubled. Pick the compute for each workload from what it needs, and set the cost controls that go with your choice.",
+  "engine_label": "A model of compute choices, checked on this PC",
+  "verifies": [
+    "Your choices put each workload on the compute the Databricks docs recommend for its needs, with standard mode for a batch job that has time to spare and auto-termination on interactive classic compute, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the compute starts, runs the workload or costs what you expect: no Databricks workspace is used, and nothing is created.",
+    "Sizing: node types, worker counts, autoscaling ranges, warehouse sizes, Photon or spot instances.",
+    "Serverless limits beyond the ones these teams gave you; check the serverless compute limitations page for a real workload."
+  ],
+  "expected": {
+    "description": "nightly_orders_etl: serverless_jobs in standard mode; analyst_exploration: serverless_notebooks; sales_dashboard: serverless_sql_warehouse; r_forecasting: classic_all_purpose with auto-termination from 10 to 60 minutes; fraud_features_job: classic_jobs_compute."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "The two scheduled jobs run on job compute that fits them.",
+      "fail": "A scheduled job is on compute that doesn't fit it.",
+      "rules": [
+        {
+          "path": "workloads.nightly_orders_etl.compute",
+          "equals": "serverless_jobs",
+          "why": "Serverless compute is recommended for most automated workloads. All-purpose compute isn't optimized for automated work, and nothing here needs custom cluster settings."
+        },
+        {
+          "path": "workloads.nightly_orders_etl.performance_mode",
+          "equals": "standard",
+          "why": "New serverless jobs default to performance-optimized mode. For a scheduled batch job, the docs suggest standard mode for lower cost when representative runs meet your timing, and 40 minutes fits a six-hour window."
+        },
+        {
+          "path": "workloads.fraud_features_job.compute",
+          "equals": "classic_jobs_compute",
+          "why": "Classic jobs compute is for non-SQL jobs that need custom cluster settings serverless doesn't offer. It terminates when the job completes, so it doesn't sit idle."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Interactive work runs on compute that fits it, and classic compute stops when idle.",
+      "fail": "Interactive work is on compute that doesn't fit it, or can sit idle too long.",
+      "rules": [
+        {
+          "path": "workloads.analyst_exploration.compute",
+          "equals": "serverless_notebooks",
+          "why": "For notebooks, serverless compute is generally recommended: faster start-up, automatic scaling and no clusters to manage."
+        },
+        {
+          "path": "workloads.r_forecasting.compute",
+          "equals": "classic_all_purpose",
+          "why": "R needs classic all-purpose compute; the docs name R language support as a reason to choose it for notebooks."
+        },
+        {
+          "path": "workloads.r_forecasting.auto_termination_minutes",
+          "min": 10,
+          "max": 60,
+          "why": "Idle compute keeps accumulating DBU and cloud instance charges until it terminates. The inactivity period can be 10 to 43,200 minutes; team policy caps it at 60."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "BI and SQL run on a serverless SQL warehouse.",
+      "fail": "The dashboard isn't on the compute the docs recommend for BI.",
+      "rules": [
+        {
+          "path": "workloads.sales_dashboard.compute",
+          "equals": "serverless_sql_warehouse",
+          "why": "Serverless SQL warehouses are recommended for BI and start in seconds. Pro is for when serverless isn't available or you need custom networking, and neither applies here."
+        }
+      ]
+    }
+  ],
+  "explanation": "Start from what each workload needs. Automated work goes on job compute: serverless compute for jobs unless the job needs cluster settings serverless doesn't offer, then classic jobs compute, which terminates when the job completes. Classic all-purpose compute is for interactive work and isn't optimized for automated jobs, and job compute costs significantly less for non-interactive workloads. New serverless jobs default to performance-optimized mode; standard mode costs less when the job still meets its deadline. For notebooks, serverless is generally recommended, except where you need R or RDD APIs, which need classic all-purpose compute; then set auto-termination, because idle compute keeps charging until it stops. Dashboards and SQL belong on a SQL warehouse, serverless where it's available.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/compute/choose-compute",
+    "https://docs.databricks.com/aws/en/lakehouse-architecture/cost-optimization/best-practices",
+    "https://docs.databricks.com/aws/en/compute/clusters-manage",
+    "https://docs.databricks.com/aws/en/compute/serverless"
+  ],
+  "hints": [
+    "Sort the five into automated jobs, interactive notebooks and SQL/BI first.",
+    "For automated work, the docs say to generally avoid all-purpose compute. Which job needs settings serverless doesn't have?",
+    "Which language can't run on serverless notebooks, so needs classic all-purpose compute?",
+    "Classic compute that a person starts keeps charging while idle until auto-termination stops it. The policy gives you the upper limit; the docs give the lower one.",
+    "New serverless jobs start in performance-optimized mode. Does this job need the speed?"
+  ]
+}

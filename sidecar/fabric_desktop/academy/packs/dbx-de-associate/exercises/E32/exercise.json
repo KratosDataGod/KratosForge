@@ -1,0 +1,71 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E32",
+  "version": 1,
+  "status": "draft",
+  "title": "Broken: silver doubles rows after a retried job",
+  "objectives": ["3.4"],
+  "objective_text": "Find why a retried job doubled rows and inflated the aggregates built on them, deduplicate on the key, and make the load safe to run again.",
+  "scenario": "Yesterday the payments job timed out just after it wrote silver, and the scheduler retried it. Since then finance's daily summary shows six payments for 9 March where the provider reports three, and the mean looks right, so nobody noticed at first. Today's run is due. Fix the job so silver holds each payment once, the summary is right, and the next retry can't do this again.",
+  "difficulty": 2,
+  "minutes": 25,
+  "mode": "troubleshoot",
+  "class": "local_verified",
+  "adapter": "pyspark_lab",
+  "engine_label": "DuckDB's PySpark API on this PC (not Apache Spark)",
+  "setup": "setup.sql",
+  "starter": "starter.py",
+  "lesson": "lesson.md",
+  "datasets": [
+    {"name": "silver.payments", "rows": 8, "size": "small", "seeded": "fixed values in setup.sql; the 9 March batch is in twice"},
+    {"name": "bronze.payments_batch", "rows": 3, "size": "small", "seeded": "fixed values in setup.sql"}
+  ],
+  "starting_environment": "Delta tables silver.payments (8 rows, yesterday's batch twice) and bronze.payments_batch (today's 3 payments), and the daily job as answer.py.",
+  "fault": {
+    "summary": "The load appends, so a retry after the write appends the same batch again, and the summary counts and sums every copy.",
+    "symptom": "gold.daily_payments shows twice the payments and twice the total for 9 March; the mean is unchanged, because every payment is doubled alike.",
+    "planted": "batch.write.mode(\"append\") with no key check, and silver already holds yesterday's retried copies."
+  },
+  "required": [
+    "silver.payments holds each payment_id once: yesterday's copies removed, today's batch added, and a payment sent twice in a batch kept once.",
+    "Keep every day silver already has.",
+    "gold.daily_payments has pay_date, payments, customers, total and mean_amount (rounded to 2 places), computed from the fixed silver.",
+    "Running the job again changes neither table."
+  ],
+  "expected": {"description": "silver.payments has 8 payments, p-01 to p-08. 9 March shows 3 payments, 2 customers and a total of 75.00."},
+  "verifies": [
+    "Your fixed job removes the duplicates, keeps every day and builds the right summary, on the exercise data and on rows you haven't seen, on this PC.",
+    "Running it again, as a retry would, leaves both tables as they were."
+  ],
+  "does_not_verify": [
+    "It doesn't run on Apache Spark or in a Databricks workspace, or show the job's retry settings.",
+    "Which copy of a duplicate is kept: the copies here are identical. When copies differ, say which one wins, for example with row_number over a window.",
+    "Speed. Rewriting silver from itself is fine for a small table; on a large one, a MERGE on payment_id that inserts only new payments does less work."
+  ],
+  "validation": [
+    {"kind": "result_matches", "table": "silver.payments", "data": "practice", "weight": 2, "required": true},
+    {"kind": "result_matches", "table": "gold.daily_payments", "data": "practice", "weight": 1, "required": true},
+    {"kind": "result_matches", "table": "silver.payments", "data": "hidden", "weight": 2, "required": true},
+    {"kind": "result_matches", "table": "gold.daily_payments", "data": "hidden", "weight": 1, "required": true},
+    {"kind": "table_shape", "table": "silver.payments", "unique": ["payment_id"], "not_null": ["payment_id"], "weight": 1, "required": true},
+    {"kind": "idempotent", "table": "silver.payments", "weight": 1, "required": true,
+     "fail": "Running the job again changed silver.payments, so the next retry would double today's batch."},
+    {"kind": "idempotent", "table": "gold.daily_payments", "weight": 1, "required": true}
+  ],
+  "hints": [
+    "Run the job and count silver.payments by payment_id. Which payments appear more than once, and where did the second copies come from?",
+    "Deduplicating today's batch doesn't remove yesterday's copies: they are already in silver.",
+    "Cleaning silver and then appending the batch is right once. Run it twice: what happens to today's payments?",
+    "Combine silver and the batch with unionByName, dropDuplicates([\"payment_id\"]), and overwrite silver. A rerun then gives the same table."
+  ],
+  "explanation": "The job appends, and an append isn't safe to repeat: when the scheduler retried the job after the write, the same batch went in again. Every aggregate on top then counts and sums each payment twice, while the mean stays the same, which is why the error is easy to miss. Counting distinct payment ids in the summary hides the symptom but leaves the total wrong and silver broken. The fix deduplicates on the key, payment_id, across what silver already has and the new batch, and writes the result in a way a rerun repeats exactly: overwrite from silver plus the batch, or a MERGE that inserts only payment ids silver doesn't have.",
+  "troubleshooting": [
+    "9 March still shows 6 payments: only today's batch was deduplicated; yesterday's copies are already in silver.",
+    "It passes once but a second run doubles 10 March: silver was cleaned and the batch appended. Make the load itself safe to repeat.",
+    "8 March disappeared: silver was overwritten with today's batch only.",
+    "payments is right but total is twice as big: countDistinct in the summary hides the duplicates instead of removing them."
+  ],
+  "remediation": ["https://docs.databricks.com/aws/en/sql/language-manual/delta-merge-into"],
+  "reset": "Reset rebuilds silver.payments and bronze.payments_batch from setup.sql, removes gold.daily_payments and puts the broken job back.",
+  "cleanup": "Everything lives in this exercise's folder on this PC; Reset or removing the exercise deletes it. Nothing is created in any workspace."
+}

@@ -1,0 +1,137 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "job.json",
+  "reset": "Reset puts the original job.json back.",
+  "id": "E43",
+  "title": "Broken: a report task reads stale data because a dependency is missing",
+  "objectives": [
+    "4.2"
+  ],
+  "mode": "troubleshoot",
+  "minutes": 20,
+  "prerequisites": [
+    "E34"
+  ],
+  "objective_text": "Configure common tasks, such as notebook, SQL query and pipeline tasks, and their dependencies in a Lakeflow Jobs task graph.",
+  "scenario": "This morning's KPI report showed yesterday's numbers, and new customers appeared as Unknown in silver. Every task succeeded. The run history shows two tasks starting before the data they need was ready. Find the missing dependencies and fix the task graph without changing anything else.",
+  "fault": {
+    "summary": "Two dependencies are missing from the task graph.",
+    "symptom": "The report showed yesterday's KPIs and new customers were Unknown in silver, though every task succeeded.",
+    "planted": "refresh_silver depends only on ingest_orders, not ingest_customers; publish_report depends on ingest_orders instead of build_kpis."
+  },
+  "engine_label": "A model of a Lakeflow Jobs job definition, checked on this PC",
+  "verifies": [
+    "Your task graph makes refresh_silver wait for both ingest tasks and publish_report wait for build_kpis, and nothing else changes, in the shape the Jobs API uses, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the job runs or saves: no workspace, cluster or warehouse is used here, the notebooks, queries and pipelines it names don't exist on this PC, and only the fields this exercise is about are checked.",
+    "That the report's numbers are right after the fix: no data or run history is replayed here."
+  ],
+  "expected": {
+    "description": "refresh_silver depends on ingest_orders and ingest_customers; publish_report depends on build_kpis; everything else as it was."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "publish_report waits for build_kpis.",
+      "fail": "publish_report can still start before the KPIs are built.",
+      "rules": [
+        {
+          "path": "tasks",
+          "count": 1,
+          "where": {
+            "task_key": "publish_report",
+            "depends_on": [
+              {
+                "task_key": "build_kpis"
+              }
+            ]
+          },
+          "why": "publish_report sends what build_kpis writes, so it depends on build_kpis, which already waits for everything before it. Depending on an earlier task, or changing run_if, doesn't make it wait for the KPIs."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "refresh_silver waits for both ingest tasks.",
+      "fail": "refresh_silver can still start before both ingest tasks finish.",
+      "rules": [
+        {
+          "path": "tasks.2.task_key",
+          "equals": "refresh_silver",
+          "why": "This check reads refresh_silver as the third task, as in the starter. Keep the tasks in that order."
+        },
+        {
+          "path": "tasks.2.depends_on",
+          "count": 1,
+          "where": {
+            "task_key": "ingest_customers"
+          },
+          "why": "refresh_silver reads the customers ingest_customers loads, so it must wait for it too."
+        },
+        {
+          "path": "tasks.2.depends_on",
+          "count": 1,
+          "where": {
+            "task_key": "ingest_orders"
+          },
+          "why": "Add ingest_customers next to ingest_orders; don't replace it."
+        },
+        {
+          "path": "tasks.2.depends_on",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Nothing else changed.",
+      "fail": "The fix changed something that wasn't broken.",
+      "rules": [
+        {
+          "path": "tasks",
+          "count": 5
+        },
+        {
+          "path": "tasks",
+          "count": 1,
+          "where": {
+            "task_key": "build_kpis",
+            "depends_on": [
+              {
+                "task_key": "refresh_silver"
+              }
+            ]
+          }
+        },
+        {
+          "path": "tasks",
+          "count": 0,
+          "where": {
+            "run_if": "ALL_DONE"
+          },
+          "why": "The fault is missing dependencies; Run if conditions don't add them."
+        }
+      ]
+    }
+  ],
+  "explanation": "A task with depends_on starts as soon as the tasks it lists have finished, and Databricks runs as many tasks in parallel as it can, so a task that is missing a dependency can start before its data is ready and still succeed on stale data. refresh_silver listed only ingest_orders, so it started before ingest_customers had loaded the new customers. publish_report listed ingest_orders instead of build_kpis, so it ran alongside the SQL task and sent yesterday's KPIs. Each task should depend on the tasks that produce what it reads; build_kpis already waits for the earlier tasks through refresh_silver.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/jobs/run-if",
+    "https://docs.databricks.com/aws/en/dev-tools/bundles/job-task-types",
+    "https://docs.databricks.com/api/jobs/v2/create-job"
+  ],
+  "hints": [
+    "Every task succeeded, so look at when tasks started, not at errors. Which two started too early?",
+    "What does refresh_silver read? Does its depends_on list every task that writes it?",
+    "What does publish_report send? Which task writes it?",
+    "Add the missing dependencies; don't change task types, run_if or other tasks."
+  ]
+}

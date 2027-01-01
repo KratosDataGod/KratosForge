@@ -1,0 +1,45 @@
+{
+  "_about": "A model of a Lakeflow Jobs job's settings as JSON, in the shape the Jobs API uses. tasks lists each task: task_key, depends_on (each entry a task_key, plus outcome when it depends on an If/else task), run_if, one task type (notebook_task, sql_task, pipeline_task, condition_task or for_each_task) and retry settings (max_retries, min_retry_interval_millis, retry_on_timeout, timeout_seconds). parameters are job parameters; schedule and trigger start runs. The needs block says what the team wants; it isn't part of the job.",
+  "needs": {
+    "pull_partner_api": "Calls a partner API that sometimes fails for a few minutes and then recovers. Try it up to 3 more times, waiting at least 5 minutes between attempts.",
+    "check_schema": "Fails when the partner changes the file layout. A retry can't fix that; a person must. Never retry it.",
+    "load_silver": "Usually takes 10 minutes. Twice this month it hung all night and held up the morning reports. Stop it after 30 minutes and try it once more."
+  },
+  "name": "partner_feed",
+  "tasks": [
+    {
+      "task_key": "pull_partner_api",
+      "notebook_task": {
+        "notebook_path": "/Workspace/Shared/partner/pull_api"
+      },
+      "max_retries": 3,
+      "min_retry_interval_millis": 300
+    },
+    {
+      "task_key": "check_schema",
+      "depends_on": [
+        {
+          "task_key": "pull_partner_api"
+        }
+      ],
+      "notebook_task": {
+        "notebook_path": "/Workspace/Shared/partner/check_schema"
+      },
+      "max_retries": 0
+    },
+    {
+      "task_key": "load_silver",
+      "depends_on": [
+        {
+          "task_key": "check_schema"
+        }
+      ],
+      "notebook_task": {
+        "notebook_path": "/Workspace/Shared/partner/load_silver"
+      },
+      "timeout_seconds": 1800,
+      "max_retries": 1,
+      "retry_on_timeout": true
+    }
+  ]
+}

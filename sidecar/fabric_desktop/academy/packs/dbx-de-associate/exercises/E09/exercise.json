@@ -1,0 +1,163 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "copy_into.json",
+  "reset": "Reset puts the original copy_into.json back.",
+  "id": "E09",
+  "title": "COPY INTO options: format options, mergeSchema, force",
+  "objectives": [
+    "2.2"
+  ],
+  "mode": "challenge",
+  "minutes": 20,
+  "difficulty": 2,
+  "prerequisites": [
+    "E08"
+  ],
+  "objective_text": "Use the COPY INTO command to incrementally load files from cloud object storage into Unity Catalog-governed tables.",
+  "scenario": "A partner sends pipe-separated order files, and from March they carry a new column. The nightly COPY INTO loads amounts as text, loses the new column, and someone set force to true after a failed run. One file also has to be reloaded after the partner corrected it. Set the nightly statement's options and write the one-off reload.",
+  "engine_label": "A model of COPY INTO statements, checked on this PC",
+  "verifies": [
+    "Your nightly COPY INTO reads pipe-separated CSV with a header and inferred types, merges schemas across files and evolves the table's schema, and keeps idempotency on; your reload names the one corrected file with FILES and forces it, as the COPY INTO reference and examples describe, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the statements run: no Databricks SQL warehouse or cluster is used, and no files are read.",
+    "The schema COPY INTO would infer from real files, or type conflicts between files.",
+    "Access to the storage location: credentials, external locations and Unity Catalog grants."
+  ],
+  "expected": {
+    "description": "nightly: FORMAT_OPTIONS header, delimiter |, inferSchema and mergeSchema true; COPY_OPTIONS mergeSchema true; PATTERN, no force. reload: FILES = ('orders_2026-03-02.csv') with no PATTERN, the same format options, COPY_OPTIONS force true (and mergeSchema)."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "The nightly load reads the files as they are, with typed columns.",
+      "fail": "The nightly load doesn't read the partner's files correctly.",
+      "rules": [
+        {
+          "path": "statements.nightly.format_options.header",
+          "one_of": [
+            "true",
+            true
+          ]
+        },
+        {
+          "path": "statements.nightly.format_options.delimiter",
+          "equals": "|",
+          "why": "The fields are separated by a pipe; FORMAT_OPTIONS pass reader options such as the delimiter."
+        },
+        {
+          "path": "statements.nightly.format_options.inferSchema",
+          "one_of": [
+            "true",
+            true
+          ],
+          "why": "inferSchema decides whether to infer the data types of the parsed records or to assume every column is a string."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "New columns reach the table: schemas merge across files and the table evolves.",
+      "fail": "A new column won't reach the table.",
+      "rules": [
+        {
+          "path": "statements.nightly.format_options.mergeSchema",
+          "one_of": [
+            "true",
+            true
+          ],
+          "why": "In FORMAT_OPTIONS, mergeSchema infers the schema across multiple source files and merges each file's schema, so March's files add coupon_code to what's read."
+        },
+        {
+          "path": "statements.nightly.copy_options.mergeSchema",
+          "one_of": [
+            "true",
+            true
+          ],
+          "why": "In COPY_OPTIONS, mergeSchema evolves the target Delta table's schema from the input."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The nightly load keeps idempotency on.",
+      "fail": "The nightly load would reload files it already loaded.",
+      "rules": [
+        {
+          "path": "statements.nightly.copy_options.force",
+          "absent": true,
+          "why": "force = true disables idempotency: every matching file loads again, every night."
+        },
+        {
+          "path": "statements.nightly.pattern",
+          "present": true
+        },
+        {
+          "path": "statements.nightly.files",
+          "absent": true,
+          "why": "A fixed FILES list wouldn't pick up new files."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The reload loads only the corrected file, once.",
+      "fail": "The reload would skip the corrected file or load more than it.",
+      "rules": [
+        {
+          "path": "statements.reload.files",
+          "count": 1
+        },
+        {
+          "path": "statements.reload.files",
+          "contains": "orders_2026-03-02.csv",
+          "why": "FILES names the files to load."
+        },
+        {
+          "path": "statements.reload.pattern",
+          "absent": true,
+          "why": "FILES can't be used with PATTERN."
+        },
+        {
+          "path": "statements.reload.copy_options.force",
+          "one_of": [
+            "true",
+            true
+          ],
+          "why": "A file that was already loaded is skipped. force = true loads it regardless, and FILES keeps that to this one file."
+        },
+        {
+          "path": "statements.reload.format_options.delimiter",
+          "equals": "|",
+          "why": "The corrected file has the same format as the others."
+        },
+        {
+          "path": "statements.reload.format_options.inferSchema",
+          "one_of": [
+            "true",
+            true
+          ],
+          "why": "Read amount as a number here too."
+        }
+      ]
+    }
+  ],
+  "explanation": "FORMAT_OPTIONS go to the Spark reader: header, delimiter and inferSchema read the partner's files with typed columns instead of all strings. mergeSchema appears twice, and the two do different things: in FORMAT_OPTIONS it infers the schema across files and merges each file's schema; in COPY_OPTIONS it evolves the target table's schema from the input, which is how coupon_code reaches a table created with no columns. The nightly load must stay idempotent, so no force. To reload one corrected file whose old rows are already gone, name it with FILES (which can't be combined with PATTERN) and set force = true, because COPY INTO otherwise skips a file it has already loaded.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/sql/language-manual/delta-copy-into",
+    "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/copy-into/examples"
+  ],
+  "hints": [
+    "Read the needs for the files: which reader options does a pipe-separated file with a header need, and which one gives you numbers instead of strings?",
+    "mergeSchema can go in FORMAT_OPTIONS and in COPY_OPTIONS. One merges what's read from the files; the other changes the table.",
+    "Does the nightly load ever need to load a file twice?",
+    "For the reload: COPY INTO skips files it already loaded. Which copy option loads one anyway, and which clause limits the statement to one named file?"
+  ]
+}

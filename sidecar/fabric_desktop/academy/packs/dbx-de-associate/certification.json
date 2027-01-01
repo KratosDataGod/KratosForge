@@ -214,7 +214,7 @@
           "gaps": [
             "G-09"
           ],
-          "status": "planned",
+          "status": "covered",
           "earlier_wording": {
             "2026-05-04": "Understand Databricks Data Intelligence Platform’s compute services, including their characteristics, limitations, and cost models, and select the most suitable option for each workload use case."
           }
@@ -258,7 +258,7 @@
             "https://docs.databricks.com/aws/en/lakehouse/medallion"
           ],
           "gaps": [],
-          "status": "in_progress"
+          "status": "covered"
         },
         {
           "id": "2.2",
@@ -284,7 +284,7 @@
           "gaps": [
             "G-01"
           ],
-          "status": "planned"
+          "status": "covered"
         },
         {
           "id": "2.3",
@@ -315,7 +315,7 @@
           "gaps": [
             "G-01"
           ],
-          "status": "planned"
+          "status": "covered"
         },
         {
           "id": "2.4",
@@ -339,7 +339,7 @@
           "gaps": [
             "G-08"
           ],
-          "status": "planned"
+          "status": "covered"
         },
         {
           "id": "2.5",
@@ -449,7 +449,7 @@
             "https://docs.databricks.com/aws/en/getting-started/dataframes"
           ],
           "gaps": [],
-          "status": "in_progress"
+          "status": "covered"
         },
         {
           "id": "3.2",
@@ -473,7 +473,7 @@
             "https://docs.databricks.com/aws/en/getting-started/dataframes"
           ],
           "gaps": [],
-          "status": "in_progress"
+          "status": "covered"
         },
         {
           "id": "3.3",
@@ -521,7 +521,7 @@
             "https://docs.databricks.com/aws/en/getting-started/dataframes"
           ],
           "gaps": [],
-          "status": "in_progress"
+          "status": "covered"
         },
         {
           "id": "3.5",
@@ -548,7 +548,7 @@
           "gaps": [
             "G-05"
           ],
-          "status": "planned",
+          "status": "covered",
           "earlier_wording": {
             "2026-05-04": "Understand the basic tuning parameters (spark.sql.shuffle.partitions:, spark.default.parallelism, spark.executor/driver.memory, spark.sql.autoBroadcastJoinThreshold) and re-measure the performance."
           }
@@ -582,7 +582,7 @@
             "G-04",
             "G-02"
           ],
-          "status": "planned"
+          "status": "covered"
         },
         {
           "id": "3.7",
@@ -609,7 +609,7 @@
             "https://docs.databricks.com/aws/en/ldp/expectations"
           ],
           "gaps": [],
-          "status": "in_progress"
+          "status": "covered"
         }
       ]
     },
@@ -651,7 +651,7 @@
           "gaps": [
             "G-03"
           ],
-          "status": "planned"
+          "status": "covered"
         },
         {
           "id": "4.2",
@@ -683,7 +683,7 @@
           "gaps": [
             "G-03"
           ],
-          "status": "planned"
+          "status": "covered"
         },
         {
           "id": "4.3",
@@ -711,7 +711,7 @@
           "gaps": [
             "G-03"
           ],
-          "status": "planned"
+          "status": "covered"
         },
         {
           "id": "4.4",
@@ -767,7 +767,7 @@
           "gaps": [
             "G-07"
           ],
-          "status": "planned",
+          "status": "covered",
           "earlier_wording": {
             "2026-05-04": "Manage your code development workflow within the Databricks workspace UI, including creating and switching between branches in Databricks Repos, committing and pushing changes, and creating pull requests using Databricks Git integration."
           }
@@ -795,7 +795,7 @@
             "https://docs.databricks.com/aws/en/dev-tools/bundles/variables"
           ],
           "gaps": [],
-          "status": "in_progress",
+          "status": "covered",
           "earlier_wording": {
             "2026-05-04": "Understand environment-specific configuration using Automation Bundle (formerly Databricks Asset Bundles) variables and overrides while promoting the same codebase across dev, test, and prod targets."
           }
@@ -824,7 +824,7 @@
           "gaps": [
             "G-06"
           ],
-          "status": "planned",
+          "status": "covered",
           "earlier_wording": {
             "2026-05-04": "Deploy Declarative Automation Bundles (formerly Databricks Asset Bundles) to package, configure, and promote Lakeflow Jobs, Lakeflow Spark Declarative Pipelines, and other workspace assets across dev, test, and prod environments."
           }
@@ -853,7 +853,7 @@
             "https://docs.databricks.com/aws/en/dev-tools/bundles/"
           ],
           "gaps": [],
-          "status": "in_progress"
+          "status": "covered"
         }
       ]
     },
@@ -889,7 +889,7 @@
           "gaps": [
             "G-03"
           ],
-          "status": "planned"
+          "status": "covered"
         },
         {
           "id": "6.2",
@@ -916,7 +916,7 @@
           "gaps": [
             "G-03"
           ],
-          "status": "planned"
+          "status": "covered"
         },
         {
           "id": "6.3",
@@ -942,7 +942,7 @@
           "gaps": [
             "G-05"
           ],
-          "status": "planned"
+          "status": "covered"
         },
         {
           "id": "6.4",
@@ -969,7 +969,7 @@
           "gaps": [
             "G-10"
           ],
-          "status": "planned"
+          "status": "covered"
         },
         {
           "id": "6.5",
@@ -994,7 +994,7 @@
           "gaps": [
             "G-09"
           ],
-          "status": "planned"
+          "status": "covered"
         }
       ]
     },
@@ -1033,7 +1033,7 @@
           "gaps": [
             "G-02"
           ],
-          "status": "planned",
+          "status": "covered",
           "content_note": "SET MANAGED / UNSET MANAGED need Databricks Runtime 17.3 LTS or above or serverless; rollback is possible for 14 days (read 2026-11-03)."
         },
         {
@@ -1064,7 +1064,7 @@
           "gaps": [
             "G-02"
           ],
-          "status": "planned",
+          "status": "covered",
           "content_note": "The guide names DENY. Unity Catalog's documented privilege statements are GRANT and REVOKE; DENY exists only as a Beta ABAC DENY policy, and only for MANAGE ACCESS CONTROL (read 2026-11-03). Exercises teach that difference."
         },
         {
@@ -1092,7 +1092,7 @@
           "gaps": [
             "G-02"
           ],
-          "status": "planned"
+          "status": "covered"
         },
         {
           "id": "7.4",
@@ -1119,7 +1119,7 @@
           "gaps": [
             "G-02"
           ],
-          "status": "planned"
+          "status": "covered"
         }
       ]
     }

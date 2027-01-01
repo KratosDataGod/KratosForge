@@ -1,0 +1,77 @@
+{
+  "_about": "A model of a failed Lakeflow Jobs run and its repair, as JSON. job holds the job's settings in the shape the Jobs API uses (tasks with task_key, depends_on, timeout_seconds, max_retries). last_night says what each task of run 7781204 did; it's a record, not a setting. repair is the body of a repair run request: run_id, and either rerun_tasks (a list of task keys) or rerun_all_failed_tasks, with optional rerun_dependent_tasks and latest_repair_id.",
+  "needs": {
+    "repair": "Get this morning's report out without loading the day's orders and customers into bronze a second time, and make sure transform_orders doesn't time out again in the repair."
+  },
+  "job": {
+    "name": "orders_nightly",
+    "tasks": [
+      {
+        "task_key": "ingest_orders",
+        "notebook_task": {
+          "notebook_path": "/Workspace/Shared/orders/ingest_orders"
+        },
+        "max_retries": 1
+      },
+      {
+        "task_key": "ingest_customers",
+        "notebook_task": {
+          "notebook_path": "/Workspace/Shared/orders/ingest_customers"
+        },
+        "max_retries": 1
+      },
+      {
+        "task_key": "transform_orders",
+        "depends_on": [
+          {
+            "task_key": "ingest_orders"
+          },
+          {
+            "task_key": "ingest_customers"
+          }
+        ],
+        "notebook_task": {
+          "notebook_path": "/Workspace/Shared/orders/transform_orders"
+        },
+        "timeout_seconds": 3600
+      },
+      {
+        "task_key": "build_gold",
+        "depends_on": [
+          {
+            "task_key": "transform_orders"
+          }
+        ],
+        "notebook_task": {
+          "notebook_path": "/Workspace/Shared/orders/build_gold"
+        }
+      },
+      {
+        "task_key": "publish_report",
+        "depends_on": [
+          {
+            "task_key": "build_gold"
+          }
+        ],
+        "notebook_task": {
+          "notebook_path": "/Workspace/Shared/orders/publish_report"
+        }
+      }
+    ]
+  },
+  "last_night": {
+    "run_id": 7781204,
+    "ingest_orders": "Succeeded after 6 minutes. It appends the day's orders to bronze.",
+    "ingest_customers": "Succeeded after 4 minutes. It appends the day's customer changes to bronze.",
+    "transform_orders": "Timed out after 15 minutes. Since the orders volume doubled this month it takes 20 to 25 minutes.",
+    "build_gold": "Upstream failed: it never started.",
+    "publish_report": "Upstream failed: it never started.",
+    "this_is_the_first_repair": true
+  },
+  "repair": {
+    "run_id": 7781204,
+    "rerun_tasks": [
+      "transform_orders"
+    ]
+  }
+}

@@ -7,6 +7,10 @@ and, for each objective, what Academy plans or has for it: the competency in pla
 only be shown on the certification's platform, the best verification class this PC can give, exercises,
 capstones, extras (material beyond the exam bullets, never counted as coverage), Learn lessons, planned questions, validators, documentation links, coverage-gap records and status.
 
+A pack may declare ``knowledge_weights`` in ``pack.json`` (``{domain id: weight}``, one for every domain, each
+within that domain's published range, such as the range's middle): readiness then weights its overall knowledge
+estimate by them (WR-894). A pack without it shows no overall estimate.
+
 A pack names its platform (``pack.json`` ``platform``: ``fabric`` or ``databricks``, see ``PLATFORMS``). The
 platform decides the objective flag that says only the platform can show it (``fabric_required``,
 ``databricks_required``), the validator that checks the platform (``fabric_check``, ``databricks_check``), the
@@ -451,6 +455,22 @@ def _cert_problems(pid: str, cert: dict[str, Any], planned: bool = False) -> lis
     return out
 
 
+def _weight_problems(pid: str, weights: Any, cert: dict[str, Any]) -> list[str]:
+    """What's wrong with a pack's ``knowledge_weights``: one positive number per domain, inside its published range."""
+    domains = {str(d.get("id")): d["weight"] if isinstance(d.get("weight"), dict) else {}
+               for d in cert.get("domains") or [] if isinstance(d, dict)}
+    if not isinstance(weights, dict) or set(map(str, weights)) != set(domains):
+        return [f"{pid}: knowledge_weights gives one weight for each domain ({', '.join(sorted(domains))})"]
+    out = []
+    for d, w in weights.items():
+        lo, hi = domains[str(d)].get("min"), domains[str(d)].get("max")
+        if not isinstance(w, (int, float)) or isinstance(w, bool) or w <= 0:
+            out.append(f"{pid}: knowledge_weights for domain {d} is a positive number")
+        elif isinstance(lo, (int, float)) and isinstance(hi, (int, float)) and not lo <= w <= hi:
+            out.append(f"{pid}: knowledge_weights for domain {d} is {w:g}; the study guide gives {lo:g}-{hi:g}%")
+    return out
+
+
 def problems(root: Path = ROOT) -> list[str]:
     """Everything wrong with the packs under ``root``, in words; empty when they can ship."""
     out: list[str] = []
@@ -484,5 +504,7 @@ def problems(root: Path = ROOT) -> list[str]:
             continue
         certs[pid] = cert
         out += _cert_problems(pid, cert, planned=p.get("status") == PLANNED)
+        if "knowledge_weights" in p:
+            out += _weight_problems(pid, p["knowledge_weights"], cert)
         out += _template_problems(pid, folder, cert)
     return out + _shared_problems(certs)

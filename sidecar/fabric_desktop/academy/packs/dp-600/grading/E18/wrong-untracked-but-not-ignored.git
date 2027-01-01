@@ -1,0 +1,3 @@
+git rm --cached Sales.SemanticModel/.pbi/cache.abf Sales.SemanticModel/.pbi/localSettings.json Sales.Report/.pbi/localSettings.json
+git add Sales.SemanticModel/.pbi/editorSettings.json
+git commit -m "Untrack cache"

@@ -43,6 +43,13 @@ NOT_WRITE_PATHS = {
     ("pipeline_script.py", "_policy"): "a pipeline script's dry run, on a local project or a lakehouse",
     ("pipeline_script.py", "_block"): "a pipeline script's block, on a local project or a lakehouse, read_only",
 }
+# Modules other than the worker that open a warehouse connection, with what they send and the gate in front of
+# it. None of them runs a query someone typed.
+OTHER_CONNECTIONS = {
+    "warehouse_running_service.py": "Running now (PB-150): fixed DMV reads, and KILL of a checked int only after the "
+                                    "confirm, a re-read of the session, the Prod typed name and a fail-closed audit "
+                                    "(test_warehouse_running_pb150.py)",
+}
 # Where the shell sends a warehouse change (a sql_start with warehouse_write that isn't a dry run), by
 # (file, function that sends it), with the typed-name gate in front of it and the browser test of that gate.
 UI_WRITE_PATHS = {
@@ -99,7 +106,7 @@ def test_only_the_worker_opens_a_connection_to_a_warehouse():
             if isinstance(node, ast.ImportFrom) and (node.module or "").endswith("warehouse") \
                     and {a.name for a in node.names} & {"run", "connect", "open_connection"}:
                 found.add(_name(path))
-    assert found == {"sql_worker.py"}, "a new way to reach a warehouse: list it in WRITE_PATHS with its gate"
+    assert found == {"sql_worker.py", *OTHER_CONNECTIONS}, "a new way to reach a warehouse: list it in WRITE_PATHS with its gate"
 
 
 def test_only_sql_exec_starts_the_worker():

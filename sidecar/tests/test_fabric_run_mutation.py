@@ -11,8 +11,8 @@ from fabric_desktop.fabric_run import compute_check
 
 LH = {"name": "Sales", "workspace_id": "ws1", "lakehouse_id": "lh1", "workspace_name": "Sales"}
 MERGE_KEYS = "MERGE INTO LH_Keys.keys.customer t USING s ON t.id = s.id WHEN MATCHED THEN DELETE"
-IN_PLACE = ("changes table rows in place with spark.sql (MERGE, UPDATE or DELETE of another lakehouse, or with "
-            "Preview features off), which runs in Fabric only")
+IN_PLACE = ("changes table rows in place with spark.sql (MERGE, UPDATE or DELETE of another lakehouse, or turned "
+            "off by your organization's policy), which runs in Fabric only")
 NOT_PYTHON = "this is not ( python"
 
 
@@ -100,7 +100,7 @@ def test_sql_built_from_many_added_parts_is_read_only_so_deep():
 def test_delta_maintenance_on_a_delta_table_kept_in_a_name_needs_preview(preview_off):
     local = check("from delta.tables import DeltaTable\nt = DeltaTable.forName(spark, 'sales')\nt.optimize()")["local"]
     assert local["status"] == "blocked"
-    assert local["reasons"][0]["text"] == "runs DeltaTable.optimize, which this PC runs only with Preview features on"
+    assert local["reasons"][0]["text"] == "runs DeltaTable.optimize, which your organization's policy turns off on this PC"
 
 
 @pytest.mark.parametrize("source", [

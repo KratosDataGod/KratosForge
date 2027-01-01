@@ -22,7 +22,7 @@ WR-769 when a story starts.
 | ACP-12 | Certification picker in the header, planned certifications listed as coming (board 17) | P1 | Mockup approved and build tapped 2026-12-28 | This lane with UX | WR-761 |
 | ACP-13 | Learn lessons on Path and the exercise page (board 16) | P1 | Mockup approved and build tapped 2026-12-28 | This lane with UX | WR-762 |
 | ACP-08 | Five-category execution label and EXTERNAL VERIFIED class | P1 | none (labels on existing data) | This lane | |
-| ACP-10 | DP-600 path content: shared exercises linked, new exercises, questions | P1 | none (approved direction: more certification content) after ACP-02 | This lane | |
+| ACP-10 | DP-600 path content: shared exercises linked, new exercises, questions | P1 | none (approved direction: more certification content) after ACP-02 | DP-600 thread since 2026-12-09 ([DP-600 backlog](../dp-600/backlog.md)) | WR-880..899 |
 | ACP-11 | DP-900 path content | P2 | after ACP-02 | This lane | |
 | ACP-20 | Training package format and installer | P2 | card + Security read | This lane | |
 | ACP-21 | Learner profiles, export and import, backup and restore | P2 | card + Security read | This lane | |

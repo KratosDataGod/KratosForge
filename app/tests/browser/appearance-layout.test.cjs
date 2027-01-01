@@ -1,6 +1,6 @@
 // Settings > Appearance > Layout (features.js applyAppearance), against the real engine's settings:
-// explanations beside the page or on request from the title bar, Preview tags or quiet dots, and
-// comfortable or compact spacing. Each choice is kept for the next start; nothing is removed.
+// explanations beside the page or on request from the title bar, and comfortable or compact spacing. Nothing carries a
+// Preview mark any more (WR-1375), so there is no Preview marks choice. Each choice is kept for the next start; nothing is removed.
 const { test, before, after } = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");
@@ -33,7 +33,7 @@ const choose = async (group, label) => {
 };
 const bodyHas = (cls) => page().evaluate((c) => document.body.classList.contains(c), cls);
 
-test("new installs fold help away: the info button opens it, with Preview tags and comfortable spacing", { skip }, async () => {
+test("new installs fold help away: the info button opens it, with comfortable spacing and no Preview marks", { skip }, async () => {
   await monitor();
   // The info button takes the page's panel on the next frame (features.js syncHowToggle), so wait for it.
   await page().waitForSelector(".mon-how .how-it-works", { state: "hidden" });  // the panel waits behind the info button
@@ -41,9 +41,10 @@ test("new installs fold help away: the info button opens it, with Preview tags a
   assert.strictEqual(await bodyHas("explain-on-request"), true);
   for (const cls of ["preview-dots", "density-compact"]) assert.strictEqual(await bodyHas(cls), false, cls);
   await page().evaluate(() => go("settings"));
-  for (const [group, on] of [["Explanations", "On request"], ["Preview marks", "Tags"], ["Density", "Comfortable"]]) {
+  for (const [group, on] of [["Explanations", "On request"], ["Density", "Comfortable"]]) {
     assert.strictEqual(await page().getByRole("group", { name: group }).getByRole("button", { name: on }).getAttribute("aria-pressed"), "true", group);
   }
+  assert.strictEqual(await page().getByRole("group", { name: "Preview marks" }).count(), 0, "there is no Preview marks choice");
 });
 
 test("explanations on request: the panel leaves the page and opens as a drawer from the title bar", { skip }, async () => {
@@ -117,13 +118,13 @@ test("a dialog's How this works opens unfolded on request, and its toggle says s
   await page().evaluate(() => closeDialog());
 });
 
-test("Preview marks as dots keep the word for screen readers, and page titles keep the tag", { skip }, async () => {
-  await choose("Preview marks", "Quiet dots");
+test("no Preview marks: a page title and a tab drawn with previewTag() carry no tag or dot (WR-1375)", { skip }, async () => {
   await page().evaluate(() => { setView(h("div", { class: "page" }, h("h1", {}, "Pipelines", previewTag()),
     h("div", { class: "subtabs" }, h("button", { class: "tab" }, "Runs", previewTag())))); });
-  const [title, tab] = await page().$$eval(".preview-tag", (tags) => tags.map((t) => [t.getBoundingClientRect().width, t.textContent]));
-  assert.ok(title[0] > 30 && title[1] === "Preview", `the title keeps its tag (${title})`);
-  assert.ok(tab[0] <= 8 && tab[1] === "Preview", `the tab shows a dot with the word kept (${tab})`);
+  assert.strictEqual(await page().locator(".preview-tag").count(), 0, "no Preview tag anywhere");
+  assert.strictEqual(await page().textContent(".page h1"), "Pipelines");
+  assert.strictEqual(await page().textContent(".page .subtabs .tab"), "Runs");
+  assert.strictEqual(await bodyHas("preview-dots"), false, "no quiet dots either");
 });
 
 test("compact density tightens table rows, and Beside the page brings the panels back", { skip }, async () => {

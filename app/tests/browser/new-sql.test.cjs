@@ -52,7 +52,13 @@ test("Create has a SQL query tile beside Notebook", { skip }, async () => {
   assert.match(names[1], /^SQL query.*Query a lakehouse's tables with SQL, run on this PC/);
 });
 
-test("with nothing to run on and signed out, it says a lakehouse comes first and offers Sign in", { skip }, async () => {
+// Files on this PC can always run (sql-local.test.cjs); these two are the dialog without that Preview feature.
+const previewOff = (off) => page().evaluate((v) => {
+  if (v) { window.__kfSqlLocal = PREVIEW_FEATURES.sqlLocal; delete PREVIEW_FEATURES.sqlLocal; } else PREVIEW_FEATURES.sqlLocal = window.__kfSqlLocal;
+}, off);
+
+test("without files on this PC, nothing to run on and signed out, it says a lakehouse comes first and offers Sign in", { skip }, async () => {
+  await previewOff(true);
   await page().evaluate(() => { state.user = null; });
   await openTile();
   const text = await dialog().textContent();
@@ -66,18 +72,19 @@ test("with nothing to run on and signed out, it says a lakehouse comes first and
   await page().waitForFunction(() => state.view === "settings" && state.settingsTab === "connections");
 });
 
-test("signed in with nothing opened yet, the first button picks a lakehouse in OneLake", { skip }, async () => {
+test("without files on this PC, signed in with nothing opened yet, the first button picks a lakehouse in OneLake", { skip }, async () => {
   await page().evaluate(() => { state.user = "dana@contoso.com"; });
   await openTile();
   assert.match(await dialog().textContent(), /^New SQL query.*Pick a lakehouse from your Fabric workspaces/s);
   await dialog().getByRole("button", { name: "Pick a lakehouse" }).click();
   await page().waitForFunction(() => state.view === "onelake");
+  await previewOff(false);
 });
 
 test("a lakehouse the SQL page opened is listed, newest first, and Open SQL editor goes there", { skip }, async () => {
   await page().evaluate(([a, b]) => { openSqlQuery(a); openSqlQuery(b); }, [LH, LH2]);
   await openTile();
-  const rows = await dialog().locator(".new-sql-choice").allTextContents();
+  const rows = await dialog().getByRole("group", { name: "Lakehouses · runs on this PC" }).locator(".new-sql-choice").allTextContents();
   assert.strictEqual(rows.length, 2);
   assert.match(rows[0], /^Finance_LH Sales Dev · opened just now$/);
   assert.match(rows[1], /^Sales_LH/);
@@ -93,7 +100,7 @@ test("with Preview on, saved Databricks and Snowflake warehouses are offered und
   connections = [SF, DBX];
   await openTile();
   const text = await dialog().textContent();
-  assert.match(text, /Warehouses · runs on the platform\s*Preview/i);
+  assert.match(text, /Warehouses · runs on the platform/i);
   assert.match(text, /ANALYST_WH Snowflake · acme-dev · read only/);
   assert.match(text, /Analytics Databricks · adb-dev\.azuredatabricks\.net · read only/);
   assert.match(text, /You can change it later with Runs on at the top of the SQL page\./);

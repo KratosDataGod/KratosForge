@@ -12,6 +12,7 @@ import pytest
 
 from fabric_desktop import sql
 from fabric_desktop.engines.local_sql import _databricks
+from tests.cpu_time import gc_paused
 
 DIALECTS = ["databricks", "spark"]
 
@@ -53,9 +54,10 @@ def test_eight_nested_calls_read_small_and_quickly(call, dialect):
         inner = call.format(inner)
     query = f"SELECT {inner} FROM VALUES (array(1, 2, 2), array(2, 3)) AS t(a, b)"
     statements(query, dialect)  # imports are not the bound's
-    started = time.thread_time()
-    text = sql.duckdb_sql(statements(query, dialect)[-1])
-    took = time.thread_time() - started
+    with gc_paused():
+        started = time.thread_time()
+        text = sql.duckdb_sql(statements(query, dialect)[-1])
+        took = time.thread_time() - started
     # Linear in depth: about 3 KB at depth 8. Five times a level was 199 KB at depth 5 and 1 MB at depth 6.
     assert len(text) < 20_000, f"{len(text)} characters of SQL"
     assert took < 5, f"took {took:.1f} s"

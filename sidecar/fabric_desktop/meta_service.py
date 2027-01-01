@@ -19,13 +19,14 @@ import polars as pl
 
 from . import audit, delta_profile, duties, jsonfile, lakehouse, risk, sealed_settings
 from .meta import keys as keys_mod
-from .meta import change_impact, lineage, lineage_push, openlineage, release
+from .meta import change_impact, lineage, lineage_push, openlineage, release, rename_fix
 from .meta import mesh
+from .meta import freshness as freshness_mod
 from .meta import Engine, GateError, Layer, LocalStore, OneLakeStore, Project, impact, promote
 from .meta.engine import RunResult
 from .errors import NotSetUp
 from .leases import Backend, Leases, LocalBackend, OneLakeBackend, lease_timeout, onelake_table_lease, table_key
-from .onelake import storage_options
+from .onelake import options_for_checked
 from .publish import WRITER
 from .meta.project import (DEFAULT_RETENTION_DAYS, ENVIRONMENTS, entity_name_problem, prod_name, prod_typed, spec_shape_problem, validate,
                            with_delta_choice)
@@ -161,7 +162,7 @@ class MetaMixin:
 
     def _source_options(self) -> dict[str, str]:
         """OneLake access for source tables outside the environment (adopted lakehouse tables)."""
-        return storage_options(self.auth.storage_token())  # type: ignore[attr-defined]
+        return options_for_checked(self.auth.storage_token())  # type: ignore[attr-defined]  # meta.engine checks each address
 
     def _project(self) -> Project:
         path = self._settings().get("meta_project")
@@ -568,10 +569,13 @@ class MetaMixin:
                               "runs": runs, "preview": preview, "errors": errors, "keys_sql": keys_sql,
                               "keys_from": keys_from}
 
-    def meta_save_entity(self, name: str, text: str, confirm_name: str | None = None) -> dict[str, Any]:
+    def meta_save_entity(self, name: str, text: str, confirm_name: str | None = None,
+                         keep_line_endings: bool = False) -> dict[str, Any]:
         """Save an entity file. TOML that doesn't parse is refused; other problems are listed. A Delta
         table features setting that is wrong, or that breaks one of the table's readers without
-        ``confirm_name`` (the table's full name, typed), is refused too (delta_profile.confirm_choice)."""
+        ``confirm_name`` (the table's full name, typed), is refused too (delta_profile.confirm_choice).
+        ``keep_line_endings`` writes ``text`` with the line endings it already has, not this OS's (WR-455 keeps
+        the entity file's own, so Git shows only the changed line)."""
         project = self._project()
         try:
             spec = tomllib.loads(text)
@@ -601,7 +605,7 @@ class MetaMixin:
                 raise GateError("save", [f"can't rename {name}: {', '.join(downstream)} read it"])
         old_path = project.entities_dir / f"{name}.toml"
         before = {p: p.read_bytes() if p.exists() else None for p in (path, old_path)}
-        write_text(path, text)
+        write_text(path, text, newline="" if keep_line_endings else None)
         if new_name != name:  # only once the new file is in place, so a failed save loses neither
             old_path.unlink(missing_ok=True)
         try:
@@ -806,6 +810,24 @@ class MetaMixin:
                 | first(status == "ok") | first(status == "needs_decision"))
         return [r | {"ran_on": ran_on(r)} for r in _json_rows(log.filter(keep), log.height)]
 
+    def meta_promised_since(self, env: str) -> dict[str, str]:
+        """When each entity's freshness promise reached ``env``: the oldest release (meta.entities,
+        written by every promote) of the newest unbroken run of releases whose entity file promised
+        freshness there. An entity no release promised there (Dev, which is never promoted to) has none."""
+        project = self._project()
+        out: dict[str, str] = {}
+        for r in self._store(project, env).meta("entities").iter_rows(named=True):  # oldest first
+            name = r.get("name") or ""
+            try:
+                p = freshness_mod.promise(tomllib.loads(r.get("config") or ""))
+            except (tomllib.TOMLDecodeError, AttributeError, TypeError):  # not a table of tables
+                p = None
+            if p and env in p["envs"] and r.get("at"):
+                out.setdefault(name, str(r["at"]))
+            else:
+                out.pop(name, None)
+        return out
+
     def meta_run_detail(self, run_id: str, env: str = "dev") -> dict[str, Any]:
         project = self._project()
         store = self._store(project, env)
@@ -943,6 +965,18 @@ class MetaMixin:
         """What dropping, renaming or retyping ``name.column`` would break or should be checked, from the
         project's files. Nothing runs and nothing changes."""
         return change_impact.column_impact(self._project(), name, column, change, new_name, new_type)
+
+    def meta_rename_preview(self, name: str, column: str, new_name: str) -> dict[str, Any]:
+        """Rename and fix them (WR-1167): the lines renaming ``name.column`` would change in each entity file
+        that can be fixed, and what's left for the person. Writes nothing."""
+        return rename_fix.preview(self._project(), name, column, new_name)
+
+    def meta_rename_apply(self, name: str, column: str, new_name: str, fingerprints: dict[str, str]) -> dict[str, Any]:
+        """Write the files a rename preview showed, for the entities picked, only if none changed since the
+        preview; then the save gate's problems, as a save lists them. Python is never written."""
+        project = self._project()
+        out = rename_fix.apply(project, name, column, new_name, fingerprints)
+        return {**out, "errors": validate(self._project())}
 
     def meta_edit_impact(self, name: str, text: str) -> dict[str, Any]:
         """Before a save: what the contract changes in ``text`` would break. TOML that doesn't parse has

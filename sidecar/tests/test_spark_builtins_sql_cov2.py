@@ -107,9 +107,10 @@ def test_window_in_the_select_list_is_named_window():
     out = rows(
         "SELECT window(ts, '1 hour') FROM (SELECT timestamp'2020-01-01 10:30:00' ts)"
     )
-    assert [(w["start"].isoformat(), w["end"].isoformat()) for (w,) in out] == [
-        ("2020-01-01T10:00:00", "2020-01-01T11:00:00")
-    ]
+    # a Spark timestamp's window collects with a zone on DuckDB 1.x (WR-1304), as any timestamp column does here
+    assert [
+        (w["start"].replace(tzinfo=None).isoformat(), w["end"].replace(tzinfo=None).isoformat()) for (w,) in out
+    ] == [("2020-01-01T10:00:00", "2020-01-01T11:00:00")]
 
 
 def test_a_subquery_beside_a_grouped_window_keeps_its_own_columns():

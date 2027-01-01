@@ -251,7 +251,8 @@ def modify(document: str | None, path: str, value: str | None, kind: str) -> str
     try:
         return _modify(document, path, value, kind)
     except RecursionError:  # JSON nested deeper than Python reads: T-SQL's words, not Python's
-        raise JsonModifyError("JSON text is not properly formatted. It is nested too deeply.") from None
+        raise JsonModifyError("JSON text is not properly formatted. It's nested too deeply to read on this PC, so "
+                              "flatten it or run the query in a Fabric Warehouse.") from None
 
 
 def _modify(document: str | None, path: str, value: str | None, kind: str) -> str | None:

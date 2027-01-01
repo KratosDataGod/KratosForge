@@ -72,7 +72,7 @@ On the Academy page, a DuckDB SQL exercise has **Open in notebook**. The new not
 | `transformation.union_frames` | Stacks two tables by column name, stops or fills when columns differ, and can label each row's source |
 | `transformation.split_column` | Splits text at a separator into a set number of new columns. Extra parts stay in the last one |
 | `transformation.explode_text` | Turns text such as red;blue;green into one row per value, with an optional position column |
-| `transformation.moving_average` | The average over the last few rows in date order, within groups if you like |
+| `transformation.moving_average` | The average over the last few rows in date order, optionally within groups |
 | `transformation.percent_of_total` | Each row's share of its group's total, as a fraction or a percent. A zero total gives missing |
 | `transformation.bucketize` | Puts numbers into labeled ranges from boundaries you list. Each range includes its lower boundary |
 | `cleansing.cast_types` | Changes columns to text, whole numbers, decimals, yes/no, dates or timestamps with one strict rule, and stops or counts what doesn't convert |

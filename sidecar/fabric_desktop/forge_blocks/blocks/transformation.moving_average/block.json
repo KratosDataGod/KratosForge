@@ -3,7 +3,7 @@
   "id": "transformation.moving_average",
   "version": "1.0.0",
   "name": "Moving average",
-  "description": "Adds the average of a number column over the last few rows, in the order of another column and within groups if you like, so short ups and downs are smoothed out.",
+  "description": "Adds the average of a number column over the last few rows, in the order of another column, optionally within groups, so short ups and downs are smoothed out.",
   "category": "transformation",
   "tags": [
     "moving average",

@@ -3,7 +3,7 @@
   "id": "transformation.percent_of_total",
   "version": "1.0.0",
   "name": "Percent of total",
-  "description": "Adds each row's share of the total of a number column, within groups if you like, as a fraction or as a percent.",
+  "description": "Adds each row's share of the total of a number column, optionally within groups, as a fraction or as a percent.",
   "category": "transformation",
   "tags": [
     "percent of total",

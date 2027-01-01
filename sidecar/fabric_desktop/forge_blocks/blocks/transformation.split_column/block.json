@@ -123,7 +123,7 @@
   "limitations": [
     "Extra parts are kept, not dropped. The last column holds the rest of the text, separators included.",
     "A value with fewer parts gets missing values in the columns it can't fill. Missing text gives missing parts, and empty text gives an empty first part.",
-    "Parts keep their spaces. Use Standardize text columns afterwards to trim them."
+    "Parts keep their spaces. Use Standardize text columns afterward to trim them."
   ],
   "performance": "Column expressions only, no shuffle.",
   "security": "Column names and the separator reach the code as quoted literals. The separator is never read as a pattern.",

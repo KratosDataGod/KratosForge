@@ -135,9 +135,9 @@
   "expected_results": "exploded_df has one row per tag, with the product's other columns repeated and position counting 1, 2, 3 within each product.",
   "error_handling": "Stops with TypeError when the column isn't text, and with ValueError when the separator is empty or the position column name is empty or already taken.",
   "limitations": [
-    "This splits delimited text, not list columns, because the block tests have no list type yet.",
+    "This splits delimited text, not list columns.",
     "Empty text counts as nothing to split. Empty pieces between two separators, as in a,,b, are kept as empty values.",
-    "Values keep their spaces. Use Standardize text columns afterwards to trim them.",
+    "Values keep their spaces. Use Standardize text columns afterward to trim them.",
     "Row order isn't guaranteed, so use the position column when order matters."
   ],
   "performance": "One explode, no shuffle. The row count grows by the number of values.",

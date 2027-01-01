@@ -14,7 +14,7 @@
     "concat",
     "transformation"
   ],
-  "purpose": "Monthly extracts, regional files and late corrections often arrive as separate tables. Matching columns by name, refusing type and case surprises, and labelling each row's source keeps the stacked table honest on every engine.",
+  "purpose": "Monthly extracts, regional files and late corrections often arrive as separate tables. Matching columns by name, refusing type and case surprises, and labeling each row's source keeps the stacked table honest on every engine.",
   "learning_objectives": [
     "Stack rows by column name instead of position.",
     "Decide what happens when the columns differ.",
@@ -138,7 +138,7 @@
   "error_handling": "Stops with ValueError when the columns differ and on_mismatch is error, when a column's name differs only in case or its type differs between the tables, and when the source column name is already a column, case ignored.",
   "limitations": [
     "Shared columns need the same type in both tables. Convert one first, because engines widen mixed types differently.",
-    "Every row is kept, so rows in both tables appear twice. Use a deduplicate step afterwards if that matters.",
+    "Every row is kept, so rows in both tables appear twice. Use a deduplicate step afterward if that matters.",
     "Row order isn't guaranteed."
   ],
   "performance": "A schema check and one union, with no shuffle.",

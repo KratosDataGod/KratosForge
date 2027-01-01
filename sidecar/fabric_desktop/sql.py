@@ -677,16 +677,19 @@ _ANON_TEMPLATES = {
     "BROUND": "ROUND_EVEN({0}, {1})",
     # conv(num, from, to), as Spark's NumberConverter: spaces trimmed, the digits up to the first invalid one, read
     # as an unsigned 64-bit number (more saturates to all ones); a negative number with a positive
-    # target base is its two's complement, and a negative target base prints a signed number.
+    # target base is its two's complement, and a negative target base prints a signed number. The digits are
+    # summed with a LIST_REDUCE that has no start value, a 0 put in front instead: on DuckDB 1.5, a LIST_REDUCE
+    # with a start value reads a captured value (the base) from the wrong row once an earlier row's list was
+    # empty, so a base that changed from row to row gave wrong numbers (WR-1223).
     "CONV": "(LIST_TRANSFORM([{{'s': TRIM(CAST({0} AS VARCHAR), ' '), 'f': CAST({1} AS INTEGER), 't': CAST({2} AS INTEGER)}}], "
             "kf_a -> CASE WHEN kf_a.s IS NULL OR kf_a.f IS NULL OR kf_a.t IS NULL OR kf_a.s = '' "
             "OR kf_a.f NOT BETWEEN 2 AND 36 OR ABS(kf_a.t) NOT BETWEEN 2 AND 36 THEN NULL ELSE "
-            "(LIST_TRANSFORM([{{'neg': LEFT(kf_a.s, 1) = '-', 't': kf_a.t, 'u': LEAST(LIST_REDUCE("
-            "(LIST_TRANSFORM([LIST_TRANSFORM(STRING_SPLIT(UPPER(CASE WHEN LEFT(kf_a.s, 1) = '-' THEN SUBSTR(kf_a.s, 2) "
+            "(LIST_TRANSFORM([{{'neg': LEFT(kf_a.s, 1) = '-', 't': kf_a.t, 'u': LEAST(LIST_REDUCE(LIST_CONCAT([0::HUGEINT], "
+            "CAST((LIST_TRANSFORM([LIST_TRANSFORM(STRING_SPLIT(UPPER(CASE WHEN LEFT(kf_a.s, 1) = '-' THEN SUBSTR(kf_a.s, 2) "
             "ELSE kf_a.s END), ''), kf_c -> INSTR('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ', kf_c) - 1)], "
             "kf_d -> kf_d[1:COALESCE(LIST_POSITION(LIST_TRANSFORM(kf_d, kf_x -> kf_x < 0 OR kf_x >= kf_a.f), TRUE), "
-            "LEN(kf_d) + 1) - 1]))[1], (kf_n, kf_x) -> LEAST(kf_n * kf_a.f + kf_x, 18446744073709551616), "
-            "0::HUGEINT), 18446744073709551615)}}], "
+            "LEN(kf_d) + 1) - 1]))[1] AS HUGEINT[])), (kf_n, kf_x) -> LEAST(kf_n * kf_a.f + kf_x, 18446744073709551616)), "
+            "18446744073709551615)}}], "
             "kf_b -> (LIST_TRANSFORM([CASE WHEN kf_b.t > 0 THEN {{'minus': FALSE, 'v': CASE WHEN NOT kf_b.neg THEN kf_b.u "
             "WHEN kf_b.u >= 9223372036854775808 THEN 18446744073709551615 "
             "ELSE (18446744073709551616 - kf_b.u) % 18446744073709551616 END}} "
@@ -711,7 +714,7 @@ _ANON_TEMPLATES = {
 _CONV_OVERFLOW = ("'[ARITHMETIC_OVERFLOW] Overflow in function conv(). If necessary set ansi_mode to false to bypass "
                   "this error.'")
 _ANSI_CONV = _ANON_TEMPLATES["CONV"].replace("'u': LEAST(LIST_REDUCE(", "'u': (LIST_TRANSFORM([LIST_REDUCE(").replace(
-    "0::HUGEINT), 18446744073709551615)", "0::HUGEINT)], kf_o -> CASE WHEN kf_o > 18446744073709551615 "
+    "18446744073709551616)), 18446744073709551615)", "18446744073709551616))], kf_o -> CASE WHEN kf_o > 18446744073709551615 "
     f"THEN CAST(ERROR({_CONV_OVERFLOW.replace('{', '{{').replace('}', '}}')}) AS HUGEINT) ELSE kf_o END))[1]")
 assert _ANSI_CONV.count("kf_o") == 3
 _BROUND_PLACES = 400  # past this many places either way, a DOUBLE or DECIMAL rounds to itself or to 0

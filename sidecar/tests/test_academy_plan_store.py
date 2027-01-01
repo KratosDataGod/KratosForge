@@ -6,14 +6,28 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import types
 
 import pytest
 
-from fabric_desktop import audit, progress, server
+from fabric_desktop import academy_service, audit, progress, server
 from fabric_desktop.academy import planstore, readiness
 from fabric_desktop.academy_service import METHODS, AcademyMixin
 
 TODAY = dt.date.today()
+
+
+class _FrozenDate(dt.date):
+    @classmethod
+    def today(cls):
+        return TODAY
+
+
+@pytest.fixture(autouse=True)
+def _frozen_today(monkeypatch):
+    """The service reads the date when it is called and this module reads it once, at import: pin the service
+    to the same day, so a run that crosses midnight doesn't compare two different days."""
+    monkeypatch.setattr(academy_service, "dt", types.SimpleNamespace(date=_FrozenDate))
 
 
 def _in(days):

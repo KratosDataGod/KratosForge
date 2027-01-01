@@ -1254,9 +1254,10 @@ async function renderMonitor() {
   const slot = h("div", { class: "fabric-slot" },
     h("p", { class: "muted-text" }, "Opening the Fabric Monitoring hub. Sign in once and the app remembers it."));
   // One switcher per filter, like every page's view row: the pressed button is the one in force.
+  // A filter redraws the page: the control pressed keeps focus (monitorPage.focusKey, put back after setView).
   const seg = (key, label, options) => h("div", { class: "seg", role: "group", "aria-label": label }, options.map(([value, text]) =>
     h("button", { class: monitorPage[key] === value ? "on" : null, "aria-pressed": String(monitorPage[key] === value),
-      onclick: () => { monitorPage[key] = value; render(); } }, text)));
+      "data-fkey": `seg:${key}:${value}`, onclick: () => { monitorPage[key] = value; monitorPage.focusKey = `seg:${key}:${value}`; render(); } }, text)));
   const note = h("div", { class: "muted-text small monitor-note" });
   const ops = MONITOR_OPS.filter((o) => !PREVIEW_FEATURES[o.feature] || previewShown());
   const op = ops.find((o) => o.panel === monitorPage.panel);
@@ -1284,7 +1285,8 @@ async function renderMonitor() {
         ["Operations", ops.every((o) => PREVIEW_FEATURES[o.feature]) ? previewTag() : null], !!op] : null];
   const shown = pages.filter(Boolean);
   const pageSeg = shown.length > 1 ? h("div", { class: "seg monitor-pages", role: "group", "aria-label": `${source === "fabric" ? "Fabric" : "KratosForge"} pages` },
-    shown.map(([panel, label, on]) => h("button", { class: on ? "on" : null, "aria-pressed": String(on), onclick: show(panel) }, label))) : null;
+    shown.map(([panel, label, on]) => h("button", { class: on ? "on" : null, "aria-pressed": String(on), "data-fkey": `page:${panel}`,
+      onclick: () => { monitorPage.focusKey = `page:${panel}`; show(panel)(); } }, label))) : null;
   Object.assign(monitorSlots, { views: h("div", { class: "row tight mesh-views" }), tools: h("div", { class: "row tight mesh-tools" }) });
   const refresh = () => {
     monitorPage.fabricPipelinesRefresh = true;
@@ -1299,8 +1301,8 @@ async function renderMonitor() {
       seg("where", "Where it ran", [["any", "Anywhere"], ["local", "This PC"], ["fabric", "Fabric"],
         ...(previewShown() ? [["databricks", "Databricks"]] : [])]),
       h("span", { class: "dbx-conn-slot" }),
-      h("label", { class: "check" }, h("input", { type: "checkbox", checked: monitorPage.problemsFirst ? true : null,
-        onchange: (e) => { monitorPage.problemsFirst = e.target.checked; render(); } }), "Problems first"),
+      h("label", { class: "check" }, h("input", { type: "checkbox", checked: monitorPage.problemsFirst ? true : null, "data-fkey": "problems-first",
+        onchange: (e) => { monitorPage.problemsFirst = e.target.checked; monitorPage.focusKey = "problems-first"; render(); } }), "Problems first"),
       forgeViewShown() ? forgeViewToggle() : null],
     op ? h("select", { class: "group-select", "aria-label": "Operations view", title: "Which Operations view to show",
       onchange: (e) => show(e.target.value)() }, ops.map((o) => h("option", { value: o.panel, selected: o === op }, o.label))) : null,
@@ -1332,6 +1334,11 @@ async function renderMonitor() {
       : h("section", { class: "card monitor-fabric" }, slot))
       : runsBand ? poppedOutBand("runs", "From KratosForge", "monitor-local")
         : [forgeBandSlot, note, h("section", { class: "card monitor-local" }, local)]));
+  if (monitorPage.focusKey) {
+    const key = monitorPage.focusKey;
+    monitorPage.focusKey = null;
+    document.querySelector(`.page.monitor [data-fkey="${CSS.escape(key)}"]`)?.focus();
+  }
   if (hubShown) dockFabricView(slot, "monitor", "monitor");
   else if (!POP_OUT) invoke("fabric_view_hide").catch(() => {});
   if (hub || runsBand) return;
@@ -1426,7 +1433,7 @@ async function renderMonitor() {
   if (monitorPage.problemsFirst) rows.sort((a, b) => bad(a) - bad(b));  // stable: newest first within each group
   const list = rows.length ? h("div", { class: "monitor-scroll" }, h("table", { class: "list" },
     h("thead", {}, h("tr", {}, ["Status", "Activity", "Env", "Ran on", "When", "Took", "Rows", ""].map((c) => h("th", ["Took", "Rows"].includes(c) ? { class: "n" } : {}, c)))),
-    h("tbody", {}, rows.map((r) => h("tr", r.open ? { class: "click", onclick: r.open }
+    h("tbody", {}, rows.map((r) => monitorRowNamed(h("tr", r.open ? { class: "click", onclick: r.open }
       : r.pipelineRun ? { class: "click pl-run", "data-pl-run": r.pipelineRun, onclick: (e) => togglePipelineRun(e.currentTarget, r) } : {},
       h("td", {}, r.pill || statusPill(r.status)),
       h("td", {}, h("div", {}, r.pipelineRun ? pipelineToggle(r) : null, h("b", {}, r.activity)),
@@ -1439,13 +1446,28 @@ async function renderMonitor() {
         e.stopPropagation();
         if (await cancelFabricJob(r.cancel)) { monitorPage.refreshing = true; render(); }
       }, "tool small outline danger")) : null,
-      r.open ? h("span", { class: "link-text" }, r.openLabel || "Details") : r.pipelineRun ? pipelineRunDetails(r) : null)))))) :
+      r.open ? h("span", { class: "link-text" }, r.openLabel || "Details") : r.pipelineRun ? pipelineRunDetails(r) : null)), r))))) :
     h("p", { class: "muted-text monitor-empty" }, monitorPage.env !== "all" || monitorPage.where !== "any" || monitorPage.connection !== "all"
       ? "Nothing matches these filters." : "Nothing has run yet. Run a metadata entity or write a table from a notebook.");
   const dbxNotes = dbxRunNotesBox(dbxRuns, monitorPage.where, monitorPage.connection);
   local.replaceWith(...[dbxNotes, list].filter(Boolean));
   if (rows.length) reopenPipelineRuns(list, rows);
   list.scrollTop = keptTop;
+}
+
+// A run row that takes focus (it opens Details or a pipeline run's activities) is read by its name: the
+// activity, its status, where and when it ran, and what Enter does. Without one a screen reader says
+// only "row". A row that does nothing on Enter isn't focusable and keeps its cells' own reading.
+function monitorRowNamed(tr, r) {
+  if (!tr.classList.contains("click")) return tr;
+  const cells = tr.children;
+  const status = cells[0]?.textContent.trim();
+  const ranOn = cells[3]?.textContent.trim();
+  const at = cells[4]?.textContent.trim();
+  const does = !r.open ? "Enter shows its activities" : r.openLabel === "Open in Fabric" ? "Enter opens it in Fabric"
+    : r.openLabel ? `Enter: ${r.openLabel}` : "Enter opens its details";
+  tr.setAttribute("aria-label", [`${r.activity}: ${status}`, ranOn, at].filter(Boolean).join(", ") + `. ${does}.`);
+  return tr;
 }
 
 // Back, Home, Reload and Open in browser for the Monitoring hub, on Monitor and in its pop-out window.

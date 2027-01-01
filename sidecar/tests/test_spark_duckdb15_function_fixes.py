@@ -1,8 +1,8 @@
 """F functions DuckDB 1.5's Spark API (the version this app ships) answered wrong with no error, now written as the
-Spark SQL call each one is (WR-1310): negative of a negative number stayed negative, date_diff took its dates the
-wrong way round, concat_ws wrote an array's text (and gave NULL, not '', when every part is NULL), the array
+Spark SQL call each one is (WR-1310): date_diff took its dates the wrong way round, concat_ws wrote an array's text (and gave NULL, not '', when every part is NULL), the array
 functions dropped or mishandled NULL elements and array_union sorted, levenshtein counted bytes, and format_number
-answered for negative places. Expected answers, names and types were checked on Apache Spark 3.5.3 and 4.0.1."""
+answered for negative places. negative and array_max, which DuckDB 1.5's API also answers wrong, are already
+right on this PC and are pinned here too. Expected answers, names and types were checked on Apache Spark 3.5.3 and 4.0.1."""
 import datetime
 
 import pytest

@@ -168,15 +168,15 @@ _NO_SCHEMA = re.compile(r"^Catalog Error: Schema with name (?P<schema>\S+) does 
 _TWICE = re.compile(r'^Binder Error: Ambiguous reference to table "(?P<alias>[^"]+)" \(duplicate alias')
 
 
-_JSON_MODIFY = re.compile(r"^Invalid Input Error: Python exception occurred while executing the UDF: "
-                          r"JsonModifyError: (?P<text>.+)$")
+_JSON_MODIFY = re.compile(r"Invalid Input Error: Python exception occurred while executing the UDF: "
+                          r"JsonModifyError: (?P<text>.+)")
 
 
 def warehouse(message: str, sql: str, kind: str) -> str | None:
     """SQL Server's message for DuckDB's ``message`` from statement ``sql`` of ``kind``, or None when there isn't
     one that's certain."""
     first = message.strip().split("\n", 1)[0]
-    if found := _JSON_MODIFY.match(first):  # WR-1033: JSON_MODIFY's own words, from the engine's Python function
+    if found := _JSON_MODIFY.fullmatch(first):  # WR-1033: JSON_MODIFY's own words, from the engine's Python function
         return found["text"]
     if first.startswith(_RAISED) and (numbered(own := message.strip()[len(_RAISED):]) != own
                                       or own.startswith(_REFUSED)):

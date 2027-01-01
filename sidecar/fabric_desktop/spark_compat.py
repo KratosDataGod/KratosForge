@@ -2505,7 +2505,7 @@ def _pivot_cell(agg: str, where: str) -> str:
     for node in list(tree.find_all(exp.AggFunc)):
         if not isinstance(node.parent, exp.Filter):
             node.replace(exp.Filter(this=node.copy(), expression=exp.Where(this=condition.copy())))
-    return tree.sql("duckdb")
+    return spark_sql.duckdb_sql(tree)
 
 
 def _atomic_result(df: DataFrame, e: Column) -> bool:

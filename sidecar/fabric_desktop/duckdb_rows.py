@@ -20,9 +20,14 @@ def duckdb_major() -> int:
 def keep_try_cast(con: duckdb.DuckDBPyConnection) -> duckdb.DuckDBPyConnection:
     """``con`` with DuckDB 2.0's type_pushdown optimizer off. It pushes a TRY_CAST over a file's
     column into the scan as a strict type, so ``SELECT TRY_CAST(x AS DOUBLE) FROM read_csv(...)`` fails
-    on a value that doesn't fit instead of giving NULL. DuckDB 1.x has no such optimizer (nor the name)."""
+    on a value that doesn't fit instead of giving NULL. DuckDB 1.x has no such optimizer (nor the name).
+
+    WR-1330: it also registers the functions translated T-SQL calls (duckdb_functions), so each connection that
+    runs it, in the app, an Academy lab or the parity harness, has them."""
+    from .duckdb_functions import register
     if duckdb_major() >= 2:
         con.execute("SET disabled_optimizers = 'type_pushdown'")
+    register(con)
     return con
 
 

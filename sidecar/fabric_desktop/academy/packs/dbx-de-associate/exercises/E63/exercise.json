@@ -1,0 +1,213 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "uc.json",
+  "reset": "Reset puts the original uc.json back.",
+  "id": "E63",
+  "title": "Row filters and column masks by group",
+  "objectives": [
+    "7.3"
+  ],
+  "mode": "guided",
+  "minutes": 25,
+  "difficulty": 2,
+  "prerequisites": [
+    "E60"
+  ],
+  "objective_text": "Understand column-level masking and row-level security to restrict data visibility based on user groups.",
+  "scenario": "HR keeps one employees table. Three groups read it and each may see a different slice: HR admins everything, payroll every row but not SSNs, the EMEA HR team only EMEA rows with SSN and salary masked. Design the row filter and the column masks on the table.",
+  "engine_label": "A model of a Unity Catalog row filter and column masks, checked on this PC",
+  "verifies": [
+    "Your row filter is applied to the table, returns BOOLEAN and keeps the right rows for each group and none for anyone else; your SSN and salary masks return the column's type and show real values only to the right groups; and the readers keep their SELECT, as the Unity Catalog row filter and column mask docs describe, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the SQL functions compile or return the right rows: nothing runs here, and group membership isn't known on this PC.",
+    "ABAC policies, which apply filters and masks by tags across many tables (exercise E64)."
+  ],
+  "expected": {
+    "description": "row_filter on hr.people.employees, on_columns [region], returns BOOLEAN, cases hr_admins all_rows, payroll all_rows, emea_hr region_equals EMEA, otherwise no_rows. ssn mask returns STRING shown to hr_admins only; salary mask returns DECIMAL(10,2) shown to hr_admins and payroll. Grants unchanged."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "The row filter is on the table, takes region and returns BOOLEAN.",
+      "fail": "The row filter isn't set up on the table the way Unity Catalog needs.",
+      "rules": [
+        {
+          "path": "row_filter.table",
+          "equals": "hr.people.employees",
+          "why": "Row filters and column masks can't be applied to views. Put them on the table; a view that reads the table is covered too."
+        },
+        {
+          "path": "row_filter.returns",
+          "equals": "BOOLEAN",
+          "why": "A row filter function returns a BOOLEAN: rows where it returns FALSE are left out."
+        },
+        {
+          "path": "row_filter.on_columns",
+          "contains": "region",
+          "why": "SET ROW FILTER ... ON (region) passes the region column to the function."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Each group keeps the right rows, and anyone else keeps none.",
+      "fail": "A group would see rows it shouldn't, or miss rows it needs.",
+      "rules": [
+        {
+          "path": "row_filter.cases",
+          "count": 1,
+          "where": {
+            "if_member_of": "hr_admins",
+            "keep": "all_rows"
+          },
+          "why": "HR admins see every row."
+        },
+        {
+          "path": "row_filter.cases",
+          "count": 1,
+          "where": {
+            "if_member_of": "payroll",
+            "keep": "all_rows"
+          },
+          "why": "Payroll sees every row."
+        },
+        {
+          "path": "row_filter.cases",
+          "count": 1,
+          "where": {
+            "if_member_of": "emea_hr",
+            "keep": "region_equals",
+            "value": "EMEA"
+          },
+          "why": "The EMEA team sees only EMEA rows."
+        },
+        {
+          "path": "row_filter.cases",
+          "count": 0,
+          "where": {
+            "if_member_of": "emea_hr",
+            "keep": "all_rows"
+          },
+          "why": "The EMEA team must not see other regions."
+        },
+        {
+          "path": "row_filter.otherwise",
+          "equals": "no_rows",
+          "why": "Anyone outside the three groups sees no rows, so the function's last answer is FALSE."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "SSN is masked for everyone but HR admins.",
+      "fail": "The SSN mask shows real values to a group that shouldn't see them, or doesn't match the column.",
+      "rules": [
+        {
+          "path": "column_masks.ssn.returns",
+          "equals": "STRING",
+          "why": "A column mask returns a value of the same type as the column, here STRING."
+        },
+        {
+          "path": "column_masks.ssn.show_value_to",
+          "contains": "hr_admins"
+        },
+        {
+          "path": "column_masks.ssn.show_value_to",
+          "not_contains": "emea_hr",
+          "why": "The EMEA team sees masked SSNs."
+        },
+        {
+          "path": "column_masks.ssn.show_value_to",
+          "not_contains": "payroll",
+          "why": "Payroll sees masked SSNs."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Salary is real for HR admins and payroll, and masked for everyone else.",
+      "fail": "The salary mask shows real values to the wrong groups, or doesn't match the column.",
+      "rules": [
+        {
+          "path": "column_masks.salary.returns",
+          "equals": "DECIMAL(10,2)",
+          "why": "A column mask returns a value of the same type as the column, here DECIMAL(10,2). A masked value such as NULL keeps that type; a text like 'hidden' doesn't."
+        },
+        {
+          "path": "column_masks.salary.show_value_to",
+          "contains": "hr_admins"
+        },
+        {
+          "path": "column_masks.salary.show_value_to",
+          "contains": "payroll"
+        },
+        {
+          "path": "column_masks.salary.show_value_to",
+          "not_contains": "emea_hr"
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Every reader still has SELECT: the filter and masks narrow it, they don't replace it.",
+      "fail": "A grant the readers need was removed.",
+      "rules": [
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "on": "TABLE",
+            "securable": "hr.people.employees",
+            "principal": "emea_hr",
+            "privilege": "SELECT"
+          },
+          "why": "Row filters and masks only narrow what a principal can already read; it still needs SELECT."
+        },
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "on": "TABLE",
+            "securable": "hr.people.employees",
+            "principal": "payroll",
+            "privilege": "SELECT"
+          }
+        },
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "on": "TABLE",
+            "securable": "hr.people.employees",
+            "principal": "hr_admins",
+            "privilege": "SELECT"
+          }
+        },
+        {
+          "path": "grants",
+          "count": 9,
+          "why": "Keep the nine existing grants as they are."
+        }
+      ]
+    }
+  ],
+  "explanation": "A row filter is a SQL function that returns a BOOLEAN; rows where it returns FALSE are left out. You attach it with ALTER TABLE ... SET ROW FILTER fn ON (columns), and the listed columns are passed to it. Checking is_account_group_member inside the function lets each group see a different slice, and ending with FALSE hides every row from anyone else. A column mask is a SQL function that takes the column's value and returns either it or a masked value of the same type; you attach it with ALTER TABLE ... ALTER COLUMN ... SET MASK, one mask per column. Both go on the table, never on a view, and both only narrow what a principal can already read, so the readers keep their SELECT.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/manually-apply",
+    "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/"
+  ],
+  "hints": [
+    "Where can a row filter go: on the table, the view, or both?",
+    "Write the filter as cases in order: who sees everything, who sees one region, and what everyone else gets.",
+    "A mask returns the same type as its column. What masked value keeps salary a DECIMAL(10,2)?",
+    "Payroll needs real salaries. Does it need real SSNs?"
+  ]
+}

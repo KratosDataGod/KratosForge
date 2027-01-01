@@ -1,0 +1,154 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "streams.json",
+  "reset": "Reset puts the original streams.json back.",
+  "id": "E11",
+  "title": "Auto Loader schema evolution: add columns, rescue, fail, none",
+  "objectives": [
+    "2.3"
+  ],
+  "mode": "challenge",
+  "minutes": 25,
+  "difficulty": 2,
+  "prerequisites": [
+    "E10"
+  ],
+  "objective_text": "Use Auto Loader with schema enforcement and schema evolution in batch mode to land data into Unity Catalog-governed tables.",
+  "scenario": "Four bronze streams use Auto Loader with no schema evolution mode set, and each team expects something different when a source adds a field: one wants new columns, one wants the stream to stop, one wants the extra data kept aside, and one wants it dropped. Set each stream's mode from its needs and predict what happens when a new field arrives.",
+  "engine_label": "A model of Auto Loader schema evolution options, checked on this PC",
+  "verifies": [
+    "Your four streams use addNewColumns, failOnNewColumns, rescue and none where each feed's needs call for them, the sensors stream keeps no rescued data, and your predictions of the defaults and of each mode's behaviour match the Auto Loader schema docs, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the streams run or evolve: no Databricks cluster is used, Auto Loader doesn't run on this PC, and no files are read.",
+    "addNewColumnsWithTypeWidening, schema hints and type changes.",
+    "How the Delta table accepts new columns on the write side."
+  ],
+  "expected": {
+    "description": "clickstream addNewColumns; payments failOnNewColumns; partner rescue; sensors none with no rescuedDataColumn. Defaults: addNewColumns without a schema, none with one. Unexpected partner fields go to _rescued_data. clickstream fails, then continues after a restart; payments fails until the schema is changed."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "Each feed gets the evolution mode its needs call for.",
+      "fail": "A feed's evolution mode doesn't match what its team needs.",
+      "rules": [
+        {
+          "path": "feeds.clickstream.options",
+          "count": 1,
+          "where": {
+            "option": "cloudFiles.schemaEvolutionMode",
+            "value": "addNewColumns"
+          },
+          "why": "addNewColumns adds new columns to the schema; the stream then fails with UnknownFieldException and picks up the new schema when it restarts."
+        },
+        {
+          "path": "feeds.payments.options",
+          "count": 1,
+          "where": {
+            "option": "cloudFiles.schemaEvolutionMode",
+            "value": "failOnNewColumns"
+          },
+          "why": "failOnNewColumns stops the stream, and it doesn't restart until you update the provided schema or remove the offending file."
+        },
+        {
+          "path": "feeds.partner.options",
+          "count": 1,
+          "where": {
+            "option": "cloudFiles.schemaEvolutionMode",
+            "value": "rescue"
+          },
+          "why": "rescue never evolves the schema and the stream doesn't fail on schema changes; unexpected data goes to the rescued data column."
+        },
+        {
+          "path": "feeds.sensors.options",
+          "count": 1,
+          "where": {
+            "option": "cloudFiles.schemaEvolutionMode",
+            "value": "none"
+          },
+          "why": "none doesn't evolve the schema and ignores new columns; nothing is rescued unless rescuedDataColumn is set."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The sensors stream drops extra fields and keeps nothing; the others keep their schema locations.",
+      "fail": "A stream keeps data it should drop, or lost its schema location.",
+      "rules": [
+        {
+          "path": "feeds.sensors.options",
+          "count": 0,
+          "where": {
+            "option": "rescuedDataColumn"
+          },
+          "why": "With mode none, setting rescuedDataColumn would keep extra fields; the sensors team wants nothing kept."
+        },
+        {
+          "path": "feeds.clickstream.options",
+          "count": 1,
+          "where": {
+            "option": "cloudFiles.schemaLocation",
+            "value": "/Volumes/main/bronze/_state/clickstream/schema"
+          },
+          "why": "Schema inference and evolution need the schema location."
+        },
+        {
+          "path": "feeds.partner.options",
+          "count": 1,
+          "where": {
+            "option": "cloudFiles.schemaLocation",
+            "value": "/Volumes/main/bronze/_state/partner/schema"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Your predictions match how Auto Loader behaves.",
+      "fail": "A prediction doesn't match the Auto Loader schema docs.",
+      "rules": [
+        {
+          "path": "predictions.default_mode_without_schema",
+          "equals": "addNewColumns"
+        },
+        {
+          "path": "predictions.default_mode_with_schema",
+          "equals": "none",
+          "why": "addNewColumns is the default when no schema is provided; none is the default when you provide one."
+        },
+        {
+          "path": "predictions.partner_unexpected_fields_land_in",
+          "equals": "_rescued_data"
+        },
+        {
+          "path": "predictions.clickstream_on_new_column",
+          "equals": "fails_then_continues_after_restart",
+          "why": "With addNewColumns the stream fails with UnknownFieldException after adding the columns; a restart resumes with the updated schema, which is why the docs recommend running it in a job that restarts it."
+        },
+        {
+          "path": "predictions.payments_on_new_column",
+          "equals": "fails_until_schema_changed"
+        }
+      ]
+    }
+  ],
+  "explanation": "cloudFiles.schemaEvolutionMode says what Auto Loader does when a new column appears. addNewColumns, the default when you don't provide a schema, adds the column to the schema in the schema location and stops the stream with UnknownFieldException; the restart picks up the new schema, so run it in a job that restarts on failure. failOnNewColumns stops the stream until you update the provided schema or remove the file, which suits a contract. rescue never changes the schema and never fails: unexpected data goes to _rescued_data. none, the default when you provide a schema, ignores new columns and rescues nothing unless you set rescuedDataColumn.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/schema",
+    "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/patterns"
+  ],
+  "hints": [
+    "For each feed, ask two questions: may the schema change, and may the stream stop?",
+    "Which mode changes the schema but stops the stream once? Which stops it until a person acts?",
+    "Two modes never stop. One keeps the extra data in a column; one drops it. What turns the dropping one into a keeping one?",
+    "The defaults depend on whether you give a schema with .schema(...)."
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "about": "Layout and maintenance settings for three tables. cluster_by is a list of up to four columns, \"AUTO\", or null. partitioned_by and zorder_by are lists or null. predictive_optimization is ENABLE, DISABLE or INHERIT.",
+  "account": {
+    "predictive_optimization": "enabled"
+  },
+  "catalogs": {
+    "main": {
+      "predictive_optimization": "INHERIT"
+    }
+  },
+  "tables": {
+    "orders": {
+      "name": "main.sales.orders",
+      "managed": true,
+      "size_tb": 14,
+      "queries": "Filter on order_date ranges, and look up single customer_id values.",
+      "partitioned_by": null,
+      "zorder_by": null,
+      "cluster_by": [
+        "order_date",
+        "customer_id"
+      ]
+    },
+    "events": {
+      "name": "main.web.events",
+      "managed": true,
+      "size_tb": 3,
+      "queries": "Analysts explore it; the columns they filter on change every quarter.",
+      "partitioned_by": null,
+      "zorder_by": null,
+      "cluster_by": [
+        "event_date"
+      ]
+    },
+    "inventory_snapshots": {
+      "name": "legacy.ops.inventory_snapshots",
+      "managed": false,
+      "size_tb": 2,
+      "queries": "Filter on snapshot_date and warehouse_id. An external table: another system reads its files directly.",
+      "partitioned_by": null,
+      "zorder_by": null,
+      "cluster_by": [
+        "snapshot_date",
+        "warehouse_id"
+      ]
+    }
+  },
+  "maintenance_jobs": {
+    "optimize_orders_nightly": {
+      "enabled": false,
+      "sql": "OPTIMIZE main.sales.orders ZORDER BY (customer_id)"
+    },
+    "vacuum_orders_weekly": {
+      "enabled": false,
+      "sql": "VACUUM main.sales.orders"
+    },
+    "optimize_inventory_nightly": {
+      "enabled": true,
+      "sql": "OPTIMIZE legacy.ops.inventory_snapshots"
+    }
+  }
+}

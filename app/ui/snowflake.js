@@ -17,7 +17,8 @@ const sfState = {
   credits: { read: null, error: "", reading: false },
   // Monitor > Snowflake's views beside Queries (Preview sfMonitor): each list from SHOW, each history read
   // only on a click, after the same confirm as query history.
-  monitor: { view: "queries", hours: 24, table: "", lists: {}, runs: {}, errors: {}, reading: "", run: null },
+  // reveal: a task Find (Ctrl+K) opened ("db.schema.name"), shown and focused once its list is drawn.
+  monitor: { view: "queries", hours: 24, table: "", lists: {}, runs: {}, errors: {}, reading: "", run: null, reveal: null },
   // Workspaces > Snowflake > Compute: the warehouses SHOW WAREHOUSES listed, and the one opened.
   compute: { read: null, loading: false, pick: "", seq: 0 },
 };
@@ -663,6 +664,12 @@ async function sfMonList(view, force = false) {
     view === "tasks" ? "Couldn't read the tasks" : "Couldn't read the dynamic tables");
   if (who !== sfState.who) return;
   m.lists[view] = out || { ok: false, items: [], error: "Snowflake didn't answer. Try Refresh." };
+  // Find (Ctrl+K) finds the tasks listed here by name (find-lists.js, PB-149).
+  if (out?.ok && view === "tasks") {
+    const c = sfConn();
+    findRecord("snowflake", { key: sfState.connection, name: c?.name || sfState.connection, role: c?.role || "" }, who,
+      { kind: "tasks" }, out.items);
+  }
   sfMonDraw();
 }
 
@@ -700,6 +707,21 @@ function sfMonDraw() {
     h("p", { class: "muted-text small sf-note" }, notes[view]),
     view === "loads" ? sfLoadsPick(readBtn) : null, error, main, foot,
     view === "loads" ? null : h("div", { class: "sf-btns" }, readBtn))));
+  sfMonReveal(box);
+}
+
+// A task Find (Ctrl+K) opened: once the list is drawn, its row is marked, scrolled to and focused. A task the
+// list no longer has is said so.
+function sfMonReveal(box) {
+  const m = sfState.monitor, full = m.reveal, list = m.lists.tasks;
+  if (!full || m.view !== "tasks" || !list) return;
+  m.reveal = null;
+  const row = list.ok ? [...box.querySelectorAll("tr[data-task]")].find((tr) => tr.dataset.task === full) : null;
+  if (!row) { if (list.ok) announce(`${full} isn't in the tasks list any more. This is the current list.`); return; }
+  row.classList.add("picked");
+  row.setAttribute("tabindex", "-1");
+  row.scrollIntoView({ block: "nearest" });
+  row.focus();
 }
 
 // The latest finished run per task (or refresh per table), and the next scheduled one.
@@ -724,7 +746,7 @@ function sfTasksBody(list, runs) {
           onclick: () => { m.run = { task: t, run }; sfMonDraw(); sfMonBox()?.querySelector(".sf-run-detail h3")?.focus(); } },
         sfRunPill(run.state), " ", sfAt(run.completed || run.scheduled));
     const nextCell = t.state === "suspended" ? "—" : nx ? sfAt(nx.scheduled) : !t.schedule && t.after.length ? sfSchedule(t) : runs ? "—" : h("span", { class: "muted-text" }, "Not read");
-    return h("tr", { class: run && run.state.startsWith("failed") ? "flag" : null },
+    return h("tr", { class: run && run.state.startsWith("failed") ? "flag" : null, "data-task": key },
       h("td", { class: "mono" }, key), h("td", {}, sfSchedule(t)), h("td", {}, sfSchedPill(t.state)),
       h("td", { class: t.warehouse ? "mono" : null }, t.warehouse || "Serverless"), h("td", {}, lastCell), h("td", {}, nextCell));
   });

@@ -73,10 +73,41 @@ test("Send to an https contact opens it; with none it opens a new GitHub issue",
   assert.deepStrictEqual(await links(), ["https://support.contoso.com/new"]);
   await page().evaluate(() => { window.__fdShellCalls.length = 0; });
   await open("");
-  assert.match(await dialog().textContent(), /opens a new issue on GitHub/);
-  await dialog().getByRole("button", { name: "Send" }).click();
+  await dialog().getByRole("button", { name: "Open public issue" }).click();
   await dialog().waitFor({ state: "detached" });
   assert.deepStrictEqual(await links(), ["https://github.com/KratosDataGod/KratosForge/issues/new"]);
+});
+
+test("With no support contact it says, before anything opens, that the issue is public, and leaves the details out unless added", { skip }, async () => {
+  await open("");
+  const note = dialog().getByRole("note");
+  assert.match(await note.textContent(), /^This opens a public issue on GitHub that anyone can read\. Don't write anything private/);
+  assert.deepStrictEqual(await links(), [], "nothing opens with the dialog");
+  assert.strictEqual(await dialog().getByRole("button", { name: "Send" }).count(), 0);
+  const add = dialog().getByRole("checkbox", { name: "Add these details to the issue" });
+  assert.strictEqual(await add.isChecked(), false);
+  await dialog().getByRole("button", { name: "Copy only" }).click();
+  await page().waitForFunction(() => window.__copied.length === 1);
+  let [text] = await copied();
+  assertRedacted(text);
+  assert.ok(!text.includes("KratosForge build:"), "the details stay out by default");
+  await add.check();
+  await dialog().getByRole("button", { name: "Open public issue" }).click();
+  await dialog().waitFor({ state: "detached" });
+  text = (await copied())[1];
+  assertRedacted(text);
+  assert.match(text, /\n\nKratosForge build: /, "added on request");
+});
+
+test("An organization's support contact gets the details by default and no public warning", { skip }, async () => {
+  await open("https://support.contoso.com/new");
+  assert.strictEqual(await dialog().getByRole("note").count(), 0);
+  assert.strictEqual(await dialog().getByRole("checkbox").count(), 0);
+  await dialog().getByRole("button", { name: "Copy only" }).click();
+  await page().waitForFunction(() => window.__copied.length === 1);
+  assert.match((await copied())[0], /\n\nKratosForge build: /);
+  await dialog().getByRole("button", { name: "Cancel" }).click();
+  await dialog().waitFor({ state: "detached" });
 });
 
 test("Copy only copies the redacted report and opens nothing; the diagnostics can't be edited", { skip }, async () => {

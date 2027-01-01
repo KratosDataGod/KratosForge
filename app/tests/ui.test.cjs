@@ -4274,7 +4274,7 @@ test("loading() is a status line with a spinner and the label, plus any classes 
   assert.deepStrictEqual(plain.attrs.class.split(" "), ["loading", "muted-text"]);
   assert.strictEqual(plain.kids[0].attrs.class, "spinner");
   assert.strictEqual(plain.kids[0].attrs["aria-hidden"], "true");
-  assert.strictEqual(text(plain), "Loading...");
+  assert.strictEqual(text(plain), "Loading…");
   const runs = loading("Loading runs...", "monitor-empty");
   assert.deepStrictEqual(runs.attrs.class.split(" "), ["loading", "muted-text", "monitor-empty"]);
   assert.strictEqual(text(runs), "Loading runs...");
@@ -6711,7 +6711,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     sqlLocal: ["SQL on files on this PC", "Local data projects"],
     semanticView: ["Semantic View files", "Publish the view in Fabric"], ossie: ["Ossie file to TMDL"],
     kfEnvironment: ["KratosForge Environment"], deltaPerTable: ["Each table's own choice"], ucVolumes: ["Unity Catalog volumes on this PC"], ucCatalog: ["Unity Catalog in Workspaces"],
-    dbxCompute: ["Databricks compute"], dbxJobs: ["Databricks job authoring"], sfMonitor: ["Snowflake tasks, dynamic tables and loads"], sfCompute: ["Snowflake compute"], platformParity: ["Platform parity in Settings"],
+    dbxCompute: ["Databricks compute"], dbxJobs: ["Databricks job authoring"], sfMonitor: ["Snowflake tasks, dynamic tables and loads"], sfCompute: ["Snowflake compute"], platformParity: ["Platform parity in Settings"], editions: ["Editions"],
     findPlatforms: ["Tables and items on every platform in Find"],
   };
   // A "(Preview)" heading with no id, and the words in its own page that say why.
@@ -6729,6 +6729,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     "Notebook templates for Silver and Gold": ["docs/notebook-templates.md", /There is no page in the app to pick a template/],
     "Check a bundle on this PC": ["docs/engines.md", /a command, with no screen in the app yet/],
     "Project checks in your CI pipeline": ["docs/ci.md", /a command for your pipeline, with no screen in the app/],
+    "Run a notebook in your pipeline": ["docs/ci.md", /with no screen and no sign-in/],
     "Compare with the workspace": ["docs/ci.md", /an option of the pipeline command, with no screen in the app/],
     "Comparing a deploy plan from your CI pipeline": ["docs/permissions.md", /runs in your pipeline, with no screen in the app/],
     "Continuous access evaluation": ["docs/permissions.md", /part of sign-in rather than a screen/],

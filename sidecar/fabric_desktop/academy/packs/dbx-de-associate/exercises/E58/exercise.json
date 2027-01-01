@@ -1,0 +1,128 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "notebook.json",
+  "reset": "Reset puts the original notebook.json back.",
+  "id": "E58",
+  "title": "Broken: the driver runs out of memory on collect",
+  "objectives": [
+    "6.5"
+  ],
+  "mode": "troubleshoot",
+  "minutes": 20,
+  "difficulty": 2,
+  "fault": {
+    "summary": "The notebook collects the whole table to the driver, and the driver's result-size guard was turned off.",
+    "symptom": "First 'Total size of serialized results ... is bigger than spark.driver.maxResultSize'; after the settings change, java.lang.OutOfMemoryError on the driver.",
+    "planted": "Cell 2 runs df.collect() and cells 3 and 4 loop over the rows in Python and rebuild a DataFrame on the driver; spark.driver.maxResultSize is 0 (unlimited) and the driver was enlarged to r5.4xlarge."
+  },
+  "objective_text": "Diagnose cluster startup failures, library conflicts, and out-of-memory issues.",
+  "scenario": "The nightly customer_export notebook cleans 40 million active customers and writes main.export.customers_daily. It started failing with a maxResultSize error when the customer table grew. Someone set spark.driver.maxResultSize to 0 and moved the job to a driver four times larger; now the driver runs out of memory and restarts. Fix the notebook and its settings so the export runs within the original driver.",
+  "engine_label": "A model of a notebook's code and its compute settings, checked as text on this PC",
+  "verifies": [
+    "Your notebook keeps the customer rows on the executors from read to write, keeps the small summary, writes the same table in overwrite mode, and puts back the default spark.driver.maxResultSize, as the Spark and Databricks docs on driver memory describe, checked as text against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the code runs: the cells are checked as text for the patterns that pull data to the driver, not executed. E19 and E23 practise the same transformations in PySpark on this PC.",
+    "Executor memory errors, skew or spill, which the same objective covers in E53 and E54."
+  ],
+  "expected": {
+    "description": "No collect(), toPandas() or toLocalIterator() of the table; the transformation uses DataFrame functions and the DataFrame is written with mode('overwrite').saveAsTable('main.export.customers_daily'); the summary cell kept; spark.driver.maxResultSize removed; driver back to r5.xlarge."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "No cell pulls the whole table onto the driver any more.",
+      "fail": "A cell still brings every row to the driver.",
+      "rules": [
+        {
+          "path": "cells.2_to_driver",
+          "not_contains": "collect(",
+          "why": "collect() sends every row to the driver's memory; with 40 million customers it doesn't fit."
+        },
+        {
+          "path": "cells.2_to_driver",
+          "not_contains": "toPandas(",
+          "why": "toPandas() also collects every row to the driver."
+        },
+        {
+          "path": "cells.2_to_driver",
+          "not_contains": "toLocalIterator(",
+          "why": "toLocalIterator() still brings every row to the driver for the Python loop, which then runs on one machine."
+        },
+        {
+          "path": "cells.3_transform",
+          "not_contains": "rows",
+          "why": "Transform the DataFrame with Spark functions, so the work runs on the executors."
+        },
+        {
+          "path": "cells.4_write",
+          "not_contains": "collect(",
+          "why": "Write the DataFrame from the executors; don't route it through the driver."
+        },
+        {
+          "path": "cells.4_write",
+          "not_contains": "createDataFrame(",
+          "why": "Building a DataFrame from Python rows means those rows were on the driver."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The export still writes the same table the same way.",
+      "fail": "The export no longer replaces main.export.customers_daily.",
+      "rules": [
+        {
+          "path": "cells.4_write",
+          "contains": "saveAsTable('main.export.customers_daily')"
+        },
+        {
+          "path": "cells.4_write",
+          "contains": "mode('overwrite')",
+          "why": "The export replaces the table each night; append would duplicate it."
+        },
+        {
+          "path": "cells.5_summary",
+          "contains": "groupBy('tier').count().toPandas()",
+          "why": "Collecting a two-row summary is fine: the aggregation runs on the executors and only the result comes back."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The driver's safety limit is back.",
+      "fail": "spark.driver.maxResultSize still lets a collect take down the driver.",
+      "rules": [
+        {
+          "path": "spark_conf.spark.driver.maxResultSize",
+          "absent": true,
+          "why": "The default limit, 1g, aborts a job whose collected results are too big, which protects the driver from running out of memory. 0 means unlimited, and a high limit can cause driver out-of-memory errors."
+        },
+        {
+          "path": "driver_node_type_id",
+          "equals": "r5.xlarge",
+          "why": "The large driver was only there to hold the collected rows; with the work on the executors, the original driver size is enough."
+        }
+      ]
+    }
+  ],
+  "explanation": "The driver is one machine. collect() asks every executor to send its rows to it, so a table with 40 million customers has to fit in the driver's memory, and the Python loop that follows runs on that one machine too. The first failure was Spark's own guard: spark.driver.maxResultSize, 1g by default, aborts an action whose serialized results are bigger than the limit, to protect the driver from running out of memory. Setting it to 0 removed the guard, so the next run got further and the driver ran out of memory instead, and a bigger driver only moved the limit. The fix is to keep the rows on the executors: express the cleaning with DataFrame functions and write the DataFrame directly, so no row passes through the driver. toPandas() and toLocalIterator() are the same mistake in other words. Collecting a small aggregated result, like a count per tier, is fine, because only a handful of rows comes back.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/spark-memory-issues",
+    "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/"
+  ],
+  "hints": [
+    "Which cells move rows from the executors to the driver? collect(), toPandas() and toLocalIterator() all do.",
+    "Write the transformation with DataFrame functions: F.lower(F.trim('email')) and F.when(F.col('lifetime_value') >= 5000, 'gold').otherwise('standard').",
+    "Then write that DataFrame straight to the table with .write.mode('overwrite').saveAsTable(...).",
+    "spark.driver.maxResultSize was set to 0 to get past an error. What does 0 mean, and what was the error protecting?",
+    "The summary cell collects only two rows of counts. That's fine to keep."
+  ],
+  "cleanup": "Remove the exercise's workspace folder. Nothing was created outside it."
+}

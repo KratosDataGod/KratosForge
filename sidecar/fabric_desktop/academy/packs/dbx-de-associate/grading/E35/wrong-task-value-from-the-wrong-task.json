@@ -1,0 +1,41 @@
+{
+  "_about": "A model of a Lakeflow Jobs job's settings as JSON, in the shape the Jobs API uses. tasks lists each task: task_key, depends_on (each entry a task_key, plus outcome when it depends on an If/else task), run_if, one task type (notebook_task, sql_task, pipeline_task, condition_task or for_each_task) and retry settings (max_retries, min_retry_interval_millis, retry_on_timeout, timeout_seconds). parameters are job parameters; schedule and trigger start runs. The needs block says what the team wants; it isn't part of the job.",
+  "needs": {
+    "run_date": "The job has one job parameter, run_date: the date the run started. Don't type a date in: the job must work tomorrow too.",
+    "for_date": "Both notebooks read the run date from their for_date parameter.",
+    "row_count": "ingest_orders calls dbutils.jobs.taskValues.set(key=\"row_count\", value=n). validate_orders reads that number from its row_count parameter, so it must start only after ingest_orders has finished."
+  },
+  "name": "orders_nightly",
+  "parameters": [
+    {
+      "name": "run_date",
+      "default": "{{job.start_time.iso_date}}"
+    }
+  ],
+  "tasks": [
+    {
+      "task_key": "ingest_orders",
+      "notebook_task": {
+        "notebook_path": "/Workspace/Shared/orders/ingest_orders",
+        "base_parameters": {
+          "for_date": "{{job.parameters.run_date}}"
+        }
+      }
+    },
+    {
+      "task_key": "validate_orders",
+      "notebook_task": {
+        "notebook_path": "/Workspace/Shared/orders/validate_orders",
+        "base_parameters": {
+          "for_date": "{{job.parameters.run_date}}",
+          "row_count": "{{tasks.ingest.values.row_count}}"
+        }
+      },
+      "depends_on": [
+        {
+          "task_key": "ingest_orders"
+        }
+      ]
+    }
+  ]
+}

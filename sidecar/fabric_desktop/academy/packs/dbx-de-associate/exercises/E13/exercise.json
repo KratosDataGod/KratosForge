@@ -1,0 +1,187 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "ingestion.json",
+  "reset": "Reset puts the original ingestion.json back.",
+  "id": "E13",
+  "title": "Configure a Lakeflow Connect managed ingestion into a governed schema",
+  "objectives": [
+    "2.4"
+  ],
+  "mode": "guided",
+  "minutes": 20,
+  "difficulty": 2,
+  "prerequisites": [],
+  "objective_text": "Configure Lakeflow Connect to reliably ingest data from diverse enterprise sources into Unity Catalog-governed tables.",
+  "scenario": "Sales operations wants Salesforce Accounts and Opportunities in main.sales_bronze, refreshed daily, with the full change history of Opportunities. A draft pipeline puts credentials in its definition, adds an ingestion gateway, and its author asked for ALL PRIVILEGES on the catalog. Finish the managed ingestion so it is governed by Unity Catalog and asks for no more than it needs.",
+  "engine_label": "A model of a Lakeflow Connect ingestion pipeline's definition, checked on this PC",
+  "verifies": [
+    "Your ingestion uses the existing Unity Catalog connection with no credentials in the pipeline, has no gateway for a SaaS source, lands both objects in main.sales_bronze with history tracking (SCD type 2) on Opportunity only, refreshes once a day, and asks for USE CONNECTION, USE CATALOG, USE SCHEMA and CREATE TABLE and nothing broader, as the Lakeflow Connect docs describe, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the pipeline is created or runs: no Databricks workspace or Salesforce org is used, and the definition is JSON, not a bundle's YAML.",
+    "The Salesforce side: the integration user, its permissions and API limits.",
+    "Database connectors, which add an ingestion gateway and staging storage; column selection; and the history columns a real run adds."
+  ],
+  "expected": {
+    "description": "connection_name sfdc_prod; no credentials; no gateway; both objects to main.sales_bronze; Account SCD_TYPE_1, Opportunity SCD_TYPE_2; job trigger periodic 1 DAYS; grants USE CONNECTION on sfdc_prod, USE CATALOG on main, USE SCHEMA and CREATE TABLE on main.sales_bronze, and nothing else."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "The pipeline authenticates through the Unity Catalog connection, with no gateway.",
+      "fail": "The pipeline handles its source the wrong way for a managed SaaS connector.",
+      "rules": [
+        {
+          "path": "pipeline.ingestion_definition.connection_name",
+          "equals": "sfdc_prod",
+          "why": "A connection is a Unity Catalog securable that stores the source's authentication details, so the pipeline needs no credentials of its own."
+        },
+        {
+          "path": "pipeline.ingestion_definition.credentials",
+          "absent": true,
+          "why": "Credentials stay in the connection, never in the pipeline's definition."
+        },
+        {
+          "path": "pipeline.gateway",
+          "absent": true,
+          "why": "SaaS connectors such as Salesforce use a connection, an ingestion pipeline and destination tables. The ingestion gateway and staging storage are for database connectors."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Both objects land in the governed schema, with history only where it's needed.",
+      "fail": "An object lands in the wrong place or keeps the wrong history.",
+      "rules": [
+        {
+          "path": "pipeline.ingestion_definition.objects",
+          "count": 2
+        },
+        {
+          "path": "pipeline.ingestion_definition.objects.0.table.destination_catalog",
+          "equals": "main"
+        },
+        {
+          "path": "pipeline.ingestion_definition.objects.0.table.destination_schema",
+          "equals": "sales_bronze"
+        },
+        {
+          "path": "pipeline.ingestion_definition.objects.1.table.destination_catalog",
+          "equals": "main"
+        },
+        {
+          "path": "pipeline.ingestion_definition.objects.1.table.destination_schema",
+          "equals": "sales_bronze"
+        },
+        {
+          "path": "pipeline.ingestion_definition.objects.0.table.table_configuration.scd_type",
+          "equals": "SCD_TYPE_1",
+          "why": "History tracking is off by default (SCD type 1): the table keeps current values. That's all Account needs."
+        },
+        {
+          "path": "pipeline.ingestion_definition.objects.1.table.table_configuration.scd_type",
+          "equals": "SCD_TYPE_2",
+          "why": "SCD_TYPE_2 turns history tracking on, so every change to an Opportunity is kept. APPEND_ONLY is for query-based connectors only."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The tables refresh once a day.",
+      "fail": "The schedule doesn't refresh once a day.",
+      "rules": [
+        {
+          "path": "job.trigger.periodic.interval",
+          "equals": 1,
+          "why": "Each schedule creates a job with the ingestion pipeline as a task; a periodic trigger sets how often it runs."
+        },
+        {
+          "path": "job.trigger.periodic.unit",
+          "equals": "DAYS"
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The engineer holds exactly the privileges the docs list, nothing broader.",
+      "fail": "The privileges are missing one the docs require, or are broader than needed.",
+      "rules": [
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "privilege": "USE CONNECTION",
+            "on": "sfdc_prod"
+          },
+          "why": "Using an existing connection needs USE CONNECTION (or ALL PRIVILEGES) on it."
+        },
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "privilege": "USE CATALOG",
+            "on": "main"
+          },
+          "why": "The destination catalog needs USE CATALOG."
+        },
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "privilege": "USE SCHEMA",
+            "on": "main.sales_bronze"
+          },
+          "why": "The destination schema needs USE SCHEMA and CREATE TABLE."
+        },
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "privilege": "CREATE TABLE",
+            "on": "main.sales_bronze"
+          },
+          "why": "The destination schema needs USE SCHEMA and CREATE TABLE."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "privilege": "ALL PRIVILEGES"
+          },
+          "why": "ALL PRIVILEGES on the catalog is far broader than this pipeline needs."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "privilege": "CREATE CONNECTION"
+          },
+          "why": "CREATE CONNECTION on the metastore is for making a new connection; sfdc_prod already exists."
+        },
+        {
+          "path": "grants",
+          "count": 4
+        }
+      ]
+    }
+  ],
+  "explanation": "A managed connector in Lakeflow Connect is governed by Unity Catalog. The source's authentication lives in a connection, a Unity Catalog securable, so the pipeline names connection_name and holds no credentials. Salesforce is a SaaS connector: a connection, an ingestion pipeline and destination tables, with no ingestion gateway or staging storage, which are for database connectors. Each object names its destination catalog and schema. History tracking is off by default (SCD type 1); table_configuration.scd_type SCD_TYPE_2 keeps every change, which Opportunity needs. A schedule creates a job with the pipeline as a task. To use an existing connection you need USE CONNECTION on it, plus USE CATALOG on the catalog and USE SCHEMA and CREATE TABLE on the schema; nothing broader.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/",
+    "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/salesforce-pipeline",
+    "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/scd"
+  ],
+  "hints": [
+    "Where does a managed connector keep the source's credentials? The pipeline only names it.",
+    "Which connector types use an ingestion gateway? Is Salesforce one of them?",
+    "History tracking is off by default. Which object needs it on, and what's the scd_type value?",
+    "List the privileges on the connection, the catalog and the schema that the Salesforce docs ask for; remove what's broader."
+  ]
+}

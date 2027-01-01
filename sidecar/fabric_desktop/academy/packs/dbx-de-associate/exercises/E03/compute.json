@@ -1,0 +1,35 @@
+{
+  "_about": "A model of compute choices for five workloads. Set each workload's compute to one of the keys in choices. Where a workload has more fields, fill them too. The needs come from the teams; treat them as facts.",
+  "choices": {
+    "serverless_jobs": "Serverless compute for jobs: Databricks provisions and scales it; you pick standard or performance-optimized mode.",
+    "serverless_notebooks": "Serverless compute for notebooks: interactive Python and SQL with automatic scaling and no infrastructure to manage.",
+    "serverless_sql_warehouse": "Serverless SQL warehouse: SQL queries, BI and dashboards; starts in seconds.",
+    "pro_sql_warehouse": "Pro SQL warehouse: SQL compute for when serverless isn't available or you need custom networking.",
+    "classic_jobs_compute": "Classic jobs compute: a cluster created for one job run, with the cluster settings you choose; it terminates when the job completes.",
+    "classic_all_purpose": "Classic all-purpose compute: a cluster you start for interactive work, with the settings you choose; it keeps running until you stop it or it auto-terminates."
+  },
+  "workloads": {
+    "nightly_orders_etl": {
+      "needs": "A scheduled Python notebook task, every night at 01:00. Nothing unusual: no custom cluster settings. The tables are needed by 07:00. A representative run in standard mode finished in 40 minutes. The team wants the lowest cost that meets the deadline.",
+      "compute": null,
+      "performance_mode": null
+    },
+    "analyst_exploration": {
+      "needs": "Analysts explore data in notebooks with Python and SQL, a few hours a day, at unpredictable times. Nobody wants to manage clusters.",
+      "compute": null
+    },
+    "sales_dashboard": {
+      "needs": "AI/BI dashboards and ad hoc SQL for 40 sales managers, busiest at 09:00. Serverless is available in this workspace's region.",
+      "compute": null
+    },
+    "r_forecasting": {
+      "needs": "Two statisticians run forecasting notebooks written in R, interactively. Team policy: compute may sit idle for at most 60 minutes before it stops.",
+      "compute": null,
+      "auto_termination_minutes": null
+    },
+    "fraud_features_job": {
+      "needs": "A scheduled PySpark job. The platform team confirmed it needs custom cluster settings that serverless compute doesn't offer: a cluster-scoped init script and its own Spark configuration.",
+      "compute": null
+    }
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E05",
+  "version": 1,
+  "status": "draft",
+  "title": "Incremental batch load with a watermark that a rerun can't break",
+  "objectives": ["2.1"],
+  "objective_text": "Load only the changes since the last run into a Delta table, keep one change per key, MERGE it, and move a stored watermark so a rerun changes nothing.",
+  "scenario": "The nightly orders job rebuilds silver.orders from the whole change feed, and it now runs past the start of the working day. Worse, bronze only keeps about a week of changes, so every rebuild quietly drops older orders. Change the job so it reads only what changed since the last run, applies it without doubling an order, and saves where it got to.",
+  "difficulty": 2,
+  "minutes": 20,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "pyspark_lab",
+  "engine_label": "DuckDB's PySpark API on this PC (not Apache Spark), with MERGE run by delta-rs",
+  "setup": "setup.sql",
+  "starter": "starter.py",
+  "lesson": "lesson.md",
+  "datasets": [
+    {"name": "bronze.order_changes", "rows": 6, "size": "small", "seeded": "fixed values in setup.sql"},
+    {"name": "silver.orders", "rows": 3, "size": "small", "seeded": "fixed values in setup.sql"},
+    {"name": "ops.watermark", "rows": 1, "size": "small", "seeded": "fixed values in setup.sql"}
+  ],
+  "starting_environment": "Delta tables bronze.order_changes (6 changes), silver.orders (3 orders, as the last run left them) and ops.watermark (1 row), and a starter answer.py.",
+  "required": [
+    "Read only changes with modified_at after the stored high_water: the last run loaded everything up to and including it.",
+    "Keep each order's latest change only.",
+    "MERGE into silver.orders by order_id: update orders it has, insert new ones, leave the rest alone.",
+    "Set ops.watermark's high_water to the latest modified_at you loaded; leave it as it is when nothing new arrived.",
+    "Running the job again changes neither table."
+  ],
+  "expected": {"description": "silver.orders has orders 100 to 104: 101 shipped, 104 at 25.00, and 100 still there. ops.watermark is 2026-03-03 09:15."},
+  "verifies": [
+    "Your PySpark loads only new changes, keeps one per order, merges them and moves the watermark, on the exercise data and on rows you haven't seen, on this PC.",
+    "Running it again leaves silver.orders and ops.watermark as they were."
+  ],
+  "does_not_verify": [
+    "It doesn't run on Apache Spark or in a Databricks workspace, and the MERGE runs on delta-rs, not on Delta Lake in Spark.",
+    "It doesn't schedule the job or show two runs overlapping: Databricks jobs can limit concurrent runs, and this lab runs one at a time.",
+    "Late changes: a change stamped before the watermark but written after the last run is missed by any watermark on modified_at. The exercise data has none."
+  ],
+  "validation": [
+    {"kind": "result_matches", "table": "silver.orders", "data": "practice", "weight": 2, "required": true},
+    {"kind": "result_matches", "table": "ops.watermark", "data": "practice", "weight": 1, "required": true,
+     "fail": "ops.watermark doesn't hold the latest change you loaded. Move high_water to the max modified_at of the rows you merged."},
+    {"kind": "result_matches", "table": "silver.orders", "data": "hidden", "weight": 2, "required": true},
+    {"kind": "result_matches", "table": "ops.watermark", "data": "hidden", "weight": 1, "required": true},
+    {"kind": "table_shape", "table": "silver.orders", "unique": ["order_id"], "not_null": ["order_id", "modified_at"],
+     "weight": 1, "required": true},
+    {"kind": "idempotent", "table": "silver.orders", "weight": 1, "required": true,
+     "fail": "Running the job again changed silver.orders. Merge by key instead of appending, and read only changes after the watermark."},
+    {"kind": "idempotent", "table": "ops.watermark", "weight": 1, "required": true,
+     "fail": "Running the job again changed ops.watermark. When no new change arrived, leave high_water as it is."}
+  ],
+  "hints": [
+    "Filter on F.col(\"modified_at\") > F.lit(high_water). Use >, not >=: the change at high_water was loaded last time.",
+    "Compare the full timestamp. A filter on the date alone skips the rest of the watermark's day.",
+    "Order 104 changed twice. F.row_number() over Window.partitionBy(\"order_id\").orderBy(F.col(\"modified_at\").desc()) = 1 keeps the latest.",
+    "DeltaTable.forName(spark, \"silver.orders\").alias(\"t\").merge(latest.alias(\"s\"), \"t.order_id = s.order_id\").whenMatchedUpdateAll().whenNotMatchedInsertAll().execute()",
+    "latest.agg(F.max(\"modified_at\")).first()[0] is None when nothing arrived: only overwrite ops.watermark when it isn't."
+  ],
+  "explanation": "An incremental load reads only the source rows changed since the last run, using a watermark saved by that run. The filter is strictly after the watermark, on the whole timestamp, because the change at the watermark was already loaded and a day-only filter skips the rest of that day. Several changes to one order can arrive between runs, so keep each order's latest one: Delta refuses a MERGE when several source rows match one target row, and for a new order both would be inserted. The MERGE updates existing orders and inserts new ones by key, so orders bronze no longer keeps stay in silver, which a full reload would drop. Finally the watermark moves to the latest change loaded, and stays put when nothing arrived, so a rerun reads nothing and changes nothing.",
+  "troubleshooting": [
+    "Order 101 is in silver twice: the job appends; MERGE by order_id instead.",
+    "Order 100 disappeared: the job rebuilds silver from bronze, which no longer keeps that order.",
+    "Order 104 is in silver twice: both of its changes reached the MERGE; keep the latest per order first.",
+    "Orders 101 and 103 didn't change: the filter compares dates, so it skips the rest of the watermark's day.",
+    "The watermark is wrong: it should be the max modified_at of the rows loaded, not the min, and it must be saved."
+  ],
+  "remediation": ["https://docs.databricks.com/aws/en/sql/language-manual/delta-merge-into"],
+  "reset": "Reset rebuilds the three tables from setup.sql and puts the starter back.",
+  "cleanup": "Everything lives in this exercise's folder on this PC; Reset or removing the exercise deletes it. Nothing is created in any workspace."
+}

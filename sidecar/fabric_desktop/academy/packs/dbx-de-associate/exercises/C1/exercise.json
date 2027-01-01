@@ -1,0 +1,316 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "C1",
+  "version": 1,
+  "status": "draft",
+  "title": "Capstone: retail lakehouse, bronze to gold from arriving order files",
+  "objectives": [
+    "2.1",
+    "2.3",
+    "3.1",
+    "3.4",
+    "3.6",
+    "3.7"
+  ],
+  "objective_text": "Build a small medallion pipeline end to end: ingest arriving JSON files into bronze incrementally while the source adds a field, clean and MERGE each order's latest record into silver, send records that break quality rules to a quarantine table, build gold tables and a view for BI, and prove with reconciliation checks that no order or sale was lost, so that a rerun changes nothing.",
+  "scenario": "A shop's tills drop order files into a landing folder during the day. Files are sent twice, orders are corrected or cancelled days later, a correction can arrive after a newer one, and some records are broken. Last week the tills started sending a new field, channel, and the BI team wants sales by channel. Finance wants proof that every order in bronze is accounted for and that gold adds up to silver.",
+  "prerequisites": [
+    "E06",
+    "E07",
+    "E11",
+    "E19",
+    "E24",
+    "E26",
+    "E28",
+    "E31"
+  ],
+  "difficulty": 3,
+  "level": "Advanced",
+  "minutes": 180,
+  "mode": "challenge",
+  "class": "local_verified",
+  "adapter": "pyspark_lab",
+  "engine_label": "DuckDB's PySpark API on this PC (not Apache Spark), with streams run as availableNow and MERGE run by delta-rs",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.py",
+  "datasets": [
+    {
+      "name": "landing.order_drops",
+      "rows": 16,
+      "size": "small",
+      "seeded": "fixed values in setup.sql; the starter's deliver step writes them as JSON files in Files/landing/orders"
+    },
+    {
+      "name": "bronze.orders",
+      "rows": 4,
+      "size": "small",
+      "seeded": "fixed values in setup.sql: day 1, landed before channel existed"
+    },
+    {
+      "name": "silver.orders",
+      "rows": 3,
+      "size": "small",
+      "seeded": "fixed values in setup.sql: day 1, cleaned"
+    },
+    {
+      "name": "bronze.products",
+      "rows": 3,
+      "size": "small",
+      "seeded": "fixed values in setup.sql"
+    }
+  ],
+  "parity": null,
+  "starting_environment": "bronze.orders with day 1 (no channel column), silver.orders with day 1 cleaned, bronze.products, landing.order_drops with the files the tills will send, and a starter answer.py that delivers files twice and runs a bronze stream that ignores channel.",
+  "required": [
+    "bronze.orders: append only the files that arrived since the last run, with a stream that uses trigger(availableNow=True) and the same checkpoint folder every run. Keep every field as text, and add the new channel field to bronze.orders (files sent before it have NULL).",
+    "Each order's latest record is the one with the latest updated_at, whatever order the files arrived in. Repeated records count once.",
+    "Clean that record: order_id, customer_id and qty as INT, product_id trimmed and upper case, unit_price as DECIMAL(10,2), order_ts from 'yyyy-MM-dd HH:mm:ss' or 'dd/MM/yyyy HH:mm', status trimmed and lower case, channel trimmed and lower case or 'unknown' when missing, updated_at as a timestamp. A value that can't be read becomes NULL.",
+    "Quality rules, first broken rule wins: 'missing customer_id' (NULL or blank), 'bad qty' (NULL or not above 0), 'bad unit_price' (NULL or below 0), 'bad order_ts' (NULL).",
+    "silver.orders_quarantine has order_id, updated_at and reason for each order whose latest record breaks a rule.",
+    "MERGE into silver.orders (columns order_id, customer_id, product_id, qty, unit_price, order_ts, status, channel, updated_at): insert or update orders whose latest record breaks no rule and isn't cancelled, and delete orders whose latest record breaks a rule or is cancelled.",
+    "gold.daily_sales per order_date (the date of order_ts) and channel: orders, customers (distinct), units (sum of qty), revenue (sum of qty * unit_price) as DECIMAL(12,2), and avg_order_value (the mean of qty * unit_price, rounded to 2 places) as DECIMAL(12,2). orders, customers and units are BIGINT.",
+    "gold.sales_for_bi, the BI view's rows: one row per silver order with order_id, order_date, channel, product_name, category, qty and revenue (DECIMAL(12,2)); product_name and category are 'Unknown' for a product that isn't in bronze.products.",
+    "ops.reconciliation has check, expected, actual (both DECIMAL(18,2)) and ok (expected = actual) for four checks: 'orders accounted for' (distinct orders in bronze; silver + quarantine + cancelled orders), 'units in gold.daily_sales' (silver; gold), 'revenue in gold.daily_sales' (silver; gold) and 'revenue in gold.sales_for_bi' (silver; the view)."
+  ],
+  "expected": {
+    "description": "The six tables as listed under required, after the starter's two runs, on the practice files and on files you haven't seen. On the practice data silver.orders has 7 orders, the quarantine 7 and one order is cancelled, so 'orders accounted for' is 15 and 15."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "table": "bronze.orders",
+      "data": "practice",
+      "weight": 1,
+      "required": true,
+      "pass": "bronze.orders holds each file's records once, channel included.",
+      "fail": "bronze.orders isn't right: check that channel is kept and that no file is loaded twice."
+    },
+    {
+      "kind": "result_matches",
+      "table": "bronze.orders",
+      "data": "hidden",
+      "weight": 1,
+      "required": true,
+      "pass": "bronze.orders is right on files you haven't seen.",
+      "fail": "On other files bronze.orders is wrong: the new field can first appear in a later arrival."
+    },
+    {
+      "kind": "table_shape",
+      "table": "bronze.orders",
+      "weight": 1,
+      "required": true,
+      "columns": {
+        "order_id": "VARCHAR",
+        "qty": "VARCHAR",
+        "unit_price": "VARCHAR",
+        "order_ts": "VARCHAR",
+        "channel": "VARCHAR"
+      },
+      "not_null": [
+        "order_id"
+      ],
+      "pass": "bronze.orders keeps the raw values as text and has channel.",
+      "fail": "bronze.orders' columns are off: see the detail."
+    },
+    {
+      "kind": "result_matches",
+      "table": "silver.orders",
+      "data": "practice",
+      "weight": 2,
+      "required": true,
+      "pass": "silver.orders holds the latest clean record of each good order.",
+      "fail": "silver.orders isn't right: which record of an order wins, how is each value cleaned, and which orders leave silver?"
+    },
+    {
+      "kind": "result_matches",
+      "table": "silver.orders",
+      "data": "hidden",
+      "weight": 2,
+      "required": true,
+      "pass": "silver.orders is right on files you haven't seen.",
+      "fail": "On other files silver.orders is wrong: a correction can also make a quarantined order good."
+    },
+    {
+      "kind": "table_shape",
+      "table": "silver.orders",
+      "weight": 1,
+      "required": true,
+      "columns": {
+        "order_id": "INTEGER",
+        "customer_id": "INTEGER",
+        "product_id": "VARCHAR",
+        "qty": "INTEGER",
+        "unit_price": "DECIMAL(10,2)",
+        "order_ts": "TIMESTAMP",
+        "status": "VARCHAR",
+        "channel": "VARCHAR",
+        "updated_at": "TIMESTAMP"
+      },
+      "unique": [
+        "order_id"
+      ],
+      "not_null": [
+        "order_id",
+        "customer_id",
+        "qty",
+        "unit_price",
+        "order_ts",
+        "channel"
+      ],
+      "pass": "silver.orders has one row per order, with typed, non-empty values.",
+      "fail": "silver.orders' types or keys are off: see the detail."
+    },
+    {
+      "kind": "result_matches",
+      "table": "silver.orders_quarantine",
+      "data": "practice",
+      "weight": 2,
+      "required": true,
+      "pass": "Every order that breaks a rule is in the quarantine with the right reason.",
+      "fail": "silver.orders_quarantine isn't right: judge each order by its latest record, take the first rule it breaks, and remember NULL."
+    },
+    {
+      "kind": "result_matches",
+      "table": "silver.orders_quarantine",
+      "data": "hidden",
+      "weight": 2,
+      "required": true,
+      "pass": "The quarantine is right on files you haven't seen.",
+      "fail": "On other files the quarantine is wrong: an order leaves it when a correction fixes it."
+    },
+    {
+      "kind": "result_matches",
+      "table": "gold.daily_sales",
+      "data": "practice",
+      "weight": 1,
+      "required": true,
+      "pass": "gold.daily_sales has the right figures per day and channel.",
+      "fail": "gold.daily_sales isn't right: check how customers and the average are counted."
+    },
+    {
+      "kind": "result_matches",
+      "table": "gold.daily_sales",
+      "data": "hidden",
+      "weight": 1,
+      "required": true,
+      "pass": "gold.daily_sales is right on files you haven't seen.",
+      "fail": "On other files gold.daily_sales is wrong."
+    },
+    {
+      "kind": "table_shape",
+      "table": "gold.daily_sales",
+      "weight": 1,
+      "required": true,
+      "columns": {
+        "order_date": "DATE",
+        "channel": "VARCHAR",
+        "orders": "BIGINT",
+        "customers": "BIGINT",
+        "units": "BIGINT",
+        "revenue": "DECIMAL(12,2)",
+        "avg_order_value": "DECIMAL(12,2)"
+      },
+      "unique": [
+        "order_date",
+        "channel"
+      ],
+      "pass": "gold.daily_sales has one row per day and channel, with the types BI expects.",
+      "fail": "gold.daily_sales' types or keys are off: see the detail."
+    },
+    {
+      "kind": "result_matches",
+      "table": "gold.sales_for_bi",
+      "data": "practice",
+      "weight": 1,
+      "required": true,
+      "pass": "The BI view's rows are right, unknown products included.",
+      "fail": "gold.sales_for_bi isn't right: every silver order belongs in it, even when its product isn't in bronze.products."
+    },
+    {
+      "kind": "result_matches",
+      "table": "ops.reconciliation",
+      "data": "practice",
+      "weight": 1,
+      "required": true,
+      "pass": "The reconciliation balances: every order is accounted for and gold adds up to silver.",
+      "fail": "ops.reconciliation isn't right: count orders, not records, and compare gold with silver."
+    },
+    {
+      "kind": "result_matches",
+      "table": "ops.reconciliation",
+      "data": "hidden",
+      "weight": 1,
+      "required": true,
+      "pass": "The reconciliation balances on files you haven't seen.",
+      "fail": "On other files ops.reconciliation is wrong or doesn't balance."
+    },
+    {
+      "kind": "idempotent",
+      "table": "bronze.orders",
+      "weight": 1,
+      "required": true,
+      "pass": "Running the job again loads no file twice.",
+      "fail": "A second run loaded files again. Keep checkpointLocation the same folder on every run."
+    },
+    {
+      "kind": "idempotent",
+      "table": "gold.daily_sales",
+      "weight": 1,
+      "required": true,
+      "pass": "Running the job again leaves gold as it was.",
+      "fail": "A second run changed gold.daily_sales."
+    }
+  ],
+  "verifies": [
+    "After the job's two runs, the six tables hold the right rows on the practice files and on files you haven't seen, on this PC: bronze with the new field, silver after the MERGE, the quarantine with its reasons, the gold table, the BI view's rows and the reconciliation.",
+    "silver.orders has one typed row per order, gold.daily_sales has the types BI expects, and running the whole job again changes neither bronze nor gold."
+  ],
+  "does_not_verify": [
+    "It doesn't run Auto Loader (format cloudFiles), a schema location, schemaEvolutionMode or the rescued data column: Auto Loader can't run on this PC. Here a plain file stream with a schema you give stands in for it, and Delta's mergeSchema does the schema change on the write. E10, E11 and E12 cover Auto Loader's options.",
+    "It can't keep a view on this PC, so gold.sales_for_bi is saved as a table holding the rows the view would return. On Databricks you create it with CREATE VIEW. When to choose a view, table or materialized view is E28.",
+    "It doesn't run on Apache Spark or in a Databricks workspace, with Unity Catalog, a job or a schedule: the starter plays the two scheduled runs in one script.",
+    "How you build each table: the grading checks the tables, so rebuilding silver from all of bronze passes if it gives the same rows."
+  ],
+  "hints": [
+    "Stage 1: give readStream a StructType with every field as StringType, channel included, and add .option(\"mergeSchema\", \"true\") to the writeStream so the append can add the column bronze.orders doesn't have yet.",
+    "Stage 2: dropDuplicates() removes records sent twice. Then rank each order's records with row_number() over a window partitioned by order_id, ordered by updated_at descending, and keep rank 1.",
+    "Clean with F.expr(\"try_cast(trim(qty) AS INT)\") and F.expr(\"try_to_timestamp(order_ts, 'dd/MM/yyyy HH:mm')\"): both give NULL for a value they can't read. coalesce the two timestamp formats.",
+    "Stage 3: one when() chain gives the reason, NULL when no rule is broken. Test qty for NULL yourself: a comparison with NULL is neither true nor false.",
+    "The MERGE source is every order's latest record with a flag for keep (no reason and not cancelled). Put whenMatchedDelete(condition=\"NOT s.keep\") before the update, and insert only when s.keep.",
+    "Stage 4: groupBy(to_date(order_ts), channel) with count, countDistinct, sum and avg. For the view's rows, join silver to bronze.products with a left join and coalesce the missing names to 'Unknown'.",
+    "Stage 5: count distinct order_id in bronze. An order is in exactly one of silver, the quarantine or the cancelled orders."
+  ],
+  "explanation": "Bronze keeps what the tills sent, as text, so nothing is lost before you decide how to read it. The stream with availableNow and a fixed checkpoint takes only new files on each run, so the job can run on a schedule and a rerun loads nothing twice. When the source adds a field, Delta's schema enforcement rejects an append with a column the table doesn't have; mergeSchema adds it at the end and older rows get NULL, which silver turns into 'unknown'. Silver works on each order's latest record by updated_at, not by arrival, because a correction can arrive late. try_cast and try_to_timestamp turn unreadable values into NULL instead of failing the job, and the quality rules then send those orders to the quarantine with a reason, so a broken record is kept and explained rather than dropped. The MERGE applies all of it in one commit: it inserts and updates good orders and deletes orders that were cancelled or that a correction broke, and with one source row per order it gives the same table on every rerun. Gold is rebuilt from silver: an aggregate table for dashboards and a view for BI that keeps every order, even for a product that isn't in the product list. The reconciliation is the proof: every distinct order in bronze is in silver, the quarantine or the cancelled orders, and gold's units and revenue add up to silver's.",
+  "troubleshooting": [
+    "bronze.orders has no channel column: the stream's schema doesn't list it. Add it, and mergeSchema to the write.",
+    "The run fails writing bronze.orders with a schema mismatch: the data has channel and the table doesn't. Add .option(\"mergeSchema\", \"true\") to the writeStream.",
+    "bronze.orders has the first arrival's records twice: the checkpoint folder changed between runs.",
+    "Order 1002 still has qty 1, or 1008 has qty 3: rank by updated_at descending, not by arrival.",
+    "Orders 1006, 1011 and 1014 are in the quarantine as 'bad order_ts': parse the dd/MM/yyyy HH:mm format too.",
+    "Order 1015 is in silver with no qty: the qty rule needs an explicit NULL test.",
+    "Order 1003 is still in silver: the MERGE needs a delete clause for cancelled and broken orders.",
+    "Order 1006 is missing from gold.sales_for_bi: an inner join dropped product P4."
+  ],
+  "remediation": [
+    "https://docs.databricks.com/aws/en/delta/update-schema",
+    "https://docs.databricks.com/aws/en/tables/schema-enforcement",
+    "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/schema",
+    "https://docs.databricks.com/aws/en/sql/language-manual/functions/try_to_timestamp",
+    "https://docs.databricks.com/aws/en/sql/language-manual/delta-merge-into",
+    "https://docs.databricks.com/aws/en/views/"
+  ],
+  "reset": "Reset rebuilds bronze, silver.orders and landing.order_drops from setup.sql, removes the landing files, the checkpoint and the tables your runs made, and puts the starter back.",
+  "cleanup": "Everything lives in this exercise's folder on this PC; Reset or removing the exercise deletes it. Nothing is created in any workspace.",
+  "mistakes": [
+    "Reading new files with the old schema, so a new field is silently dropped.",
+    "Taking the first record of an order, or the last to arrive, instead of the one with the latest updated_at.",
+    "Writing a quality rule as a plain comparison, so a NULL value breaks no rule.",
+    "Joining a fact to a dimension with an inner join, so sales for an unknown product disappear from BI."
+  ],
+  "review_notes": [
+    "LOCAL VERIFIED on DuckDB's PySpark API with delta-rs; the shop data is synthetic and the same every time. Hidden data: grading/C1/hidden.sql, another set of files where channel first appears in the second arrival.",
+    "Objective 2.3 is practised on the write side only (schema enforcement and mergeSchema); Auto Loader itself is SIMULATED in E10 to E12 and named in does_not_verify.",
+    "Docs facts used (2026-12-27): update-schema (mergeSchema for batch and streaming writes; new columns go at the end; existing rows get NULL), schema-enforcement (inserted columns must exist in the target table), try_to_timestamp (NULL when the string can't be parsed; to_timestamp raises), views (a view stores no data and computes on query; a materialized view stores results and refreshes). Auto Loader, MERGE, availableNow, try_cast, quarantine and aggregate facts are the ones already checked for E05, E06, E07, E11, E24, E26, E31 and E33."
+  ]
+}

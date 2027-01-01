@@ -1,0 +1,62 @@
+{
+  "_about": "A model of a COPY INTO statement and four of its runs. statement holds the statement's clauses; leave out a clause you don't need. For each run, list the files COPY INTO loads in that run and the rows it adds; the folder and row counts are in landing.",
+  "landing": {
+    "folder": "s3://kf-landing/orders/",
+    "files": {
+      "orders_001.csv": "120 rows, arrived before run 1",
+      "orders_002.csv": "80 rows, arrived before run 1",
+      "orders_003.csv": "150 rows, arrived before run 3",
+      "orders_004.csv": "90 rows, arrived before run 4",
+      "orders_005.csv": "60 rows, arrived before run 4",
+      "README.txt": "a note from the vendor, arrived before run 4"
+    },
+    "format": "CSV files with a header row. The vendor also drops other files, such as README.txt, in the same folder."
+  },
+  "statement": {
+    "target_table": "main.bronze.orders",
+    "source": "s3://kf-landing/orders/",
+    "fileformat": "CSV",
+    "pattern": "*.csv",
+    "format_options": {
+      "header": "true"
+    },
+    "copy_options": {
+      "force": "true"
+    }
+  },
+  "runs": [
+    {
+      "run": 1,
+      "note": "The first nightly run.",
+      "files_loaded": [
+        "orders_001.csv",
+        "orders_002.csv"
+      ],
+      "rows_added": 200
+    },
+    {
+      "run": 2,
+      "note": "The job is rerun by hand the same night, with no new files.",
+      "files_loaded": [],
+      "rows_added": 0
+    },
+    {
+      "run": 3,
+      "note": "The next night.",
+      "files_loaded": [
+        "orders_003.csv"
+      ],
+      "rows_added": 150
+    },
+    {
+      "run": 4,
+      "note": "The night after.",
+      "files_loaded": [
+        "orders_004.csv",
+        "orders_005.csv"
+      ],
+      "rows_added": 150
+    }
+  ],
+  "total_rows_in_table": 500
+}

@@ -18,8 +18,8 @@
       "thread": "Local engine B",
       "workstream": "local-exec",
       "blocks": [{"first": "WR-190", "last": "WR-199"}, {"first": "WR-1050", "last": "WR-1059"}, {"first": "WR-1310", "last": "WR-1319"}],
-      "next": "WR-1310",
-      "note": "WR-190 to WR-199 inside Local engine's WR-100 to WR-199 block, all used (WR-199 = #4035). WR-1050 to WR-1059 granted by the Orchestrator 12-19; WR-1050 = window aggregate with FILTER refused. WR-1051 = PySpark functions DuckDB's Spark API lacks (#4077), WR-1052 = #4081, WR-1053 = higher-order F functions with Python lambdas, WR-1054 = more F wrappers and SQL-path value fixes. WR-1053 = #4132. WR-1055 to WR-1059 = fuzz round 8 DataFrame findings (D1, D4 with D5, D3, D9, D6). WR-1310 to WR-1319 granted 12-27 for the rest of round 8's DataFrame list."
+      "next": "WR-1317",
+      "note": "WR-190 to WR-199 inside Local engine's WR-100 to WR-199 block, all used (WR-199 = #4035). WR-1050 to WR-1059 granted by the Orchestrator 12-19; WR-1050 = window aggregate with FILTER refused; WR-1051 = PySpark functions DuckDB's Spark API lacks (#4077); WR-1052 = F.from_json, schema_of_json, from_csv (#4081); WR-1053 = higher-order functions over a Python lambda (#4132); WR-1054 = more F functions and Spark 4.0 SQL fixes; WR-1055 to WR-1059 and WR-1310 to WR-1316 = DataFrame wrong answers found by fuzz round 8 (window F.desc order, fillna/replace types, pivot NULL cells, explode(sequence) counting down, timestamp casts to numbers, DuckDB 1.5's own F functions, semi and anti join columns, soundex, substring with a negative length, date plus an interval, infinity and epoch text, F.to_json NULL fields). WR-1310 to WR-1319 granted by the Orchestrator 12-27."
     },
     {
       "key": "notebook-parity",
@@ -44,8 +44,8 @@
       "thread": "Speed up warehouse development",
       "workstream": "fabric",
       "blocks": [{"first": "WR-740", "last": "WR-749"}, {"first": "WR-1030", "last": "WR-1039"}, {"first": "WR-1163", "last": "WR-1163"}, {"first": "WR-1330", "last": "WR-1339"}],
-      "next": "WR-1331",
-      "note": "An extra Warehouse lane (Chris's card 2026-12-03 23:45Z), inside Warehouse's WR-700 to WR-749 block. WR-740 DATETIME2FROMPARTS and SMALLDATETIMEFROMPARTS, WR-741 ISDATE, WR-742 SOUNDEX (DIFFERENCE refused with its reason), WR-743 DATE_BUCKET, WR-744 date parts and the current time, WR-745 window functions, WR-746 grouping and totals, WR-747 math functions, GREATEST and LEAST, WR-748 statements and operators, WR-749 APPROX_COUNT_DISTINCT and NEWID. WR-1030 the string functions (block granted by the Orchestrator 2026-12-19), WR-1031 DELETE with a second FROM refused, as a warehouse does. WR-1030 = #4083, WR-1031 = #4066, WR-1032 = #4116 (HASHBYTES), WR-1163 = a fuzz round 7 finding (branch -wr1163, opens after #4083). WR-1034 = #4148 (DELETE with a bracketed TOP alias is refused). WR-1035 to WR-1039 = fuzz round 8 T-SQL answers (integer division, ABS, % and COALESCE types, text to DECIMAL, float overflow, CEILING, FLOOR, ROUND and CAST to INT). WR-1330 to WR-1339 granted 12-27; WR-1330 = exact decimal arithmetic past 38 digits."
+      "next": "WR-1333",
+      "note": "An extra Warehouse lane (Chris's card 2026-12-03 23:45Z), inside Warehouse's WR-700 to WR-749 block. WR-740 DATETIME2FROMPARTS and SMALLDATETIMEFROMPARTS, WR-741 ISDATE, WR-742 SOUNDEX (DIFFERENCE refused with its reason), WR-743 DATE_BUCKET, WR-744 date parts and the current time, WR-745 window functions, WR-746 grouping and totals, WR-747 math functions, GREATEST and LEAST, WR-748 statements and operators, WR-749 APPROX_COUNT_DISTINCT and NEWID. WR-1030 the string functions (block granted by the Orchestrator 2026-12-19), WR-1031 DELETE with a second FROM refused, as a warehouse does. WR-1030 = #4083, WR-1031 = #4066, WR-1032 = #4116 (HASHBYTES), WR-1163 = a fuzz round 7 finding (branch -wr1163, opens after #4083). WR-1034 = #4148 (DELETE with a bracketed TOP alias is refused). WR-1035 to WR-1039 = fuzz round 8 T-SQL answers (integer division, ABS, % and COALESCE types, text to DECIMAL, float overflow, CEILING, FLOOR, ROUND and CAST to INT). WR-1330 to WR-1339 granted 12-27; WR-1330 = exact decimal arithmetic past 38 digits, WR-1331 = nested ROUND read once, WR-1332 = a float past real's range cast to REAL gives 8115."
     },
     {
       "key": "sql-translator",

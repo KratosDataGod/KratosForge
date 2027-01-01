@@ -1,0 +1,143 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "job.json",
+  "reset": "Reset puts the original job.json back.",
+  "id": "E34",
+  "title": "A first job: notebook, SQL and pipeline tasks with depends_on",
+  "objectives": [
+    "4.2"
+  ],
+  "mode": "guided",
+  "minutes": 25,
+  "prerequisites": [],
+  "objective_text": "Configure common tasks, such as notebook, SQL query and pipeline tasks, and their dependencies in a Lakeflow Jobs task graph.",
+  "scenario": "The orders team built a three-task job in a hurry: a notebook ingests the day's orders, a pipeline refreshes the silver tables and a SQL file builds the KPIs. All three start at once, the notebook path is wrong, the SQL task has nowhere to run and the pipeline recomputes everything every night. Fix the job definition.",
+  "engine_label": "A model of a Lakeflow Jobs job definition, checked on this PC",
+  "verifies": [
+    "Your job definition gives each task what it needs (an absolute notebook path, a warehouse ID, an incremental pipeline refresh), chains the tasks with depends_on and emails the team on failure, in the shape the Jobs API uses, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the job runs or saves: no workspace, cluster or warehouse is used here, the notebooks, queries and pipelines it names don't exist on this PC, and only the fields this exercise is about are checked.",
+    "Run if conditions other than the default, All succeeded, and other task types such as dashboard tasks."
+  ],
+  "expected": {
+    "description": "ingest_orders has notebook_path /Workspace/Shared/orders/ingest_orders; refresh_silver depends on ingest_orders with full_refresh false; build_kpis depends on refresh_silver and has warehouse_id 8e2a4b6c1d3f5a7e; on_failure lists data-team@example.com."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "Each task has what it needs to run: an absolute notebook path, a warehouse, an incremental refresh.",
+      "fail": "A task isn't set up the way it needs to run.",
+      "rules": [
+        {
+          "path": "tasks",
+          "count": 3,
+          "why": "The job has three tasks: ingest_orders, refresh_silver and build_kpis."
+        },
+        {
+          "path": "tasks",
+          "count": 1,
+          "where": {
+            "task_key": "ingest_orders",
+            "notebook_task": {
+              "notebook_path": "/Workspace/Shared/orders/ingest_orders",
+              "source": "WORKSPACE"
+            }
+          },
+          "why": "A workspace notebook's notebook_path must be absolute and begin with a slash."
+        },
+        {
+          "path": "tasks",
+          "count": 1,
+          "where": {
+            "task_key": "build_kpis",
+            "sql_task": {
+              "warehouse_id": "8e2a4b6c1d3f5a7e",
+              "file": {
+                "path": "/Workspace/Shared/orders/build_kpis.sql",
+                "source": "WORKSPACE"
+              }
+            }
+          },
+          "why": "A SQL task needs warehouse_id, the SQL warehouse that runs the file. Add warehouse_id next to file."
+        },
+        {
+          "path": "tasks",
+          "count": 0,
+          "where": {
+            "task_key": "refresh_silver",
+            "pipeline_task": {
+              "pipeline_id": "3f7a1c2e-8b4d-4e6f-9a01-2c5d7e9b4f10",
+              "full_refresh": true
+            }
+          },
+          "why": "full_refresh true recomputes every dataset in the pipeline. Set it to false, or leave it out, so only new data is processed."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The tasks run one after the other: ingest, then the pipeline, then the KPIs.",
+      "fail": "A task can start before the task it needs has finished.",
+      "rules": [
+        {
+          "path": "tasks",
+          "count": 1,
+          "where": {
+            "task_key": "refresh_silver",
+            "depends_on": [
+              {
+                "task_key": "ingest_orders"
+              }
+            ]
+          },
+          "why": "Tasks with no depends_on start together. refresh_silver must wait for ingest_orders."
+        },
+        {
+          "path": "tasks",
+          "count": 1,
+          "where": {
+            "task_key": "build_kpis",
+            "depends_on": [
+              {
+                "task_key": "refresh_silver"
+              }
+            ]
+          },
+          "why": "build_kpis reads the silver tables, so it must wait for refresh_silver, not only for ingest_orders."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The data team is told when a run fails.",
+      "fail": "Nobody hears about a failed run.",
+      "rules": [
+        {
+          "path": "email_notifications.on_failure",
+          "contains": "data-team@example.com",
+          "why": "email_notifications.on_failure lists who gets an email when a run fails. An empty list sends nothing."
+        }
+      ]
+    }
+  ],
+  "explanation": "A job is a graph of tasks. Each task names one task type and that type's settings: a notebook task needs the notebook's path, absolute for a workspace notebook; a SQL task needs a warehouse_id and the file, query, alert or dashboard to run; a pipeline task needs the pipeline_id, and full_refresh true recomputes every dataset, so leave it false for a nightly incremental run. depends_on draws the edges: Databricks runs upstream tasks first and runs as many tasks in parallel as it can, so a task with no depends_on starts straight away. With the default Run if, All succeeded, a downstream task runs only when everything it depends on succeeded. email_notifications.on_failure lists who is emailed when a run fails.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/dev-tools/bundles/job-task-types",
+    "https://docs.databricks.com/aws/en/jobs/run-if",
+    "https://docs.databricks.com/api/jobs/v2/create-job"
+  ],
+  "hints": [
+    "Start with the order: which task must finish before refresh_silver can start? Add a depends_on list with that task_key.",
+    "build_kpis reads what the pipeline writes. Which task should it depend on?",
+    "notebook_path for a workspace notebook begins with a slash: copy it from the needs block.",
+    "A SQL task needs warehouse_id next to file. full_refresh true recomputes everything; nightly runs want false."
+  ]
+}

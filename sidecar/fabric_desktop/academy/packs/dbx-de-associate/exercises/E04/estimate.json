@@ -1,0 +1,35 @@
+{
+  "_about": "A cost estimate for one nightly job on three compute choices. The rates in given are made up for this exercise; real prices depend on your cloud, region, plan and SKU, and are on the Databricks pricing page. Fill every null in estimates with a number in US dollars or hours (round money to cents), and set cheapest to the key of the cheapest choice.",
+  "given": {
+    "job_runtime_hours": 2,
+    "classic_cluster_dbu_per_hour": 10,
+    "classic_cloud_vm_cost_per_hour_usd": 4.0,
+    "jobs_compute_price_per_dbu_usd": 0.2,
+    "all_purpose_price_per_dbu_usd": 0.5,
+    "all_purpose_auto_termination_minutes": 60,
+    "all_purpose_note": "Today an engineer starts an all-purpose cluster at 01:00 and runs the job on it by hand. Nobody stops it afterwards, so it runs idle until auto-termination.",
+    "jobs_compute_note": "Classic jobs compute is created for the run and terminates when the job completes. Ignore start-up time.",
+    "serverless_dbus_per_run": 30,
+    "serverless_price_per_dbu_usd": 0.35,
+    "serverless_note": "The DBUs per run come from the billing system table (system.billing.usage) for a representative run. Serverless runs in Databricks' serverless compute plane, so in this scenario there's no cloud VM line for it in your own cloud bill.",
+    "nights_per_month": 30
+  },
+  "estimates": {
+    "jobs_compute": {
+      "billed_hours": null,
+      "nightly_cost_usd": null,
+      "monthly_cost_usd": null
+    },
+    "all_purpose": {
+      "billed_hours": null,
+      "idle_hours": null,
+      "nightly_cost_usd": null,
+      "monthly_cost_usd": null
+    },
+    "serverless": {
+      "nightly_cost_usd": null,
+      "monthly_cost_usd": null
+    },
+    "cheapest": null
+  }
+}

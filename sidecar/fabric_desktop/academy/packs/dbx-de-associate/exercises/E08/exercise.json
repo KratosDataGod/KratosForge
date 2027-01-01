@@ -1,0 +1,159 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "copy_into.json",
+  "reset": "Reset puts the original copy_into.json back.",
+  "id": "E08",
+  "title": "COPY INTO three batches; a rerun loads nothing twice",
+  "objectives": [
+    "2.2"
+  ],
+  "mode": "guided",
+  "minutes": 20,
+  "difficulty": 1,
+  "prerequisites": [],
+  "objective_text": "Use the COPY INTO command to incrementally load files from cloud object storage into Unity Catalog-governed tables.",
+  "scenario": "Order files land in s3://kf-landing/orders/ in batches, and a nightly job loads them into main.bronze.orders with COPY INTO. A colleague's draft sets force to true \"to make sure everything loads\", and last week someone reran the job by hand after a timeout. Finish the statement so each file loads once, then predict what four runs load.",
+  "engine_label": "A model of a COPY INTO statement and its runs, checked on this PC",
+  "verifies": [
+    "Your COPY INTO statement reads the CSV files with their header, picks only the order files with PATTERN and keeps idempotency on, and your run-by-run prediction loads each file exactly once, as the COPY INTO reference describes, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the statement runs: no Databricks SQL warehouse or cluster is used, and no files are read.",
+    "Access to the storage location: credentials, external locations and Unity Catalog grants.",
+    "Schema evolution and other format options; E09 covers those."
+  ],
+  "expected": {
+    "description": "fileformat CSV, pattern *.csv (or orders_*.csv), header true, no force. Run 1 loads orders_001 and orders_002 (200 rows), run 2 loads nothing, run 3 loads orders_003 (150), run 4 loads orders_004 and orders_005 (150); 500 rows in all."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "The statement reads the order files as CSV with their header.",
+      "fail": "The statement doesn't read the files the way they are.",
+      "rules": [
+        {
+          "path": "statement.fileformat",
+          "equals": "CSV",
+          "why": "FILEFORMAT names the source format: one of CSV, JSON, AVRO, ORC, PARQUET, TEXT or BINARYFILE."
+        },
+        {
+          "path": "statement.format_options.header",
+          "one_of": [
+            "true",
+            true
+          ],
+          "why": "FORMAT_OPTIONS go to the Spark reader for the format; the files have a header row."
+        },
+        {
+          "path": "statement.pattern",
+          "one_of": [
+            "*.csv",
+            "orders_*.csv"
+          ],
+          "why": "PATTERN is a glob that picks the files to load, so README.txt isn't read as CSV."
+        },
+        {
+          "path": "statement.files",
+          "absent": true,
+          "why": "FILES lists file names (up to 1000) and can't be used with PATTERN. A fixed list also wouldn't pick up tomorrow's files."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Idempotency is on: files already loaded are skipped.",
+      "fail": "This statement would load files again.",
+      "rules": [
+        {
+          "path": "statement.copy_options.force",
+          "absent": true,
+          "why": "With force set to true, idempotency is disabled and files load whether or not they were loaded before. Leave it out; the default keeps idempotency."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Your runs load each file exactly once.",
+      "fail": "Your prediction loads a file twice, misses one, or reads a file the pattern leaves out.",
+      "rules": [
+        {
+          "path": "runs.0.files_loaded",
+          "count": 2
+        },
+        {
+          "path": "runs.0.files_loaded",
+          "contains": "orders_001.csv"
+        },
+        {
+          "path": "runs.0.files_loaded",
+          "contains": "orders_002.csv"
+        },
+        {
+          "path": "runs.0.rows_added",
+          "equals": 200
+        },
+        {
+          "path": "runs.1.files_loaded",
+          "count": 0,
+          "why": "COPY INTO is retryable and idempotent: files in the source that were already loaded are skipped."
+        },
+        {
+          "path": "runs.1.rows_added",
+          "equals": 0
+        },
+        {
+          "path": "runs.2.files_loaded",
+          "count": 1,
+          "why": "Each run loads only the files it hasn't loaded before."
+        },
+        {
+          "path": "runs.2.files_loaded",
+          "contains": "orders_003.csv"
+        },
+        {
+          "path": "runs.2.rows_added",
+          "equals": 150
+        },
+        {
+          "path": "runs.3.files_loaded",
+          "count": 2,
+          "why": "README.txt doesn't match the pattern, so it isn't loaded."
+        },
+        {
+          "path": "runs.3.files_loaded",
+          "contains": "orders_004.csv"
+        },
+        {
+          "path": "runs.3.files_loaded",
+          "contains": "orders_005.csv"
+        },
+        {
+          "path": "runs.3.rows_added",
+          "equals": 150
+        },
+        {
+          "path": "total_rows_in_table",
+          "equals": 500
+        }
+      ]
+    }
+  ],
+  "explanation": "COPY INTO is a retryable and idempotent operation: it skips files in the source location that it already loaded. That's what makes a nightly job and a rerun after a timeout safe: run 2 loads nothing, and each later run loads only the new files. force = true turns idempotency off and loads every matching file again, so it doesn't belong in a scheduled load. FILEFORMAT = CSV with FORMAT_OPTIONS ('header' = 'true') reads the files as they are, and PATTERN = '*.csv' keeps the vendor's README.txt out. FILES is a fixed list of up to 1000 names and can't be combined with PATTERN.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/sql/language-manual/delta-copy-into",
+    "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/copy-into/examples"
+  ],
+  "hints": [
+    "FILEFORMAT is the format of the source files. What are these?",
+    "The files have a header row. Which clause passes options to the reader?",
+    "What happens when COPY INTO meets a file it already loaded? And what does force = true change?",
+    "Run 2 has no new files. Run 4 has two order files and a README: which does PATTERN let through?"
+  ]
+}

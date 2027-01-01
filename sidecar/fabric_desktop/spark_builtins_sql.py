@@ -202,10 +202,11 @@ _UNBASE64 = ("(LIST_TRANSFORM([CAST(fj_arg0 AS VARCHAR)], kf_t -> CASE WHEN kf_t
              "ELSE FROM_BASE64(kf_u.s || REPEAT('=', (4 - LENGTH(kf_u.s) % 4) % 4)) END))[1] END))[1]")
 # hex takes a whole number (a double or decimal is cut toward zero first, as Spark casts it to a long), text
 # (its UTF-8 bytes) or binary.
-_HEX = ("CASE WHEN TYPEOF(fj_arg0) = 'BLOB' THEN HEX(TRY_CAST(fj_arg0 AS BLOB)) "
-        "WHEN TYPEOF(fj_arg0) = 'VARCHAR' THEN HEX(TRY_CAST(fj_arg0 AS VARCHAR)) "
-        "WHEN TYPEOF(fj_arg0) IN ('DOUBLE', 'FLOAT') OR TYPEOF(fj_arg0) LIKE 'DECIMAL%' "
-        "THEN HEX(kf_spark_whole) ELSE HEX(TRY_CAST(fj_arg0 AS BIGINT)) END")
+# The value is read once, through a lambda, so hex(hex(x)) grows linearly with nesting (WR-1218).
+_HEX = ("(LIST_TRANSFORM([fj_arg0], kf_h -> CASE WHEN TYPEOF(kf_h) = 'BLOB' THEN HEX(TRY_CAST(kf_h AS BLOB)) "
+        "WHEN TYPEOF(kf_h) = 'VARCHAR' THEN HEX(TRY_CAST(kf_h AS VARCHAR)) "
+        "WHEN TYPEOF(kf_h) IN ('DOUBLE', 'FLOAT') OR TYPEOF(kf_h) LIKE 'DECIMAL%' "
+        "THEN HEX(kf_spark_whole) ELSE HEX(TRY_CAST(kf_h AS BIGINT)) END))[1]")
 # unhex: an odd number of digits has a 0 put before them; anything that isn't all hex digits is NULL.
 _UNHEX = ("(LIST_TRANSFORM([CAST(fj_arg0 AS VARCHAR)], kf_x -> CASE WHEN REGEXP_FULL_MATCH(kf_x, '[0-9A-Fa-f]*') "
           "THEN UNHEX(CASE WHEN LENGTH(kf_x) % 2 = 1 THEN '0' || kf_x ELSE kf_x END) END))[1]")
@@ -1842,6 +1843,13 @@ _ANON: dict[str, Callable[..., exp.Expression | None]] = {
     "MAKE_TIMESTAMP_NTZ": _make_timestamp,
     "MAP_ZIP_WITH": _map_zip_with,
     "MASK": _mask,
+    # Spark 4.0's (WR-1054)
+    "TRY_MOD": _template("fj_arg0 % NULLIF(fj_arg1, 0)", 2),
+    "NULLIFZERO": _template("NULLIF(fj_arg0, 0)", 1),
+    "ZEROIFNULL": _template("COALESCE(fj_arg0, 0)", 1),
+    "TRY_URL_DECODE": _template("__kf_url_decode(fj_arg0, true)", 1),
+    "TRY_PARSE_URL": lambda n, a: _parse_url(
+        exp.ParseUrl(this=a[0], part_to_extract=a[1], key=a[2] if len(a) == 3 else None), a) if len(a) in (2, 3) else None,
     "OCTET_LENGTH": _octet_length,
     "POSITIVE": _template("(+fj_arg0)", 1),
     "SHIFTRIGHTUNSIGNED": lambda n, a: None if (u := _shift_unsigned(n, a)) is None else _int_when_int(exp.paren(u), a[0]),
@@ -1985,6 +1993,36 @@ def _array_remove(node: exp.Expression, args: list[exp.Expression]) -> exp.Expre
     return _with_args(_ARRAY_REMOVE_BESIDE if beside else _ARRAY_REMOVE, [node.this, node.expression])
 
 
+_TO_BINARY_HEX = ("(LIST_TRANSFORM([CAST(fj_arg0 AS VARCHAR)], kf_x -> CASE WHEN kf_x IS NULL THEN NULL "
+                  "WHEN REGEXP_FULL_MATCH(kf_x, '[0-9A-Fa-f]*') "
+                  "THEN UNHEX(CASE WHEN LENGTH(kf_x) % 2 = 1 THEN '0' || kf_x ELSE kf_x END) "
+                  "ELSE ERROR('[CONVERSION_INVALID_INPUT] The value ''' || kf_x || ''' (''HEX'') cannot be converted "
+                  "to \"BINARY\" because it is malformed. Correct the value as per the syntax, or change its format. "
+                  "Use ''try_to_binary'' to tolerate malformed input and return NULL instead.') END))[1]")
+
+
+def _to_binary(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
+    """to_binary(text) reads hex, as Spark's default format does (DuckDB's TO_BINARY writes bits, WR-1054); text
+    that isn't hex stops the query, as in Spark. With a format, sqlglot's own writing stays."""
+    return None if node.args.get("format") else _with_args(_TO_BINARY_HEX, [node.this])
+
+
+def _group_concat(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
+    """listagg and string_agg with no delimiter join with nothing, as Spark 4.0's (a NULL delimiter); sqlglot
+    writes DuckDB's default, a comma (WR-1054). The node keeps its DISTINCT and WITHIN GROUP order."""
+    if node.args.get("separator") is None:
+        node.set("separator", exp.Literal.string(""))
+    return None
+
+
+def _convert_timezone(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
+    """convert_timezone(target, ts): from the session's time zone, as Spark reads two arguments (WR-1054); sqlglot
+    read the target as the source. Spark's answer is a TIMESTAMP_NTZ either way."""
+    if node.args.get("source_tz") is None and node.args.get("target_tz") is not None:
+        node.set("source_tz", exp.CurrentTimezone())
+    return None
+
+
 def _map_from_entries(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
     """map_from_entries of an array holding a NULL entry is NULL in Spark; DuckDB stopped with "Map keys can not be
     NULL" (WR-1362). The call stays a MAP_FROM_ENTRIES (spark_complex types it), of NULL for such an array."""
@@ -2042,6 +2080,12 @@ def _typed() -> list[tuple[type, Callable[..., exp.Expression | None]]]:
         ("ToNumber", lambda n, a: _to_number(False)(n, [n.this, n.args["format"]] if n.args.get("format") else [n.this])),
         ("ToChar", lambda n, a: _to_char("to_char")(n, [n.this, n.args["format"]]) if n.args.get("format") else None),
         ("ParseUrl", _parse_url),
+        # WR-1054: Spark 4.0's day and month names are short (Tue, Jan), where DuckDB's are whole words
+        ("Dayname", _template(f"STRFTIME({_DATE}, '%a')", 1)),
+        ("Monthname", _template(f"STRFTIME({_DATE}, '%b')", 1)),
+        ("ToBinary", _to_binary),
+        ("GroupConcat", _group_concat),
+        ("ConvertTimezone", _convert_timezone),
         ("Extract", _extract),
         ("Hour", _time_field("HOUR")),
         ("TimestampAdd", _timestamp_add),
@@ -2062,8 +2106,8 @@ def _typed() -> list[tuple[type, Callable[..., exp.Expression | None]]]:
         ("Contains", _contains),
         ("Replace", _replace),
         ("ToBase64", _base64),
-        ("FromBase64", lambda n, a: None if _ANSI.get() else _with_args(_UNBASE64, [n.this])),
-        ("Hex", lambda n, a: _with_args(_HEX.replace("kf_spark_whole", _spark_whole("fj_arg0", "BIGINT")), [n.this])),
+        ("FromBase64", lambda n, a: _with_args(_UNBASE64, [n.this])),  # ANSI too: Spark reads it the same (WR-1217)
+        ("Hex", lambda n, a: _with_args(_HEX.replace("kf_spark_whole", _spark_whole("kf_h", "BIGINT")), [n.this])),
         ("Unhex", _template(_UNHEX, 1)),
         ("SHA2", _sha2),
         ("Minute", _time_field("MINUTE")),

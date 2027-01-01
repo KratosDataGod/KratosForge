@@ -1,0 +1,27 @@
+/// Filters sales by ship date (its own active relationship to Sales[ShipDate]).
+table 'Ship Date'
+	lineageTag: 7f0c2b0e-2d1a-4c55-9a51-0f3c1a7d0b06
+
+	column 'Ship Date'
+		dataType: dateTime
+		isKey
+		formatString: Long Date
+		summarizeBy: none
+		sourceColumn: Date
+		lineageTag: 7f0c2b0e-2d1a-4c55-9a51-0f3c1a7d0b07
+
+	column 'Ship Year'
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: Year
+		lineageTag: 7f0c2b0e-2d1a-4c55-9a51-0f3c1a7d0b08
+
+	column 'Ship Month Number'
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: Month Number
+		lineageTag: 7f0c2b0e-2d1a-4c55-9a51-0f3c1a7d0b09
+
+	partition 'Ship Date' = m
+		mode: import
+		source = CalendarRows

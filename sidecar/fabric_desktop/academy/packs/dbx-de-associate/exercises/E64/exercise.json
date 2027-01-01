@@ -1,0 +1,333 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "uc.json",
+  "reset": "Reset puts the original uc.json back.",
+  "id": "E64",
+  "title": "ABAC: governed tags and policies that mask PII across a catalog",
+  "objectives": [
+    "7.4"
+  ],
+  "mode": "challenge",
+  "minutes": 25,
+  "difficulty": 3,
+  "prerequisites": [
+    "E63"
+  ],
+  "objective_text": "Understand Unity Catalog ABAC policies to centrally control row-level filtering and column masking for sensitive data.",
+  "scenario": "The CRM catalog has SSNs and emails in several schemas, with more tables coming. Instead of a mask on every column, the governance team wants ABAC: tag the data once, and let policies attached to the catalog mask PII and hide EU rows from US analysts wherever the tags appear. A backup job must keep working, and an old hand-applied mask is still in place.",
+  "challenge": "Tag the untagged SSN column, write the three ABAC policies on the crm catalog, keep the backup job working, remove what would conflict, and leave the grants alone.",
+  "engine_label": "A model of Unity Catalog governed tags and ABAC policies, checked on this PC",
+  "verifies": [
+    "Your model tags the new SSN column, attaches mask_ssn, mask_email and hide_eu_rows to the crm catalog with the right functions, principals, exceptions and tag conditions, exempts the backup service principal, removes the conflicting hand-applied mask, and keeps the readers' grants, as the Unity Catalog ABAC docs describe, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the policies, tags or functions are created or enforced: no Unity Catalog metastore is used here, and nothing is masked or filtered on this PC.",
+    "Who may create and assign governed tags (account-level tag permissions and ASSIGN), compute requirements, and policy quotas."
+  ],
+  "expected": {
+    "description": "column_tags adds crm.support.tickets.caller_ssn pii = ssn; table_level_masks is empty; policies mask_ssn (mask_last4, pii = ssn), mask_email (redact, pii = email) to crm_readers except privacy_officers and the backup service principal, and hide_eu_rows (non_eu, ROW FILTER) to us_analysts when sensitivity = high, matching geo_region, except the backup service principal; all ON CATALOG crm FOR TABLES; grants unchanged."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "The new SSN column carries the pii = ssn tag, and the other tags are still there.",
+      "fail": "A column that holds PII has no tag, so no policy would match it.",
+      "rules": [
+        {
+          "path": "column_tags",
+          "count": 1,
+          "where": {
+            "column": "crm.support.tickets.caller_ssn",
+            "tag": "pii",
+            "value": "ssn"
+          },
+          "why": "Columns don't inherit tags from their table: tag each PII column directly."
+        },
+        {
+          "path": "column_tags",
+          "count": 1,
+          "where": {
+            "column": "crm.sales.customers.ssn",
+            "tag": "pii",
+            "value": "ssn"
+          }
+        },
+        {
+          "path": "column_tags",
+          "count": 1,
+          "where": {
+            "column": "crm.sales.customers.email",
+            "tag": "pii",
+            "value": "email"
+          }
+        },
+        {
+          "path": "column_tags",
+          "count": 1,
+          "where": {
+            "column": "crm.marketing.leads.email",
+            "tag": "pii",
+            "value": "email"
+          }
+        },
+        {
+          "path": "column_tags",
+          "count": 1,
+          "where": {
+            "column": "crm.sales.customers.region",
+            "tag": "geo_region",
+            "value": null
+          }
+        },
+        {
+          "path": "column_tags",
+          "count": 1,
+          "where": {
+            "column": "crm.support.tickets.caller_region",
+            "tag": "geo_region",
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "mask_ssn masks every pii = ssn column in the catalog for crm_readers, except privacy officers and the backup job.",
+      "fail": "mask_ssn isn't set up to mask every SSN column in the catalog for the right principals.",
+      "rules": [
+        {
+          "path": "policies.mask_ssn.on",
+          "equals": "CATALOG",
+          "why": "Databricks recommends attaching policies at the highest applicable level, usually the catalog: then every schema and table, including ones added later, is covered."
+        },
+        {
+          "path": "policies.mask_ssn.securable",
+          "equals": "crm"
+        },
+        {
+          "path": "policies.mask_ssn.for",
+          "equals": "TABLES"
+        },
+        {
+          "path": "policies.mask_ssn.except",
+          "contains": "3b9e1c74-0d2a-4f6b-8e15-a7c4d2f90b68",
+          "why": "Deep clones aren't supported on tables protected by a policy unless the principal running them is exempt, so the backup service principal goes in EXCEPT of every policy."
+        },
+        {
+          "path": "policies.mask_ssn.type",
+          "equals": "COLUMN MASK"
+        },
+        {
+          "path": "policies.mask_ssn.function",
+          "equals": "crm.governance.mask_last4"
+        },
+        {
+          "path": "policies.mask_ssn.match_columns.tag",
+          "equals": "pii"
+        },
+        {
+          "path": "policies.mask_ssn.match_columns.value",
+          "equals": "ssn"
+        },
+        {
+          "path": "policies.mask_ssn.to",
+          "contains": "crm_readers"
+        },
+        {
+          "path": "policies.mask_ssn.except",
+          "contains": "privacy_officers",
+          "why": "Principals in EXCEPT aren't subject to the policy and see the real values."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "mask_email redacts every pii = email column in the catalog for crm_readers, except privacy officers and the backup job.",
+      "fail": "mask_email isn't set up to redact every email column in the catalog for the right principals.",
+      "rules": [
+        {
+          "path": "policies.mask_email.on",
+          "equals": "CATALOG",
+          "why": "Databricks recommends attaching policies at the highest applicable level, usually the catalog: then every schema and table, including ones added later, is covered."
+        },
+        {
+          "path": "policies.mask_email.securable",
+          "equals": "crm"
+        },
+        {
+          "path": "policies.mask_email.for",
+          "equals": "TABLES"
+        },
+        {
+          "path": "policies.mask_email.except",
+          "contains": "3b9e1c74-0d2a-4f6b-8e15-a7c4d2f90b68",
+          "why": "Deep clones aren't supported on tables protected by a policy unless the principal running them is exempt, so the backup service principal goes in EXCEPT of every policy."
+        },
+        {
+          "path": "policies.mask_email.type",
+          "equals": "COLUMN MASK"
+        },
+        {
+          "path": "policies.mask_email.function",
+          "equals": "crm.governance.redact"
+        },
+        {
+          "path": "policies.mask_email.match_columns.tag",
+          "equals": "pii"
+        },
+        {
+          "path": "policies.mask_email.match_columns.value",
+          "equals": "email"
+        },
+        {
+          "path": "policies.mask_email.to",
+          "contains": "crm_readers"
+        },
+        {
+          "path": "policies.mask_email.except",
+          "contains": "privacy_officers"
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "hide_eu_rows filters EU rows for us_analysts, only in tables tagged sensitivity = high.",
+      "fail": "hide_eu_rows isn't set up to filter the right tables for the right principals.",
+      "rules": [
+        {
+          "path": "policies.hide_eu_rows.on",
+          "equals": "CATALOG",
+          "why": "Databricks recommends attaching policies at the highest applicable level, usually the catalog: then every schema and table, including ones added later, is covered."
+        },
+        {
+          "path": "policies.hide_eu_rows.securable",
+          "equals": "crm"
+        },
+        {
+          "path": "policies.hide_eu_rows.for",
+          "equals": "TABLES"
+        },
+        {
+          "path": "policies.hide_eu_rows.except",
+          "contains": "3b9e1c74-0d2a-4f6b-8e15-a7c4d2f90b68",
+          "why": "Deep clones aren't supported on tables protected by a policy unless the principal running them is exempt, so the backup service principal goes in EXCEPT of every policy."
+        },
+        {
+          "path": "policies.hide_eu_rows.type",
+          "equals": "ROW FILTER"
+        },
+        {
+          "path": "policies.hide_eu_rows.function",
+          "equals": "crm.governance.non_eu",
+          "why": "A row filter function returns a BOOLEAN."
+        },
+        {
+          "path": "policies.hide_eu_rows.to",
+          "contains": "us_analysts"
+        },
+        {
+          "path": "policies.hide_eu_rows.when.tag",
+          "equals": "sensitivity",
+          "why": "WHEN has_tag_value('sensitivity', 'high') limits the policy to sensitive tables; without it, every table in scope matches."
+        },
+        {
+          "path": "policies.hide_eu_rows.when.value",
+          "equals": "high"
+        },
+        {
+          "path": "policies.hide_eu_rows.match_columns.tag",
+          "equals": "geo_region",
+          "why": "MATCH COLUMNS has_tag('geo_region') finds the region column to pass to the function."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "No hand-applied mask is left to conflict with the ABAC mask.",
+      "fail": "A hand-applied mask would conflict with an ABAC mask on the same column.",
+      "rules": [
+        {
+          "path": "table_level_masks",
+          "count": 0,
+          "where": {
+            "column": "crm.sales.customers.ssn"
+          },
+          "why": "Only one distinct mask can resolve for a column and user. If two apply, Databricks blocks access and returns an error. Drop the old mask: ALTER TABLE ... ALTER COLUMN ssn DROP MASK."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The grants are unchanged: policies narrow access, they don't replace SELECT.",
+      "fail": "A grant was changed; ABAC row filter and mask policies don't give or replace access.",
+      "rules": [
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "on": "CATALOG",
+            "securable": "crm",
+            "principal": "crm_readers",
+            "privilege": "SELECT"
+          },
+          "why": "Row filter and column mask policies only restrict tables users can already access. Users still need SELECT."
+        },
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "on": "CATALOG",
+            "securable": "crm",
+            "principal": "crm_readers",
+            "privilege": "USE CATALOG"
+          }
+        },
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "on": "CATALOG",
+            "securable": "crm",
+            "principal": "crm_readers",
+            "privilege": "USE SCHEMA"
+          }
+        },
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "on": "CATALOG",
+            "securable": "crm",
+            "principal": "3b9e1c74-0d2a-4f6b-8e15-a7c4d2f90b68",
+            "privilege": "SELECT"
+          }
+        },
+        {
+          "path": "grants",
+          "count": 6,
+          "why": "Leave the six grants as they are."
+        }
+      ]
+    }
+  ],
+  "explanation": "ABAC puts the rules in one place. Governed tags, defined at the account level, describe the data (pii = ssn, sensitivity = high), and policies attached high in the hierarchy apply wherever the tags match. A policy on the catalog covers every current and future schema and table, which is why Databricks recommends the highest applicable level. Columns don't inherit tags, so the new caller_ssn column needs its own pii = ssn tag or no mask matches it. A column mask policy names the mask function, the principals in TO and EXCEPT, and MATCH COLUMNS on the tag; a row filter policy adds WHEN to pick sensitive tables and passes the geo_region column through USING COLUMNS. Only one distinct mask can resolve per column and user, so the old hand-applied mask must go. Deep clones aren't supported on protected tables, so the backup job's service principal is exempted in every policy. Policies only narrow access: the readers still need their grants.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/core-concepts",
+    "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policies",
+    "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/",
+    "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/requirements"
+  ],
+  "hints": [
+    "Start with tags: does a column inherit its table's tags? Which PII column has none?",
+    "Attach each policy at the highest level that covers all the data. The schemas list shows what that is.",
+    "Who must see real values, and what must keep working? Both belong in EXCEPT.",
+    "A column can have only one mask that resolves for a user. What else is masking crm.sales.customers.ssn?"
+  ]
+}

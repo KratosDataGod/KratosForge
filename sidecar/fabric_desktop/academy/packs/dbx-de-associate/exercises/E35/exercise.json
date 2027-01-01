@@ -1,0 +1,112 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "job.json",
+  "reset": "Reset puts the original job.json back.",
+  "id": "E35",
+  "title": "Job parameters and task values between tasks",
+  "objectives": [
+    "4.2"
+  ],
+  "mode": "challenge",
+  "minutes": 20,
+  "prerequisites": [],
+  "objective_text": "Configure common tasks, such as notebook, SQL query and pipeline tasks, and their dependencies in a Lakeflow Jobs task graph.",
+  "scenario": "The orders job was tested on 15 January and still says 2026-01-15 in three places, so every night it reloads that day. The validation notebook also needs the number of rows the ingest notebook loaded, and today it gets a reference that resolves to nothing. Make the job pass the run date and the row count properly.",
+  "engine_label": "A model of a Lakeflow Jobs job definition, checked on this PC",
+  "verifies": [
+    "Your job reads the run date from a job parameter whose default is the run's start date, and passes the ingest task's row_count task value to the validation task with a {{tasks...values...}} reference, after ingest finishes, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the job runs or saves: no workspace, cluster or warehouse is used here, the notebooks, queries and pipelines it names don't exist on this PC, and only the fields this exercise is about are checked.",
+    "That the notebooks call dbutils.jobs.taskValues.set or read their parameters: no notebook runs here."
+  ],
+  "expected": {
+    "description": "parameters: run_date with default {{job.start_time.iso_date}}; both tasks pass for_date {{job.parameters.run_date}}; validate_orders passes row_count {{tasks.ingest_orders.values.row_count}} and depends on ingest_orders."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "run_date is the date each run started, and every task reads it from the job parameter.",
+      "fail": "The run date is still typed in somewhere.",
+      "rules": [
+        {
+          "path": "parameters",
+          "count": 1,
+          "where": {
+            "name": "run_date",
+            "default": "{{job.start_time.iso_date}}"
+          },
+          "why": "A job parameter's default can be a dynamic value reference. {{job.start_time.iso_date}} is the date the run started, so the job needs no edit tomorrow."
+        },
+        {
+          "path": "tasks",
+          "count": 1,
+          "where": {
+            "task_key": "ingest_orders",
+            "notebook_task": {
+              "notebook_path": "/Workspace/Shared/orders/ingest_orders",
+              "base_parameters": {
+                "for_date": "{{job.parameters.run_date}}"
+              }
+            }
+          },
+          "why": "ingest_orders gets the run date from the job parameter: for_date is {{job.parameters.run_date}}."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "validate_orders runs after ingest_orders and reads its row_count task value.",
+      "fail": "validate_orders doesn't get the row count that ingest_orders set.",
+      "rules": [
+        {
+          "path": "tasks",
+          "count": 1,
+          "where": {
+            "task_key": "validate_orders",
+            "notebook_task": {
+              "notebook_path": "/Workspace/Shared/orders/validate_orders",
+              "base_parameters": {
+                "for_date": "{{job.parameters.run_date}}",
+                "row_count": "{{tasks.ingest_orders.values.row_count}}"
+              }
+            }
+          },
+          "why": "validate_orders passes for_date {{job.parameters.run_date}} and row_count {{tasks.<task_key>.values.<key>}}, where task_key is the task that set the value and key is the name it was set with."
+        },
+        {
+          "path": "tasks",
+          "count": 1,
+          "where": {
+            "task_key": "validate_orders",
+            "depends_on": [
+              {
+                "task_key": "ingest_orders"
+              }
+            ]
+          },
+          "why": "A task value exists only once the task that sets it has run, so validate_orders depends on ingest_orders."
+        }
+      ]
+    }
+  ],
+  "explanation": "Job parameters are key-value pairs for the whole job. A default can be a dynamic value reference such as {{job.start_time.iso_date}}, so each run gets its own date with no edit. A task reads a job parameter with {{job.parameters.<name>}}. Task values carry a result from one task to another: a Python notebook calls dbutils.jobs.taskValues.set(key, value), and a later task reads it with {{tasks.<task_key>.values.<key>}}, which Databricks recommends over taskValues.get. The task_key is the setting task's key and the key is the name it set, so the reference must spell both exactly, and the reading task must depend on the setting task so the value exists when it starts.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/jobs/task-values",
+    "https://docs.databricks.com/api/jobs/v2/get-job",
+    "https://docs.databricks.com/api/jobs/v2/create-job"
+  ],
+  "hints": [
+    "Every literal 2026-01-15 is a bug. Which dynamic value gives the date a run started?",
+    "Tasks read a job parameter with {{job.parameters.<name>}}.",
+    "A task value reference has four parts: tasks, the task_key that set it, values, and the key: {{tasks.<task_key>.values.<key>}}.",
+    "Could validate_orders start before the value is set? Check its depends_on."
+  ]
+}

@@ -141,6 +141,8 @@ aren't recorded.
 | `appstudio_undo` | appstudio | project_name |  |
 | `cancel_fabric_run` | cloud | workspace_id, item_id, job_id |  |
 | `capacity_settings_read` | capacity_history | approve, admin | When aimed at Prod or given a go-ahead |
+| `commercial_licence_add` | commercial | content (given) |  |
+| `commercial_licence_remove` | commercial | nothing |  |
 | `companion_allow` | companion | schedule_id, allowed | When aimed at Prod or given a go-ahead |
 | `companion_cancel_pair` | companion | request_id |  |
 | `companion_decide` | companion | request_id, approve, grant | When aimed at Prod or given a go-ahead |
@@ -540,7 +542,10 @@ aren't recorded.
 | `sign_out` | app | nothing |  |
 | `snowflake_credits` | engines | connection, days, confirmed | When aimed at Prod or given a go-ahead |
 | `snowflake_history` | engines | connection, hours, confirmed, remembered | When aimed at Prod or given a go-ahead |
+| `snowflake_loads` | engines | connection, table, hours, confirmed, remembered | When aimed at Prod or given a go-ahead |
 | `snowflake_query_credits` | engines | connection, warehouse, days, tags, confirmed | When aimed at Prod or given a go-ahead |
+| `snowflake_refreshes` | engines | connection, hours, confirmed, remembered | When aimed at Prod or given a go-ahead |
+| `snowflake_task_runs` | engines | connection, hours, confirmed, remembered | When aimed at Prod or given a go-ahead |
 | `sql_cancel` | app | execution |  |
 | `sql_compare_export` | app | a, b, keys, tolerance, name |  |
 | `sql_compat_export` | app | query (given), target, name | When aimed at Prod |
@@ -548,6 +553,7 @@ aren't recorded.
 | `sql_export` | app | execution, format, name, part, raw |  |
 | `sql_export_cancel` | app | export |  |
 | `sql_file_write` | app | path, text (given), expect, encoding, newline, overwrite | When aimed at Prod or given a go-ahead |
+| `sql_grid_edit` | app | execution, keys, changes (given), confirm, confirm_name, dry_run | When aimed at Prod or given a go-ahead |
 | `sql_pin` | app | execution, pinned |  |
 | `sql_query_delete` | sql_queries | place, name |  |
 | `sql_query_save` | sql_queries | place, title, sql (given), warehouse, description (given), name, expect, lakehouse, lakehouse_id, platform |  |

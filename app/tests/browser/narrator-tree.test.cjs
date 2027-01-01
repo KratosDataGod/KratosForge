@@ -148,7 +148,7 @@ const PAGES = [
     tabs: ["Home", "Path", "Practice", "Assessments", "Readiness", "Portfolio"] },
   { row: "2.10", rail: "Source control", h1: "Source control" },
   { row: "2.11", rail: "Settings", h1: "Settings", list: "Settings",
-    tabs: ["General", "Connections", "Environment", "Integrations", "Platform parity"] },
+    tabs: ["General", "Connections", "Environment", "Integrations", "Platform parity", "Editions"] },
 ];
 
 const heading = () => page().evaluate(() => document.querySelector("#view h1")?.textContent.trim().replace(/\s+/g, " "));

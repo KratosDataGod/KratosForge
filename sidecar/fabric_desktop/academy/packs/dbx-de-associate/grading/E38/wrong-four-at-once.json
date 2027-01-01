@@ -1,0 +1,37 @@
+{
+  "_about": "A model of a Lakeflow Jobs job's settings as JSON, in the shape the Jobs API uses. tasks lists each task: task_key, depends_on (each entry a task_key, plus outcome when it depends on an If/else task), run_if, one task type (notebook_task, sql_task, pipeline_task, condition_task or for_each_task) and retry settings (max_retries, min_retry_interval_millis, retry_on_timeout, timeout_seconds). parameters are job parameters; schedule and trigger start runs. The needs block says what the team wants; it isn't part of the job.",
+  "needs": {
+    "list_regions": "Sets the task value regions: a JSON array of region codes, such as [\"emea\", \"amer\", \"apac\", \"latam\"]. The list changes when the business opens a region.",
+    "load_regions": "Loops over regions and runs /Workspace/Shared/sales/load_region once per region, passing the region code as its region parameter. The regional API allows 2 connections at a time, so run 2 regions at once, never more."
+  },
+  "name": "regional_sales",
+  "tasks": [
+    {
+      "task_key": "list_regions",
+      "notebook_task": {
+        "notebook_path": "/Workspace/Shared/sales/list_regions"
+      }
+    },
+    {
+      "task_key": "load_regions",
+      "for_each_task": {
+        "inputs": "{{tasks.list_regions.values.regions}}",
+        "task": {
+          "task_key": "load_regions_iteration",
+          "notebook_task": {
+            "notebook_path": "/Workspace/Shared/sales/load_region",
+            "base_parameters": {
+              "region": "{{input}}"
+            }
+          }
+        },
+        "concurrency": 4
+      },
+      "depends_on": [
+        {
+          "task_key": "list_regions"
+        }
+      ]
+    }
+  ]
+}

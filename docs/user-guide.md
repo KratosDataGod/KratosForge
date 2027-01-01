@@ -51,7 +51,7 @@ While preview features are shown, the bar is called **Find** and also finds tabl
 
 - **Fabric**: items and lakehouse tables in the [OneLake catalog](#onelake), once you've opened it.
 - **Databricks**: tables, views and volumes in a schema you've opened in Workspaces > Databricks > [Catalog](engines.md#unity-catalog-in-workspaces-preview).
-- **Snowflake**: tables and views in a schema you've opened in Workspaces > [Snowflake](engines.md#snowflake-in-workspaces-monitor-and-optimize-cost-preview).
+- **Snowflake**: tables and views in a schema you've opened in Workspaces > [Snowflake](engines.md#snowflake-in-workspaces-monitor-and-optimize-cost-preview), and the tasks listed in Monitor > Snowflake > **Tasks**. **Enter** on a task opens that list with the task's row selected.
 
 It searches only the lists this PC has already read in this session. Nothing is sent as you type, and the lists aren't saved to disk. The chips under the box (**All**, **This PC**, **Fabric**, **Databricks**, **Snowflake**, **Pages and commands**) keep one kind of result. **Enter** opens a table where its own page shows it. For a Unity Catalog or Snowflake table on a connection with a SQL warehouse, **Shift+Enter**, or **Open in SQL editor** beside it, opens a new SQL tab with a SELECT on it, as **Open in SQL editor** on its page does. Below the list, the bar says when each platform's lists were read. **Read lists again** sends the same reads those pages send for Unity Catalog and Snowflake: GETs and SHOW, so no cluster or warehouse starts. The OneLake catalog reads its own lists on its page. A connection that Settings points at another workspace, account or role, and a change of Fabric account, drop what was read before.
 
@@ -334,6 +334,15 @@ Opening a lakehouse shows its **Tables** (by schema) and **Files** (folders and 
 With Preview on, **Runs on** at the top of the SQL page also lists the Databricks and Snowflake connections in **Settings > Connections** that name a warehouse. Pick one and the page's queries run in Databricks on that SQL warehouse, or in Snowflake on that warehouse, with your sign-in. KratosForge sends only queries that read there (SELECT, WITH, SHOW, DESCRIBE and EXPLAIN): anything else is refused before it leaves this PC, and the result says **Not sent**. What your sign-in may do on the warehouse is still up to the platform. A run can start a stopped Databricks warehouse or resume a suspended Snowflake one, so the first run on each warehouse asks, naming the warehouse, where it is and what it may cost; **Don't ask again** skips that only while the warehouse is running, and IT can turn it off with `sql_platform_remember`. Results stay on this PC, up to 10,000 rows, and page, export and chart as any other. **Save query** and the **History** tab work as on a Fabric warehouse, kept per platform and per connection, without results. On a table in **Workspaces > Databricks > Catalog** or **Workspaces > Snowflake**, **Open in SQL editor** opens a tab with a SELECT on that connection, and **Preview rows** reads the first 100 rows after a click, never kept. On Databricks, **Check it on this PC** opens the same SQL as Spark SQL on the lakehouse you last had open, run by DuckDB over tables already on this PC; nothing is copied down. More in [SQL queries](sql-execution.md#runs-on-a-databricks-or-snowflake-warehouse-preview).
 
 The **Profile** tab beside Results shows how a finished run ran on the warehouse, read only when you open the tab and once per run. On Snowflake it lists the steps, most time first, with each step's share of the time, rows out and partitions read, plus totals (bytes scanned, partitions read, spilled). It reads them with `GET_QUERY_OPERATOR_STATS`, one more SELECT on the same warehouse, only after you click **Read profile**. It uses credits and resumes the warehouse if it's suspended. Your role needs MONITOR on the warehouse or must own the query. On Databricks it shows the totals from query history (time waiting for compute, optimizing and executing, rows and bytes read, files read and pruned, spill, Photon, result cache), read with a GET request that uses no compute. A query that just finished can take a few seconds to show up. A link opens the platform's own full profile.
+
+### SQL on files on this PC
+
+You don't need to sign in to try SQL. **Create > SQL query** offers **On this PC · no sign-in**. It comes first when you're signed out, and after your lakehouses and warehouses when you're signed in.
+
+- **Files in a folder:** pick a folder with **Choose folder…**, and each CSV, Parquet, JSON or Delta file in it (and in its sub-folders) is a table, such as `dbo.orders`, or `Sales.Customer` for `Sales\Customer.csv`. The Explorer lists them under **Tables from the folder**. A file it couldn't read as usual is marked **!** there, and a note above the results says why in the engine's words; the other files work as usual. **Refresh** reads the folder again after you change a file, and **Change folder** opens another folder.
+- **Empty scratch database:** a database with no tables yet, for `CREATE TABLE`, `INSERT` and `SELECT`.
+
+Queries run on this PC with DuckDB SQL or Spark SQL, and nothing signs in to Fabric or uses capacity. The files are read where they are and never changed. Tables you create are kept in KratosForge's own folder on this PC, so they're there next time. A `DROP`, `TRUNCATE`, `CREATE OR REPLACE`, or a `DELETE` or `UPDATE` without `WHERE` asks first. Opening the same folder again opens the same tables. **Runs on** at the top of the page switches between this folder, the scratch database, a lakehouse you opened and your warehouses, so you can build a query here and carry it to a lakehouse later. Each folder is a [local data project](local-data.md), with more options there.
 
 ### Table diagram (Preview)
 
@@ -740,7 +749,7 @@ A repository's **Deploy** tab (Preview) shows what deploying a folder of the rep
 
 ## Settings
 
-Open Settings from the gear at the bottom of the left rail, or from the account menu. Settings has tabs: **General**, below; **Connections** (Preview), for Databricks and Snowflake connection profiles; **Environment** (Preview), the [KratosForge Environment](#kratosforge-environment-preview) this PC uses; **Integrations** (Preview), which connects [external AI tools](#external-ai-tools); and **Platform parity** (Preview), how close KratosForge comes to Fabric, Databricks and Snowflake ([Platform parity in Settings](parity.md#platform-parity-in-settings-preview)).
+Open Settings from the gear at the bottom of the left rail, or from the account menu. Settings has tabs: **General**, below; **Connections** (Preview), for Databricks and Snowflake connection profiles; **Environment** (Preview), the [KratosForge Environment](#kratosforge-environment-preview) this PC uses; **Integrations** (Preview), which connects [external AI tools](#external-ai-tools); **Platform parity** (Preview), how close KratosForge comes to Fabric, Databricks and Snowflake ([Platform parity in Settings](parity.md#platform-parity-in-settings-preview)); and **Editions** (Preview), below.
 
 | Section | What's there |
 | --- | --- |
@@ -757,6 +766,24 @@ Open Settings from the gear at the bottom of the left rail, or from the account 
 | **Advanced** | Folded until you open it: the App (client) ID, the notebook process and its limits, OneLake writes, the Academy exercise sandbox, and the SQL query limits. See [Advanced settings](#advanced-settings). |
 
 Anything your organization has set shows "Set by your organization's policy" and can't be changed there.
+
+### Editions (Preview)
+
+Settings > Editions shows **My KratosForge**: your edition, license, organization and membership. While
+KratosForge is in Community Preview, everything that exists stays available to you, whatever the edition,
+and no prices are set.
+
+**View as** lists every edition and plan. Pick one to see what it includes and what it doesn't. It's a
+preview only and changes nothing you can use. **Compare editions** lists what one edition adds over
+another. Learning is free in every edition. A license never changes your Fabric, Databricks or Snowflake
+permissions. How editions work: [commercial foundation](product/commercial/README.md).
+
+**License** adds a license you bought. Open the license file from your purchase email (this works
+offline), or enter your order number. KratosForge checks the license on this PC and keeps it only if it
+checks out. If it can't use a file, it says why: the file was changed, it wasn't issued by KratosForge,
+or your PC's clock is behind. Offline, a license keeps working for 30 days from its last check, then 30
+more days with a reminder to reconnect. **Remove license** returns you to Community and doesn't touch
+your work. Licenses aren't on sale yet: order numbers start working once the license service is set up.
 
 ### KratosForge Environment (Preview)
 

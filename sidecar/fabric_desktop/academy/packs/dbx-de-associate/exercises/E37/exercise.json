@@ -1,0 +1,157 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "job.json",
+  "reset": "Reset puts the original job.json back.",
+  "id": "E37",
+  "title": "Branch with an if/else task and run-if rules",
+  "objectives": [
+    "4.1"
+  ],
+  "mode": "challenge",
+  "minutes": 25,
+  "prerequisites": [
+    "E35"
+  ],
+  "objective_text": "Implement control flows, such as retries and conditional tasks for branching and looping, in Lakeflow Jobs.",
+  "scenario": "The orders gold job should skip the gold build on days with no orders and tell the team instead. Today the If/else task never sees the row count, both branches run every night, the lock on the gold tables stays taken whenever build_gold fails, and the on-call alert fires on the wrong nights. Make the job branch and clean up correctly.",
+  "engine_label": "A model of a Lakeflow Jobs job definition, checked on this PC",
+  "verifies": [
+    "Your job branches with an If/else task that reads a task value, sends each branch down the right outcome, and uses Run if conditions so the clean-up always runs and the alert runs only on failure, in the shape the Jobs API uses, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the job runs or saves: no workspace, cluster or warehouse is used here, the notebooks, queries and pipelines it names don't exist on this PC, and only the fields this exercise is about are checked.",
+    "How Run if treats excluded, skipped or cancelled upstream tasks: the model checks the conditions you set, not a run's states."
+  ],
+  "expected": {
+    "description": "check_rows: condition_task GREATER_THAN, left {{tasks.ingest_orders.values.row_count}}, right \"0\"; build_gold depends on check_rows outcome \"true\", notify_empty on outcome \"false\"; release_lock run_if ALL_DONE; alert_gold_failed run_if AT_LEAST_ONE_FAILED."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "check_rows is true when the batch has rows.",
+      "fail": "check_rows doesn't test the row count the way the team needs.",
+      "rules": [
+        {
+          "path": "tasks",
+          "count": 1,
+          "where": {
+            "task_key": "check_rows",
+            "condition_task": {
+              "op": "GREATER_THAN",
+              "left": "{{tasks.ingest_orders.values.row_count}}",
+              "right": "0"
+            }
+          },
+          "why": "condition_task compares left and right with op. left must be the reference {{tasks.ingest_orders.values.row_count}}, not the word row_count. GREATER_THAN compares numbers; EQUAL_TO and NOT_EQUAL compare text."
+        },
+        {
+          "path": "tasks",
+          "count": 1,
+          "where": {
+            "task_key": "check_rows",
+            "depends_on": [
+              {
+                "task_key": "ingest_orders"
+              }
+            ]
+          },
+          "why": "check_rows reads a value ingest_orders sets, so it depends on ingest_orders."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "build_gold runs on true and notify_empty on false.",
+      "fail": "The branches don't follow check_rows' result.",
+      "rules": [
+        {
+          "path": "tasks",
+          "count": 1,
+          "where": {
+            "task_key": "build_gold",
+            "depends_on": [
+              {
+                "task_key": "check_rows",
+                "outcome": "true"
+              }
+            ]
+          },
+          "why": "A dependency on an If/else task can name outcome \"true\" or \"false\"; the task runs only on that result."
+        },
+        {
+          "path": "tasks",
+          "count": 1,
+          "where": {
+            "task_key": "notify_empty",
+            "depends_on": [
+              {
+                "task_key": "check_rows",
+                "outcome": "false"
+              }
+            ]
+          },
+          "why": "notify_empty runs only when check_rows is false."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The lock is always released, and on-call is paged only when build_gold fails.",
+      "fail": "A clean-up or alert task runs at the wrong time.",
+      "rules": [
+        {
+          "path": "tasks",
+          "count": 1,
+          "where": {
+            "task_key": "release_lock",
+            "depends_on": [
+              {
+                "task_key": "build_gold"
+              }
+            ],
+            "run_if": "ALL_DONE"
+          },
+          "why": "run_if ALL_DONE runs the task once all its dependencies have run, whatever their result. The default, ALL_SUCCESS, skips the clean-up exactly when build_gold failed."
+        },
+        {
+          "path": "tasks",
+          "count": 1,
+          "where": {
+            "task_key": "alert_gold_failed",
+            "depends_on": [
+              {
+                "task_key": "build_gold"
+              }
+            ],
+            "run_if": "AT_LEAST_ONE_FAILED"
+          },
+          "why": "run_if AT_LEAST_ONE_FAILED runs the task only when a dependency failed."
+        },
+        {
+          "path": "tasks",
+          "count": 6
+        }
+      ]
+    }
+  ],
+  "explanation": "An If/else task (condition_task) compares left and right with op and ends true or false. Each side can be a value or a reference, so the row count comes in as {{tasks.ingest_orders.values.row_count}}. EQUAL_TO and NOT_EQUAL compare text, and GREATER_THAN, LESS_THAN and the other operators compare numbers. A task that depends on the If/else task picks its branch with outcome \"true\" or \"false\" in depends_on. Run if decides when a task runs from its dependencies' results: ALL_SUCCESS is the default, ALL_DONE runs whatever happened, which suits clean-up, and AT_LEAST_ONE_FAILED runs only after a failure, which suits alerts. A task whose Run if isn't met is marked Upstream failed or Excluded.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/jobs/conditional-tasks",
+    "https://docs.databricks.com/aws/en/jobs/run-if",
+    "https://docs.databricks.com/aws/en/dev-tools/bundles/job-task-types",
+    "https://docs.databricks.com/api/jobs/v2/submit-run"
+  ],
+  "hints": [
+    "check_rows needs the row count itself. How does a task read another task's value?",
+    "Which op says greater than? EQUAL_TO and NOT_EQUAL compare text.",
+    "A dependency on an If/else task can carry outcome. Which branch gets \"true\"?",
+    "Which run_if runs a task whatever happened upstream? Which runs only after a failure?"
+  ]
+}

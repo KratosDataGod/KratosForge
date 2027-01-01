@@ -140,11 +140,11 @@
         },
         {
           "id": "b",
-          "text": "Deletes all tables in the catalog"
+          "text": "Deletes all tables in the catalog the bundle's target points at"
         },
         {
           "id": "c",
-          "text": "Removes the CLI from your machine"
+          "text": "Removes the CLI and its configuration profiles from your machine"
         },
         {
           "id": "d",
@@ -156,9 +156,320 @@
       ],
       "explanation": "bundle destroy deletes the jobs, pipelines and artifacts the bundle deployed before.",
       "source": "https://docs.databricks.com/aws/en/dev-tools/bundles/work-tasks",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.3-q6",
+      "type": "single",
+      "stem": "A bundle defines `dev`, `test` and `prod` targets, and `dev` has `default: true`. A data engineer runs `databricks bundle deploy` with no `-t`. Where does it deploy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To all three targets in order"
+        },
+        {
+          "id": "b",
+          "text": "Nowhere, because `-t` is always required"
+        },
+        {
+          "id": "c",
+          "text": "To the target listed last in databricks.yml"
+        },
+        {
+          "id": "d",
+          "text": "To the `dev` target"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One target can be set to default: true. If -t is not given, the default target is used.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/bundles/work-tasks",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.3-q7",
+      "type": "single",
+      "stem": "A data engineer runs `databricks bundle run -t dev hello_job`. What is `hello_job`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The resource key: the job's element under `resources` in the bundle"
+        },
+        {
+          "id": "b",
+          "text": "The job's `name` field, exactly as it is shown in the Jobs UI for the dev target"
+        },
+        {
+          "id": "c",
+          "text": "The job's numeric job ID in the dev workspace after the deploy"
+        },
+        {
+          "id": "d",
+          "text": "The name of the notebook that the job's first task runs"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "bundle run takes the resource key, which is the top-level element of the resource's YAML block. Without -t the default target is used.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/bundles/work-tasks",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.3-q8",
+      "type": "single",
+      "stem": "Two jobs are defined in one bundle. The `orchestrator` job has a `run_job_task` that starts `my_first_job`. How does it reference that job's ID?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`job_id: ${var.my_first_job}`"
+        },
+        {
+          "id": "b",
+          "text": "`job_id: ${resources.jobs.my_first_job.id}`"
+        },
+        {
+          "id": "c",
+          "text": "`job_id: ${bundle.resources.my_first_job.id}`"
+        },
+        {
+          "id": "d",
+          "text": "`job_name: my_first_job`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A run_job_task takes a job_id. A substitution such as `${resources.jobs.<job-key>.id}` references another job in the same bundle.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/bundles/job-task-types",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.3-q9",
+      "type": "multiple",
+      "stem": "Which resources can a Declarative Automation Bundle define and deploy? Choose two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lakeflow Jobs"
+        },
+        {
+          "id": "b",
+          "text": "Lakeflow pipelines"
+        },
+        {
+          "id": "c",
+          "text": "Workspace user accounts and their passwords"
+        },
+        {
+          "id": "d",
+          "text": "The cloud network the workspace runs in"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "Bundles can define Lakeflow Jobs, Lakeflow pipelines, dashboards, Model Serving endpoints, MLflow experiments and registered models, along with source files and tests.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/bundles/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.3-q10",
+      "type": "single",
+      "stem": "A bundle has grown, and the team wants each job in its own YAML file under `resources/`. How does `databricks.yml` pull them in?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A second `databricks.yml` in each subfolder"
+        },
+        {
+          "id": "b",
+          "text": "`import:` with the relative path of each job's YAML file"
+        },
+        {
+          "id": "c",
+          "text": "`include:` with a pattern such as `resources/*.yml`"
+        },
+        {
+          "id": "d",
+          "text": "`targets:` with one target per file"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A bundle has one databricks.yml at its root. The include mapping lists additional configuration files, and can use patterns.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/bundles/settings",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.3-q11",
+      "type": "single",
+      "stem": "A job was built by hand in the Jobs UI. The team wants to bring it under a bundle without retyping its configuration. Which command creates the bundle configuration from the existing job?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`databricks bundle init --from-job <job-id>`"
+        },
+        {
+          "id": "b",
+          "text": "`databricks jobs export <job-id> --format yaml > databricks.yml`"
+        },
+        {
+          "id": "c",
+          "text": "`databricks bundle deploy --import-job <job-id>`"
+        },
+        {
+          "id": "d",
+          "text": "`databricks bundle generate job --existing-job-id <job-id>`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "bundle generate job creates configuration for an existing job, given --existing-job-id; --bind also links it.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.3-q12",
+      "type": "single",
+      "stem": "A prod job already exists, and the same job is now defined in a bundle. The team wants the bundle to manage the existing job instead of creating a second one. Which command fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`databricks bundle deployment bind <resource-key> <job-id> -t prod`"
+        },
+        {
+          "id": "b",
+          "text": "`databricks bundle deploy -t prod --force`"
+        },
+        {
+          "id": "c",
+          "text": "`databricks bundle destroy -t prod` and then `databricks bundle deploy -t prod`"
+        },
+        {
+          "id": "d",
+          "text": "`databricks bundle sync -t prod --full`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "deployment bind links a bundle resource to an existing workspace resource, so the bundle manages it from then on.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.3-q13",
+      "type": "single",
+      "stem": "A data engineer opens a job in the workspace that was deployed by a bundle and finds it can't be edited. What explains this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the service principal that deployed the bundle may ever edit the job"
+        },
+        {
+          "id": "b",
+          "text": "Bundle jobs are read-only in the UI by default until you choose Disconnect from source"
+        },
+        {
+          "id": "c",
+          "text": "The job is paused, and paused jobs stay read-only until they are resumed"
+        },
+        {
+          "id": "d",
+          "text": "Bundle jobs live in a Git folder, so every edit must go through a pull request in the Git provider"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Jobs deployed by Declarative Automation Bundles are read-only in the UI by default. Disconnect from source makes them editable there, but changes don't flow back to the bundle.",
+      "source": "https://docs.databricks.com/aws/en/jobs/monitor",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.3-q14",
+      "type": "single",
+      "stem": "Before a production deploy, a reviewer wants to see which resources a deploy would create, change or delete, without changing anything. Which command fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`databricks bundle summary -t prod --diff`"
+        },
+        {
+          "id": "b",
+          "text": "`databricks bundle validate -t prod --apply=false`"
+        },
+        {
+          "id": "c",
+          "text": "`databricks bundle plan -t prod`"
+        },
+        {
+          "id": "d",
+          "text": "`databricks bundle deploy -t prod --check`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "bundle plan shows the actions a deploy would take without making changes.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "5.3-q15",
+      "type": "single",
+      "stem": "A bundle defines a pipeline with the key `sales_pipeline`. After a logic change, a data engineer needs a full graph update from the command line. Which command fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`databricks bundle deploy sales_pipeline --full`"
+        },
+        {
+          "id": "b",
+          "text": "`databricks bundle run sales_pipeline --restart --only all`"
+        },
+        {
+          "id": "c",
+          "text": "`databricks bundle destroy sales_pipeline` and then `deploy`"
+        },
+        {
+          "id": "d",
+          "text": "`databricks bundle run sales_pipeline --refresh-all`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "bundle run starts a job, pipeline, app or script by key; for a pipeline, --refresh-all performs a full graph update.",
+      "source": "https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

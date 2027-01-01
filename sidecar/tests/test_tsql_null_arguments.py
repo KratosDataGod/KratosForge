@@ -12,6 +12,7 @@ from __future__ import annotations
 import duckdb
 import pytest
 
+from fabric_desktop.duckdb_rows import keep_try_cast
 from fabric_desktop.localdata import LocalData, tsql
 
 DOCS = "https://learn.microsoft.com/en-us/sql/t-sql/functions/"
@@ -135,7 +136,7 @@ def test_string_agg_with_a_column_separator_is_refused_by_name(engine) -> None:
     ("CHAR(13) + CHAR(10)", "a\r\nb"), ("CHAR(44)", "a,b"), ("CAST('|' AS VARCHAR(1))", "a|b"), ("', ' + ''", "a, b"),
 ])
 def test_string_agg_with_a_separator_worked_out_from_text_runs(separator: str, want: str) -> None:
-    con = duckdb.connect()
+    con = keep_try_cast(duckdb.connect())  # WR-1330: as the engine's connections, with its functions
     try:
         out = tsql.translate(f"SELECT STRING_AGG(s, {separator}) WITHIN GROUP (ORDER BY s) "
                              "FROM (VALUES ('b'), ('a')) AS v(s)")[0][0]

@@ -38,7 +38,7 @@ When a cell with comments is deleted, its threads are kept. The panel lists them
 | Add, Reply, Edit, Delete, Resolve, Reopen | The notebook file on this PC (`<name>.ipynb`), under `metadata.fabric_desktop.comments`, including each author's email and account id. Nothing else in the file changes. |
 | A comment while signed out | Also, the first time: `comment-author-id` in the app's data folder, a random id that marks this PC's signed-out comments as yours. |
 | Save (the notebook's own) | Never sends or overwrites comments: it keeps them as they are in the file. |
-| Publish to OneLake | Comments are not sent to Fabric. The Fabric notebook item gets the cells only. Fabric's own comments are separate and aren't brought here. |
+| Publish to Fabric | Comments are not sent to Fabric. The Fabric notebook item gets the cells only. Fabric's own comments are separate and aren't brought here. |
 | Git | Comments are part of the notebook file, so a commit includes them. The notebook comparison in Source control shows cell code only, so a comment doesn't show as a cell change. |
 
 Every comment change is its own call to the engine, which reads the notebook file as it is now, makes the change and replaces the file in one step. A save and a comment can't undo each other, and two windows commenting on the same notebook don't lose each other's comments. Each change is recorded in the [audit trail](user-guide.md#audit-trail) with the notebook's name; the comment text isn't recorded there.

@@ -1,0 +1,157 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "compute.json",
+  "reset": "Reset puts the original compute.json back.",
+  "id": "E57",
+  "title": "Broken: a cluster won't start and a library clashes",
+  "objectives": [
+    "6.5"
+  ],
+  "mode": "troubleshoot",
+  "minutes": 20,
+  "difficulty": 2,
+  "fault": {
+    "summary": "The init script is on DBFS, a compute library pins an old pyarrow over the runtime's, geo-helpers isn't pinned, and a wheel is in the DBFS root.",
+    "symptom": "The compute terminates with INIT_SCRIPT_FAILURE; on a compute that did start, imports failed with a pyarrow version error and geo-helpers 4.0.0 broke the job.",
+    "planted": "init_scripts uses dbfs:/databricks/init/install_gdal.sh; libraries include pyarrow==8.0.0, an unpinned geo-helpers and dbfs:/FileStore/wheels/orders_utils-2.4.1-py3-none-any.whl on Databricks Runtime 15.4."
+  },
+  "objective_text": "Diagnose cluster startup failures, library conflicts, and out-of-memory issues.",
+  "scenario": "The geo_enrichment job hasn't run for three nights: its job compute terminates while starting. The workspace had kept DBFS init scripts and DBFS-root libraries working for legacy jobs, and that exception ended three nights ago. Before that, the last runs that did start failed with an ImportError, after someone pinned a library to fix a warning and a new release of another one came out. Use the event log and the driver log to fix the compute so it starts and the job's libraries load, without changing anything that wasn't broken.",
+  "engine_label": "A model of a job's compute settings, checked on this PC",
+  "verifies": [
+    "Your compute settings load the init script from a Unity Catalog volume, remove the pin that replaced a runtime library, pin the library that changed overnight, install the wheel from a volume instead of the DBFS root, and change nothing else, as the Databricks docs on init scripts and libraries describe, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the compute starts or that the libraries install: nothing starts here, and the event log and driver log are recordings.",
+    "Network, cloud quota or permission problems, which also stop compute from starting."
+  ],
+  "expected": {
+    "description": "One init script from /Volumes/ops/platform/init/install_gdal.sh; libraries geo-helpers==3.2.0 and the orders_utils wheel from its volume path; no pyarrow pin; runtime, node type, autoscale and access mode unchanged."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "The init script loads from a supported location, so the compute can start.",
+      "fail": "The compute still can't load its init script.",
+      "rules": [
+        {
+          "path": "init_scripts",
+          "count": 1,
+          "why": "The job needs GDAL, which the script installs; keep exactly one script."
+        },
+        {
+          "path": "init_scripts.0.dbfs",
+          "absent": true,
+          "why": "Init scripts on DBFS have reached end of life and can no longer be used: the compute fails with INIT_SCRIPT_FAILURE before it starts."
+        },
+        {
+          "path": "init_scripts.0.volumes.destination",
+          "equals": "/Volumes/ops/platform/init/install_gdal.sh",
+          "why": "The platform team copied the script to a Unity Catalog volume, a supported location for this access mode."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The library clash is gone and every library installs reproducibly.",
+      "fail": "A library still clashes with the runtime, can't install, or isn't pinned.",
+      "rules": [
+        {
+          "path": "libraries",
+          "count": 0,
+          "where": {
+            "pypi": {
+              "package": "pyarrow==8.0.0"
+            }
+          },
+          "why": "A compute-scoped library takes precedence over the version included in Databricks Runtime, so this pin replaced the runtime's pyarrow with an old one."
+        },
+        {
+          "path": "libraries",
+          "count": 1,
+          "where": {
+            "pypi": {
+              "package": "geo-helpers==3.2.0"
+            }
+          },
+          "why": "Without a version, each start installs the latest release, which is how 4.0.0 arrived overnight. Pin the last version that worked, 3.2.0."
+        },
+        {
+          "path": "libraries",
+          "count": 0,
+          "where": {
+            "whl": "dbfs:/FileStore/wheels/orders_utils-2.4.1-py3-none-any.whl"
+          },
+          "why": "Storing libraries in the DBFS root is deprecated and disabled by default in Databricks Runtime 15.1 and above."
+        },
+        {
+          "path": "libraries",
+          "count": 1,
+          "where": {
+            "whl": "/Volumes/ops/platform/wheels/orders_utils-2.4.1-py3-none-any.whl"
+          },
+          "why": "Install the wheel from the volume the platform team copied it to."
+        },
+        {
+          "path": "libraries",
+          "count": 2,
+          "why": "The job needs geo-helpers and the orders_utils wheel, nothing more."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Nothing else changed.",
+      "fail": "The fix changed something that wasn't broken.",
+      "rules": [
+        {
+          "path": "spark_version",
+          "equals": "15.4.x-scala2.12",
+          "why": "The runtime wasn't the cause; moving off 15.4 LTS hides the DBFS problems instead of fixing them."
+        },
+        {
+          "path": "node_type_id",
+          "equals": "i3.xlarge",
+          "why": "The compute never got far enough for its size to matter."
+        },
+        {
+          "path": "autoscale.min_workers",
+          "equals": 2
+        },
+        {
+          "path": "autoscale.max_workers",
+          "equals": 8
+        },
+        {
+          "path": "data_security_mode",
+          "equals": "SINGLE_USER"
+        },
+        {
+          "path": "single_user_name",
+          "equals": "geo-etl-sp"
+        }
+      ]
+    }
+  ],
+  "explanation": "Compute that won't start is diagnosed from its event log, and a termination reason of INIT_SCRIPT_FAILURE points at a cluster-scoped init script that couldn't be loaded or exited with an error. Here the script lives on DBFS, and init scripts on DBFS have reached end of life, so the compute can't start until the script is stored in a volume, a workspace file or cloud storage. Once it starts, three library problems wait. A compute-scoped library takes precedence over the runtime's own copy, so pinning pyarrow 8.0.0 swapped out the version Databricks Runtime ships and broke the import of everything built against it. geo-helpers had no version, so a new major release arrived on the next start; Databricks recommends pinning library versions for jobs. And libraries in the DBFS root are disabled by default on Databricks Runtime 15.1 and above. Changing the runtime or the node size would hide the symptoms, not fix the causes.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/init-scripts/",
+    "https://docs.databricks.com/aws/en/libraries/",
+    "https://docs.databricks.com/aws/en/compute/troubleshooting/"
+  ],
+  "hints": [
+    "Read the event log first: the compute terminated before any library was installed. What does INIT_SCRIPT_FAILURE say about the script's path?",
+    "Init scripts on DBFS can no longer be used. Where did the platform team put the copy?",
+    "The ImportError names pyarrow. Which wins when you install a library that Databricks Runtime already includes: yours or the runtime's?",
+    "geo-helpers has no version, so each start takes the newest release. The last good run used 3.2.0.",
+    "Since Databricks Runtime 15.1, libraries in the DBFS root are disabled by default. Use the wheel's volume path."
+  ],
+  "cleanup": "Remove the exercise's workspace folder. Nothing was created outside it."
+}

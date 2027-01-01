@@ -125,9 +125,9 @@ def test_format_number_rounds_half_even_and_ignored_arguments_say_so(spark, F, c
     assert d.startswith("10,000,000,000,000,000,") and d.endswith(".00") and len(d) == len("10,000,000,000,000,000,000,000,000.00")
     assert e == "10,000,000,000,000,000,000.0" and h.startswith("1,000,000,000,000,000,") and len(h) == 31 + 10  # 10**30: 31 digits
     F.percentile_approx("x", 0.5, 100)
-    F.to_json("x", {"timestampFormat": "yyyy"})
+    F.to_json("x", {"timestampFormat": "yyyy"})  # read since WR-1316 (test_spark_f_to_json_null_fields), no note
     out = capsys.readouterr().out
-    assert "accuracy is ignored" in out and "timestampFormat" in out
+    assert "accuracy is ignored" in out and "timestampFormat" not in out
 
 
 def test_describe_sample_subtract_unpivot_and_layout_calls(spark, df):

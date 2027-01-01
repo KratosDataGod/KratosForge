@@ -47,6 +47,9 @@ On the Academy page, a DuckDB SQL exercise has **Open in notebook**. The new not
 | `cleansing.standardize_text` | Trims, collapses spaces, changes case, blank to missing |
 | `keys.hash_key` | A SHA-256 hash key from one or more columns, the same on every engine |
 | `incremental.watermark_filter` | Only rows changed since the last watermark, and proposes the next one without saving it |
+| `incremental.composite_watermark` | Only rows after the last (time, tie-break) pair, so rows that share a timestamp are neither lost nor repeated |
+| `incremental.change_feed` | The latest change of each key from a change feed, split into upserts and deletes |
+| `incremental.late_records` | Splits rows into on time and late against the last watermark minus a grace period |
 | `operations.row_count_reconcile` | Compares rows read with rows written plus rejected |
 | `operations.execution_log` | One row per step in a run log: name, start, end, rows in and out, status |
 | `operations.audit_record` | Builds an audit row (who, what, target, when and row counts) and refuses credential-like text |

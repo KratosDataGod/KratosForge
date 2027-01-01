@@ -1,0 +1,146 @@
+/// Sales fact: one row per order. A customer is active in a month when it has at least one order in that month.
+table Sales
+	lineageTag: 0f18aa18-1c2d-4e3f-8a4b-000000000020
+
+	/// Rows in the fact. Shown next to Active Customers so you can see that a customer with two orders counts once.
+	measure 'Order Count' = COUNTROWS(Sales)
+		formatString: #,##0
+		displayFolder: Retention
+		lineageTag: 0f18aa18-1c2d-4e3f-8a4b-000000000021
+
+	/// Distinct customers with an order in the period. Works at any grain.
+	measure 'Active Customers' =
+			VAR CurrentCustomers = VALUES(Sales[CustomerKey])
+			RETURN
+			    COUNTROWS(CurrentCustomers)
+		formatString: #,##0
+		displayFolder: Retention
+		lineageTag: 0f18aa18-1c2d-4e3f-8a4b-000000000022
+
+	/// Distinct customers with an order in the previous month. Blank unless one month is in context.
+	measure 'Prior Month Customers' =
+			VAR PriorDates = DATEADD('Date'[Date], -1, MONTH)
+			VAR PriorCustomers =
+			    CALCULATETABLE(
+			        VALUES(Sales[CustomerKey]),
+			        PriorDates,
+			        REMOVEFILTERS('Date')
+			    )
+			RETURN
+			    IF(HASONEVALUE('Date'[Year Month]), COUNTROWS(PriorCustomers))
+		formatString: #,##0
+		displayFolder: Retention
+		lineageTag: 0f18aa18-1c2d-4e3f-8a4b-000000000023
+
+	/// Active this month and also active in the previous month.
+	measure 'Retained Customers' =
+			VAR CurrentCustomers = VALUES(Sales[CustomerKey])
+			VAR PriorDates = DATEADD('Date'[Date], -1, MONTH)
+			VAR PriorCustomers =
+			    CALCULATETABLE(
+			        VALUES(Sales[CustomerKey]),
+			        PriorDates,
+			        REMOVEFILTERS('Date')
+			    )
+			RETURN
+			    IF(
+			        HASONEVALUE('Date'[Year Month]),
+			        COUNTROWS(INTERSECT(CurrentCustomers, PriorCustomers))
+			    )
+		formatString: #,##0
+		displayFolder: Retention
+		lineageTag: 0f18aa18-1c2d-4e3f-8a4b-000000000024
+
+	/// Active this month but not in the previous month. A customer who comes back after a gap counts as new here.
+	measure 'New Customers' =
+			VAR CurrentCustomers = VALUES(Sales[CustomerKey])
+			VAR PriorDates = DATEADD('Date'[Date], -1, MONTH)
+			VAR PriorCustomers =
+			    CALCULATETABLE(
+			        VALUES(Sales[CustomerKey]),
+			        PriorDates,
+			        REMOVEFILTERS('Date')
+			    )
+			RETURN
+			    IF(
+			        HASONEVALUE('Date'[Year Month]),
+			        COUNTROWS(EXCEPT(CurrentCustomers, PriorCustomers))
+			    )
+		formatString: #,##0
+		displayFolder: Retention
+		lineageTag: 0f18aa18-1c2d-4e3f-8a4b-000000000025
+
+	/// Active in the previous month but not this month.
+	measure 'Lost Customers' =
+			VAR CurrentCustomers = VALUES(Sales[CustomerKey])
+			VAR PriorDates = DATEADD('Date'[Date], -1, MONTH)
+			VAR PriorCustomers =
+			    CALCULATETABLE(
+			        VALUES(Sales[CustomerKey]),
+			        PriorDates,
+			        REMOVEFILTERS('Date')
+			    )
+			RETURN
+			    IF(
+			        HASONEVALUE('Date'[Year Month]),
+			        COUNTROWS(EXCEPT(PriorCustomers, CurrentCustomers))
+			    )
+		formatString: #,##0
+		displayFolder: Retention
+		lineageTag: 0f18aa18-1c2d-4e3f-8a4b-000000000026
+
+	/// Retained customers as a share of last month's customers. Blank when last month had no customers.
+	measure 'Retention Rate' =
+			VAR CurrentCustomers = VALUES(Sales[CustomerKey])
+			VAR PriorDates = DATEADD('Date'[Date], -1, MONTH)
+			VAR PriorCustomers =
+			    CALCULATETABLE(
+			        VALUES(Sales[CustomerKey]),
+			        PriorDates,
+			        REMOVEFILTERS('Date')
+			    )
+			VAR RetainedCount = COUNTROWS(INTERSECT(CurrentCustomers, PriorCustomers)) + 0
+			VAR PriorCount = COUNTROWS(PriorCustomers)
+			RETURN
+			    IF(HASONEVALUE('Date'[Year Month]), DIVIDE(RetainedCount, PriorCount))
+		formatString: 0.00%
+		displayFolder: Retention
+		lineageTag: 0f18aa18-1c2d-4e3f-8a4b-000000000027
+
+	column OrderNumber
+		dataType: string
+		summarizeBy: none
+		sourceColumn: OrderNumber
+		lineageTag: 0f18aa18-1c2d-4e3f-8a4b-000000000028
+
+	column OrderDate
+		dataType: dateTime
+		isHidden
+		summarizeBy: none
+		sourceColumn: OrderDate
+		lineageTag: 0f18aa18-1c2d-4e3f-8a4b-000000000029
+
+	column CustomerKey
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: CustomerKey
+		lineageTag: 0f18aa18-1c2d-4e3f-8a4b-00000000002a
+
+	partition Sales = m
+		mode: import
+		source =
+				#table(type table [OrderNumber = text, OrderDate = date, CustomerKey = Int64.Type],
+				    {{"SO-01", #date(2026, 1, 5), 1},
+				     {"SO-02", #date(2026, 1, 12), 2},
+				     {"SO-03", #date(2026, 1, 20), 1},
+				     {"SO-04", #date(2026, 1, 28), 3},
+				     {"SO-05", #date(2026, 2, 3), 1},
+				     {"SO-06", #date(2026, 2, 14), 2},
+				     {"SO-07", #date(2026, 2, 21), 4},
+				     {"SO-08", #date(2026, 3, 2), 1},
+				     {"SO-09", #date(2026, 3, 18), 5},
+				     {"SO-10", #date(2026, 4, 6), 2},
+				     {"SO-11", #date(2026, 4, 15), 1},
+				     {"SO-12", #date(2026, 4, 22), 5},
+				     {"SO-13", #date(2026, 4, 29), 5}})

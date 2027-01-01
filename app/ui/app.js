@@ -354,7 +354,14 @@ function showMenu(anchor, items) {
   const rect = anchor.getBoundingClientRect();
   const menu = h("div", { class: "menu", id: "menu", role: "menu", style: `left:${rect.left}px;top:${rect.bottom + 4}px` },
     items.map((it) => it instanceof Node ? menuNode(it) : it.info ? h("div", { class: "info", role: "presentation" }, it.info)
-      : btn(it.label, it.icon, () => { closeMenu(); it.action(); }, "tool", { role: "menuitem", tabindex: "-1" })));
+      : btn(it.label, it.icon, () => {
+        // Like menuNode: focus goes back to the menu's button, found again by its data-menu-key if the
+        // item drew the page again, unless what the item opened took focus.
+        const key = menuOpener?.dataset?.menuKey;
+        closeMenu(true);
+        it.action();
+        keepMenuFocus(key);
+      }, "tool", { role: "menuitem", tabindex: "-1" })));
   menuOpener = anchor;
   anchor.setAttribute?.("aria-expanded", "true");
   document.body.append(menu);
@@ -390,18 +397,22 @@ function menuNode(node) {
     // its data-menu-key; anything the item opened that took focus (a dialog, a panel's field) keeps it.
     const key = menuOpener?.dataset?.menuKey;
     closeMenu(true);
-    // The page may be drawn again a little later (a panel loading), so keep it up for a moment.
-    if (key) {
-      const until = performance.now() + 1000;
-      const keep = () => {
-        if (!document.activeElement || document.activeElement === document.body) document.querySelector(`[data-menu-key="${CSS.escape(key)}"]`)?.focus();
-        else if (!document.activeElement.matches(`[data-menu-key="${CSS.escape(key)}"]`)) return;  // something else took focus
-        if (performance.now() < until) requestAnimationFrame(keep);
-      };
-      requestAnimationFrame(keep);
-    }
+    keepMenuFocus(key);
   }, true);
   return node;
+}
+
+// The page may be drawn again a little later (a panel loading), so keep focus on the menu's button,
+// found by its data-menu-key, for a moment, unless something else takes it.
+function keepMenuFocus(key) {
+  if (!key) return;
+  const until = performance.now() + 1000;
+  const keep = () => {
+    if (!document.activeElement || document.activeElement === document.body) document.querySelector(`[data-menu-key="${CSS.escape(key)}"]`)?.focus();
+    else if (!document.activeElement.matches(`[data-menu-key="${CSS.escape(key)}"]`)) return;  // something else took focus
+    if (performance.now() < until) requestAnimationFrame(keep);
+  };
+  requestAnimationFrame(keep);
 }
 
 function closeMenuOutside(e) {
@@ -836,7 +847,7 @@ function setView(...children) {
 // The shared look for a part of a page that is still being read (UX-020): a small spinner and the
 // label, announced once to screen readers. cls adds classes a page already lays out with; live: false
 // leaves out role="status" where one line elsewhere already speaks for the whole page.
-function loading(label = "Loading...", cls = "", { live = true } = {}) {
+function loading(label = "Loading…", cls = "", { live = true } = {}) {
   return h("div", { class: `loading muted-text${cls ? ` ${cls}` : ""}`, role: live ? "status" : null },
     h("span", { class: "spinner", "aria-hidden": "true" }), label);
 }
@@ -904,12 +915,12 @@ function startingHome() {
     { disabled: true, title: "Ready once the local engine has started" });
   return h("div", { class: "page home", "data-starting": "" },
     h("div", { class: "row home-head" }, h("h1", { class: "grow" }, "Welcome to KratosForge")),
-    loading("Starting the local engine...", "sub"),
+    loading("Starting the local engine…", "sub"),
     h("div", { class: "home-two" },
       h("section", { class: "card pad" }, h("h2", {}, "Running now"), quiet()),
       h("section", { class: "card pad" }, h("h2", {}, "Coming up"), quiet())),
     h("div", { class: "row wrap home-actions" }, later("New notebook", "notebook")),
-    h("section", { class: "card pad" }, h("h2", {}, "Recent notebooks"), quiet("Loading notebooks...")));
+    h("section", { class: "card pad" }, h("h2", {}, "Recent notebooks"), quiet("Loading notebooks…")));
 }
 
 // Home answers "what happened since I was last here": problems first, then what is running, what
@@ -923,12 +934,12 @@ async function renderHome() {
     return;
   }
   const name = state.user ? state.user.split("@")[0] : "";
-  const summary = h("p", { class: "sub" }, "Checking what ran...");
+  const summary = h("p", { class: "sub" }, "Checking what ran…");
   const attention = h("div", { class: "home-attention" });
   const running = loading();
   const upcoming = loading();
   const envCards = h("div", { class: "home-envs" });
-  const list = loading("Loading notebooks...");
+  const list = loading("Loading notebooks…");
   const xray = previewShown() ? xrayCard() : null;
   const yours = yourWorkloadsCard();
   const envSection = h("section", {}, h("h2", {}, "Environments"), envCards);
@@ -940,15 +951,21 @@ async function renderHome() {
   // Import, OneLake catalog and New lakehouse are in Getting started (#3356 follow-up, Home simplicity mockup).
   // Only while Home has header art (its pool in art/experience/heroes.js); with no Home pool, Home is the flat page.
   const living = typeof homeHero === "function" && homeLivingOn() && !!heroArtPick("home");
-  const newNb = btn("New notebook", "notebook", newNotebook, living ? "tool hero-outline" : "tool outline");
+  // Home's one filled button: New notebook, until Continue takes that place (WR-548).
+  const newNb = btn("New notebook", "notebook", newNotebook, "tool primary");
   const start = living ? null : h("div", { class: "row wrap home-actions" }, resume, newNb);
   const recent = foldable("home.notebooks", h("h2", {}, "Recent notebooks"), h("div", {}, list,
     btn("All notebooks", "notebook", () => go("notebooks"), "tool link small")));
   const stamp = h("span", { class: "muted-text small" }, "Updated just now");
-  const tail = [stamp, btn("Refresh", null, () => { homeCache.done = false; render(); }, "tool link small"), learnMore("home")];
-  // One status strip under the hero: sign-in, the Ready to work checks, Updated, Refresh and Learn more.
-  const ready = readinessCard({ tail });
-  const strip = ready || h("div", { class: "row wrap home-strip" }, h("span", { class: "grow" }), ...tail);
+  const tail = [stamp];
+  // Refresh and the guide sit in the strip's one More menu, with Show checks (WR-548).
+  const more = [
+    { label: "Refresh", action: () => { homeCache.done = false; render(); } },
+    { label: "Learn how Home works", action: () => learnMore("home").click() },
+  ];
+  // One status strip under the hero: sign-in, the Ready to work checks, Updated and More.
+  const ready = readinessCard({ tail, more });
+  const strip = ready || h("div", { class: "row wrap home-strip" }, h("span", { class: "grow" }), ...tail, stripMore([], more));
   const started = gettingStarted();
   // The hero band and the progression panel beside the page.
   const welcome = name ? `Welcome back, ${name}` : "Welcome to KratosForge";
@@ -996,7 +1013,16 @@ async function renderHome() {
     if (!onHome()) return;
     notebookCount = (notebooks || []).length;
     const last = (notebooks || []).reduce((a, n) => (!a || n.modified > a.modified ? n : a), null);
-    if (last) resume.replaceWith(btn(`Continue: ${last.name}`, "notebook", () => openNotebook(last.name), "tool primary"));
+    if (last) {
+      resume.replaceWith(btn(`Continue: ${last.name}`, "notebook", () => openNotebook(last.name), "tool primary"));
+      newNb.className = living ? "tool hero-outline" : "tool outline";  // Continue is the one filled button now
+    }
+    // No notebooks yet: Recent notebooks has nothing to fold, so its header is a plain title (WR-548).
+    if (notebooks && !notebooks.length && !state.query) {
+      const toggle = recent.querySelector(".fold-toggle");
+      toggle?.replaceWith(toggle.querySelector("h2"));
+      recent.classList.remove("folded");
+    }
     const shown = (notebooks || []).filter((n) => matches(n.name)).slice(0, 8);
     // Each notebook's workspace, lakehouse, Runs on and last run, and Run several (home-notebooks.js).
     const recentList = shown.length ? homeRecentList(shown) : null;
@@ -1155,7 +1181,7 @@ function renderCreate() {
 }
 
 // Filters on Monitor, kept for the session.
-const monitorPage = { env: "all", where: "any", problemsFirst: true, panel: "runs", opsView: "workloads",
+const monitorPage = { env: "all", where: "any", connection: "all", connectionFocus: false, problemsFirst: true, panel: "runs", opsView: "workloads",
   refreshing: false };
 // Pop-out windows (Preview, popout.js). In a pop-out window, POP_OUT is the one section it shows ("runs"
 // "fabric" or a notebook's "report", nbreport.js); in the main window it is null and popOuts holds the
@@ -1214,14 +1240,17 @@ async function renderMonitor() {
   // Cost moved to Optimize > Cost and savings (testing item 36); an old link to it lands there.
   if (monitorPage.panel === "cost") { monitorPage.panel = "runs"; optimizePage.tab = "cost"; go("optimize"); return; }
   if (!previewShown() && !["runs", "fabric"].includes(monitorPage.panel)) monitorPage.panel = "runs";
+  if (!previewShown()) Object.assign(monitorPage, { where: monitorPage.where === "databricks" ? "any" : monitorPage.where, connection: "all" });
   if (POP_OUT === "fabric") { renderFabricPopOut(); return; }
   // The runs window shows only what KratosForge ran.
   if (POP_OUT === "runs" && monitorSource(monitorPage.panel) !== "kratosforge") monitorPage.panel = "runs";
   // A pop-out window's refresh keeps the list it has, and your place in it, until the new one is read.
+  // Opening Monitor again reads Databricks afresh; a redraw of the page already shown uses the last read.
+  if (!document.querySelector("#view .page.monitor")) forgetDbxRuns();
   const kept = monitorPage.refreshing ? document.querySelector(".page.monitor .monitor-scroll") : null;
   const keptTop = kept?.scrollTop || 0;
   monitorPage.refreshing = false;
-  const local = kept || loading("Loading runs...", "monitor-empty");
+  const local = kept || loading("Loading runs…", "monitor-empty");
   const slot = h("div", { class: "fabric-slot" },
     h("p", { class: "muted-text" }, "Opening the Fabric Monitoring hub. Sign in once and the app remembers it."));
   // One switcher per filter, like every page's view row: the pressed button is the one in force.
@@ -1241,7 +1270,10 @@ async function renderMonitor() {
   const hubShown = hub && !POP_OUT && !fabricOut;
   // The same layout as every page with tabs (docs/ui-guidelines.md, Page layout): the title with what
   // this tab shows and its button, the tabs, the view row (pages and filters left, Refresh right), the working area.
-  const about = op ? [op.text, op.anchor] : MONITOR_ABOUT[monitorPage.panel] || MONITOR_ABOUT.runs;
+  const about = op ? [op.text, op.anchor]
+    : monitorPage.panel === "snowflake" && typeof sfMonitorOn === "function" && sfMonitorOn()
+      ? ["Your own recent Snowflake queries, and the tasks, dynamic tables and loads your role sees. Histories are read on a warehouse after you confirm", "monitor"]
+      : MONITOR_ABOUT[monitorPage.panel] || MONITOR_ABOUT.runs;
   const tabs = POP_OUT ? null : h("div", { class: "subtabs monitor-tabs", role: "tablist", "aria-label": "Monitor" }, monitorSources().map(([id, label, first]) =>
     h("button", { class: `tab${source === id ? " active" : ""}`, role: "tab", "aria-selected": String(source === id), onclick: show(first) }, label)));
   // This source's pages: Operations opens the view it was last on.
@@ -1258,12 +1290,15 @@ async function renderMonitor() {
     monitorPage.fabricPipelinesRefresh = true;
     schedulesPage.refresh = monitorPage.panel === "fabric_schedules";
     forgetFabricActivities();
+    forgetDbxRuns();
     render();
   };
   const viewRow = h("div", { class: "row mesh-view-row monitor-view-row" }, pageSeg,
     monitorPage.panel !== "runs" ? null : [
       seg("env", "Environment", [["all", "All"], ...Object.entries(ENV_LABEL)]),
-      seg("where", "Where it ran", [["any", "Anywhere"], ["local", "This PC"], ["fabric", "Fabric"]]),
+      seg("where", "Where it ran", [["any", "Anywhere"], ["local", "This PC"], ["fabric", "Fabric"],
+        ...(previewShown() ? [["databricks", "Databricks"]] : [])]),
+      h("span", { class: "dbx-conn-slot" }),
       h("label", { class: "check" }, h("input", { type: "checkbox", checked: monitorPage.problemsFirst ? true : null,
         onchange: (e) => { monitorPage.problemsFirst = e.target.checked; render(); } }), "Problems first"),
       forgeViewShown() ? forgeViewToggle() : null],
@@ -1312,7 +1347,7 @@ async function renderMonitor() {
 
   const refreshFabricPipelines = monitorPage.fabricPipelinesRefresh;
   monitorPage.fabricPipelinesRefresh = false;
-  const [writes, meta, cloud, scheduled, pipelines, fabricPipelines] = await Promise.all([
+  const [writes, meta, cloud, scheduled, pipelines, fabricPipelines, dbxRuns] = await Promise.all([
     attempt(() => rpc("history")),
     rpc("meta_runs_all", { limit: 200 }).catch(() => ({ runs: [], unavailable: {} })),
     rpc("fabric_runs", { limit: 50 }).catch(() => []),  // not signed in yet
@@ -1320,6 +1355,9 @@ async function renderMonitor() {
     previewShown() ? rpc("pipeline_runs", { limit: 50 }).catch((err) => ({ runs: [], error: friendlyError(err).text })) : { runs: [] },
     previewShown() ? rpc("fabric_pipeline_runs", { refresh: refreshFabricPipelines })
       .catch((err) => ({ runs: [], error: friendlyError(err).text })) : null,
+    // Databricks runs (PB-144, dbx-monitor.js; Preview): read on opening Monitor and on Refresh only;
+    // a filter change redraws from the last read.
+    previewShown() ? dbxMonitorRuns() : null,
   ]);
   if (state.view !== "monitor") return;
   const unavailable = Object.entries(meta.unavailable || {});
@@ -1368,14 +1406,19 @@ async function renderMonitor() {
     })),
     ...pipelineRunRows(pipelines.runs),
     ...fabricPipelineRunRows(fabricPipelines, cloud),
+    ...dbxRunRows(dbxRuns, dbxRunDialog),
     ...(writes || []).map((r) => ({
       at: r.finished_at, status: "ok", activity: r.job, kind: historyKind(r), env: "", where: "local",
       seconds: r.seconds, rows: r.rows, note: `${r.table_uri.split("/Tables/")[1] || r.table_uri} (${r.mode}, v${r.delta_version})${r.v_order_error ? ` ${r.v_order_error}` : ""}`, reason: "",
     })),
   ];
   if (forge) forgeActivityFill(forgeStripSlot, forgeBandSlot, all);
+  if (!dbxRuns?.conns.length) monitorPage.connection = "all";
+  document.querySelector(".page.monitor .dbx-conn-slot")?.replaceChildren(...[dbxConnectionSelect(dbxRuns)].filter(Boolean));
+  if (monitorPage.connectionFocus) { monitorPage.connectionFocus = false; document.querySelector(".page.monitor .dbx-conn-slot select")?.focus(); }
   const rows = all.filter((r) => (monitorPage.env === "all" || r.env === monitorPage.env)
       && (monitorPage.where === "any" || r.where === monitorPage.where)
+      && (monitorPage.connection === "all" || r.conn === monitorPage.connection)
       && matches(`${r.activity} ${r.kind} ${r.note} ${r.reason}`))
     .sort((a, b) => String(b.at).localeCompare(String(a.at)));
   // Unknown and Stale come after real failures and aren't counted with the healthy rows.
@@ -1397,9 +1440,10 @@ async function renderMonitor() {
         if (await cancelFabricJob(r.cancel)) { monitorPage.refreshing = true; render(); }
       }, "tool small outline danger")) : null,
       r.open ? h("span", { class: "link-text" }, r.openLabel || "Details") : r.pipelineRun ? pipelineRunDetails(r) : null)))))) :
-    h("p", { class: "muted-text monitor-empty" }, monitorPage.env !== "all" || monitorPage.where !== "any"
+    h("p", { class: "muted-text monitor-empty" }, monitorPage.env !== "all" || monitorPage.where !== "any" || monitorPage.connection !== "all"
       ? "Nothing matches these filters." : "Nothing has run yet. Run a metadata entity or write a table from a notebook.");
-  local.replaceWith(list);
+  const dbxNotes = dbxRunNotesBox(dbxRuns, monitorPage.where, monitorPage.connection);
+  local.replaceWith(...[dbxNotes, list].filter(Boolean));
   if (rows.length) reopenPipelineRuns(list, rows);
   list.scrollTop = keptTop;
 }
@@ -1538,7 +1582,7 @@ const ITEM_ROWS_STEP = 200;
 
 async function renderWorkspaces() {
   const wp = workspacesPage;
-  const body = h("div", {}, state.user ? loading("Loading workspaces...") : "");
+  const body = h("div", {}, state.user ? loading("Loading workspaces…") : "");
   const chips = h("div", { class: "ws-filters" });
   const previewing = itemPreviewOn();
   if (itemPreview.target?.kind !== "item" && !itemPreview.parent) itemPreview.target = null;
@@ -1584,7 +1628,7 @@ async function renderWorkspaces() {
 
   function itemRows(ws) {
     const items = wp.items[ws.id];
-    if (!items) return h("p", { class: "muted-text ws-items-note" }, "Loading items...");
+    if (!items) return h("p", { class: "muted-text ws-items-note" }, "Loading items…");
     if (!items.length) return h("p", { class: "muted-text ws-items-note" }, "This workspace has no items yet.");
     const sorted = [...items].sort((a, b) => typeLabel(a.type).localeCompare(typeLabel(b.type)) || a.displayName.localeCompare(b.displayName));
     // A SQL endpoint's lakehouse by name, once: looking it up row by row is quadratic in a big workspace.
@@ -1790,7 +1834,7 @@ function openWorkspace(ws) {
 
 async function renderWorkspace() {
   const ws = state.openWorkspace;
-  const body = loading("Loading items...");
+  const body = loading("Loading items…");
   setView(h("div", { class: "page" }, h("h1", {}, ws.displayName),
     pageIntro("This workspace's lakehouses. ", learnMore("workspaces")),
     h("div", { class: "toolbar", style: "padding:0;border:0;margin-bottom:16px" },
@@ -1926,7 +1970,7 @@ async function renderOneLake() {
   const nav = h("nav", { class: "catalog-nav" });
   const head = h("div", { class: "catalog-head" });
   const list = h("div", { class: "catalog-list" },
-    state.user ? loading("Loading items from all workspaces...") : "");
+    state.user ? loading("Loading items from all workspaces…") : "");
   const note = h("span", { class: "muted-text" });
   const search = h("input", { class: "catalog-search", placeholder: "Search by name, workspace or table", value: cp.query, "aria-label": "Search the catalog" });
   search.addEventListener("input", () => { cp.query = search.value; draw(); });
@@ -2093,7 +2137,7 @@ async function renderOneLake() {
       wsList.replaceChildren(...[
         ...list.map((w) => scopeButton(`ws:${w.id}`, w.displayName, "workspace", items.filter((r) => r.workspace_id === w.id).length)),
         !q && all.length > WS_SHOWN ? h("button", { class: "catalog-more", onclick: () => { cp.wsAll = !cp.wsAll; drawWorkspaces(); } },
-          cp.wsAll ? "Fewer workspaces" : `More workspaces (${all.length - WS_SHOWN})...`) : null].filter(Boolean));
+          cp.wsAll ? "Fewer workspaces" : `More workspaces (${all.length - WS_SHOWN})…`) : null].filter(Boolean));
     };
     drawWorkspaces();
     const keepFocus = document.activeElement === nav.querySelector(".catalog-search");
@@ -2102,7 +2146,7 @@ async function renderOneLake() {
       scopeButton("all", "All items", "apps", items.length),
       mine.size ? scopeButton("mine", "My workspace", "person", items.filter((r) => mine.has(r.workspace_id)).length) : null,
       scopeButton("endorsed", "Endorsed items", "shield", end?.available ? items.filter((r) => endorsed()[key(r)]).length : "",
-        !end?.available, !end ? "Checking endorsement..." : end.reason || ""),
+        !end?.available, !end ? "Checking endorsement…" : end.reason || ""),
       scopeButton("fav", "Favorites", "star", items.filter((r) => favorites().has(key(r))).length),
       h("div", { class: "sec" }, "Environments"), envChips(items),
       h("div", { class: "sec" }, "Workspaces"), wsFilter, wsList].filter(Boolean));
@@ -2168,7 +2212,7 @@ async function renderOneLake() {
 
     const parts = [];
     if (cp.data.skipped.length) parts.push(`Skipped ${cp.data.skipped.length} workspace${cp.data.skipped.length === 1 ? "" : "s"}: ${cp.data.skipped.join(", ")}.`);
-    if (!cp.tables) parts.push("Reading table names for search...");
+    if (!cp.tables) parts.push("Reading table names for search…");
     note.textContent = parts.join(" ");
   }
 
@@ -2239,7 +2283,7 @@ async function newLakehouse(ws) {
   const name = await askText("New lakehouse", `Name (created in ${ws.displayName} with schemas enabled)`, "", "Create",
     lakehouseNameProblem);
   if (!name) return;
-  toast(`Creating ${name}...`);
+  toast(`Creating ${name}…`);
   const lh = await attempt(() => rpc("create_lakehouse", { workspace_id: ws.id, name }), "Could not create the lakehouse");
   if (lh) {
     toast(`Created lakehouse ${name}`);
@@ -2306,7 +2350,7 @@ function renderTree(container, ref, onInsert, onPick = null, tableMenu = false) 
     onclick: () => toggleNode(tablesKey, () => rpc("list_tables", { workspace_id: ref.workspace_id, lakehouse_id: ref.lakehouse_id }), rerender) },
   chevron(tables.open), h("span", { class: "label" }, "Tables")));
   if (tables.open) {
-    if (tables.loading) rows.push(h("div", { class: "tree-row muted", style: "padding-left:28px" }, "Loading..."));
+    if (tables.loading) rows.push(h("div", { class: "tree-row muted", style: "padding-left:28px" }, "Loading…"));
     for (const [schema, names] of Object.entries(tables.items || {})) {
       const sKey = treeKey(ref, `schema:${schema}`);
       const sOpen = state.tree[sKey]?.open ?? true;
@@ -2366,7 +2410,7 @@ function fileRows(ref, path, indent, onInsert, rerender, onPick = null) {
     onclick: () => toggleNode(key, () => rpc("list_files", { workspace_id: ref.workspace_id, lakehouse_id: ref.lakehouse_id, directory: path }), rerender) },
   chevron(node.open), isRoot ? null : icon("folder", 15), h("span", { class: "label" }, isRoot ? "Files" : path.split("/").pop()))];
   if (!node.open) return rows;
-  if (node.loading) rows.push(h("div", { class: "tree-row muted", style: `padding-left:${indent + 22}px` }, "Loading..."));
+  if (node.loading) rows.push(h("div", { class: "tree-row muted", style: `padding-left:${indent + 22}px` }, "Loading…"));
   if (node.items && !node.items.length) rows.push(h("div", { class: "tree-row muted", style: `padding-left:${indent + 22}px` }, "Empty"));
   for (const item of node.items || []) {
     if (item.is_dir) {
@@ -2603,7 +2647,7 @@ async function renameNotebook() {
   }
 }
 
-// ---------- Publish to OneLake ----------
+// ---------- Publish to Fabric ----------
 
 // Each notebook remembers the workspace it is published to (saved in the .ipynb). The first
 // Publish asks for it, starting from the attached lakehouse's workspace; later ones reuse it.
@@ -2638,8 +2682,8 @@ function publishMenu(nb) {
   const ws = nb.workspace?.workspace_id ? nb.workspace.workspace_name : null;
   return [
     { info: ws ? `Publishes to ${ws}.` : "Publish asks which workspace to use the first time." },
-    { label: ws ? `Publish to ${ws}` : "Publish...", icon: "publish", action: publishNotebook },
-    { label: "Change workspace...", icon: "folder", action: () => ensureSignedIn().then((ok) => ok && chooseNotebookWorkspace(nb)) },
+    { label: ws ? `Publish to ${ws}` : "Publish…", icon: "publish", action: publishNotebook },
+    { label: "Change workspace…", icon: "folder", action: () => ensureSignedIn().then((ok) => ok && chooseNotebookWorkspace(nb)) },
   ];
 }
 
@@ -2650,7 +2694,7 @@ async function publishNotebook() {
   const ws = nb.workspace.workspace_name;
   const gate = await nbFabricChangeGate(nb, { publish: true });  // what Fabric will get; changed in Fabric: they decide first
   if (!gate) return;
-  toast(`Publishing ${nb.name} to ${ws}...`);
+  toast(`Publishing ${nb.name} to ${ws}…`);
   let failed = false;
   const result = await attempt(() => rpc("publish_notebook", { ...publishPayload(), replace_fabric_changes: gate.replace })
     .catch((err) => { failed = !friendlyError(err).cancelled; throw err; }), "Publish failed");
@@ -2863,7 +2907,7 @@ async function runInFabric() {
   const gate = await nbFabricChangeGate(nb);
   if (!gate) return;
   await nbInputsSaved();  // nbinputs.js: the run gets the values the Parameters bar shows
-  toast(`Publishing ${nb.name} and starting it in ${publishWorkspaceName(nb)}...`);
+  toast(`Publishing ${nb.name} and starting it in ${publishWorkspaceName(nb)}…`);
   const run = await attempt(() => rpc("run_notebook_in_fabric", { ...publishPayload(), replace_fabric_changes: gate.replace }), "Could not start the run in Fabric");
   if (!run) return;
   nb.dirty = false;
@@ -2998,7 +3042,7 @@ async function scheduleNotebook() {
     fabric: {
       unavailable: nbLakehouse(nb) ? "" : "Attach a lakehouse first. Fabric runs the notebook in that lakehouse's workspace.",
       intro: `Fabric runs the published notebook in ${publishWorkspaceName(nb)} on its own capacity, even when this PC is off. Adding a schedule publishes what is on screen first.`,
-      adding: `Publishing ${nb.name} and adding the schedule...`,
+      adding: `Publishing ${nb.name} and adding the schedule…`,
       added: "Scheduled. Fabric runs the published notebook on its own capacity.",
       list: () => rpc("notebook_schedules", { name: nb.name, lakehouse_ref: nbLakehouse(nb), workspace: nb.workspace }),
       add: async (schedule) => {
@@ -3021,7 +3065,7 @@ async function openDataItems() {
   if (!(await ensureSignedIn())) return;
   const pick = { scope: "all", query: "", selected: null, catalog: null, layers: {} };
   const nav = h("nav", { class: "catalog-nav" });
-  const list = h("div", { class: "catalog-list" }, loading("Loading lakehouses from all workspaces..."));
+  const list = h("div", { class: "catalog-list" }, loading("Loading lakehouses from all workspaces…"));
   const head = h("div", { class: "catalog-head" });
   const detail = h("aside", { class: "catalog-detail" });
   const note = h("span", { class: "muted-text" });
@@ -3044,6 +3088,17 @@ async function openDataItems() {
     : pick.scope === "fav" ? favorites().has(key(r))
     : pick.scope === "endorsed" ? !!endorsed()[key(r)]
     : r.workspace_id === pick.scope.slice(3);
+  // With nothing typed, an empty list isn't "no match": say there are none yet, and offer New lakehouse
+  // right there as well as in the footer (WR-1169). A filter that hides everything still says so.
+  function emptyList() {
+    const box = (text, offer) => h("div", { class: "catalog-empty", style: "padding:16px" }, h("p", { class: "muted-text" }, text),
+      offer ? btn("New lakehouse", "add", () => newBtn.click(), "tool outline") : "");
+    if (pick.query) return box("No lakehouses match.");
+    if (pick.scope === "fav") return box("No favorites yet. Click the star next to a lakehouse.");
+    if (pick.scope === "endorsed") return box("No endorsed lakehouses yet.");
+    return box(pick.scope === "all" ? "There are no lakehouses in your workspaces yet. Make one to hold this notebook's files and tables."
+      : "This workspace has no lakehouses yet. Make one to hold this notebook's files and tables.", true);
+  }
   const shown = () => (pick.catalog?.items || []).filter((r) => inScope(r)
     && `${r.name} ${r.workspace_name}`.toLowerCase().includes(pick.query.toLowerCase()));
 
@@ -3081,7 +3136,7 @@ async function openDataItems() {
     if (!c) return;
     const items = c.items;
     const end = state.endorsements;
-    const endorsedTitle = !end || end.pending ? "Checking endorsement..." : end.available ? "" : end.reason;
+    const endorsedTitle = !end || end.pending ? "Checking endorsement…" : end.available ? "" : end.reason;
     nav.replaceChildren(
       navButton("all", "All items", "▦", items.length),
       navButton("fav", "Favorites", "★", items.filter((r) => favorites().has(key(r))).length),
@@ -3105,8 +3160,7 @@ async function openDataItems() {
           h("td", {}, endorsementPill(r)),
           h("td", {}, pick.layers[r.name] || ""),
           h("td", {}, r.lakehouse_id === attachedId ? h("span", { class: "pill-s pass" }, "Attached") : ""));
-      }))) : h("p", { class: "muted-text", style: "padding:16px" },
-      pick.scope === "fav" && !pick.query ? "No favorites yet. Click the star next to a lakehouse." : "No lakehouses match."));
+      }))) : emptyList());
     const skipped = c.skipped.length ? `Skipped ${c.skipped.length} workspace${c.skipped.length === 1 ? "" : "s"} that could not be read: ${c.skipped.join(", ")}.` : "";
     note.textContent = [skipped, end && !end.pending && !end.available ? end.reason : ""].filter(Boolean).join(" ");
   }

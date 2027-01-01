@@ -4827,7 +4827,8 @@
         "DAX readers timed on the reading thread (#4104, WR-1018); a local run that hits an unexpected error ends failed, and NotStarted Fabric runs stay listed (#4073, WR-1009) on main at 5f1caa06",
         "Schedules show a missed PC run (#4103, WR-1011), find a run's thread by the whole run id (#4118, WR-1028) and keep wall-clock deadlines across daylight saving (#4082, WR-1010); the Workloads view reads each table's own runs (#4114, WR-1027); timeouts and shutdown waits never read above their limit (#4112, #4126); SQLite failures carry the extended code (#4130); run records change only under the run's lock (#4117); timing tests pause garbage collection (#4107); signed out, Monitor's pipeline runs ask to sign in (#4139); the pillow advisory exception to 2027-01-21 (#4134) on main at 2cd67587",
         "The weekly review issue is titled by the week's Monday and closes earlier weeks' issues (#4125, WR-1190); a stopped pipeline run stops its running activities first (#4154, WR-1192); Monitor never shows pipeline runs read for another account (#4185, WR-1195); New lakehouse skips workspaces with no capacity (#4171, WR-1196); unattended tests never open a sign-in window (#4193, WR-1199); Windows engine tests on a self-hosted runner for trusted code (#4176) and on a shared PC (#4210); deployment docs on the update channel (#4144, WR-1106); mutation batches 860-866 (#4087) on main at 786b7fba",
-        "Timing tests keep the garbage collector out of thread_time measurements (#4217, WR-1202) on main at 2845079c"
+        "Timing tests keep the garbage collector out of thread_time measurements (#4217, WR-1202) on main at 2845079c",
+        "Two flaky tests fixed (#4229, WR-1197); the authorization matrix regenerated after a batch (#4222) on main at eee10d68"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5698,7 +5699,9 @@
         4185,
         4193,
         4210,
-        4217
+        4217,
+        4222,
+        4229
       ],
       "issues": [
         910,
@@ -6312,7 +6315,8 @@
         "A one-file table's V-Order is read from its file, and Optimize isn't advised where it can't help (#3799, WR-677) on main at aff1deb3",
         "A one-file table's V-Order footer is read once, through the table already loaded (#3891, WR-691) on main at b5de4a5f",
         "Optimize says Skipped, not Failed, for a table it started nothing on (#3966, WR-957) on main at bad58eec",
-        "Optimize: a Skipped pill (neutral), a table not in OneLake is Skipped, and the local toast names a failure first (#3975, WR-960; #3980, WR-963) on main at 7daff588"
+        "Optimize: a Skipped pill (neutral), a table not in OneLake is Skipped, and the local toast names a failure first (#3975, WR-960; #3980, WR-963) on main at 7daff588",
+        "Where-to-run advice beside Runs on (#4157, WR-1022, OPT-013) on main at eee10d68"
       ],
       "features": [
         "FEAT-ADM-01"
@@ -6391,7 +6395,8 @@
         3891,
         3966,
         3975,
-        3980
+        3980,
+        4157
       ]
     },
     {
@@ -6528,7 +6533,8 @@
         "datetime2(n) and time(n) keep n digits of a second (#4075, WR-800); text comparisons built with + and T-SQL int types for LEN, CASE, COALESCE (#4074, WR-801, WR-802, WR-804); DELETE with a second FROM refused as a Fabric Warehouse does (#4066, WR-1031) on main at 5f1caa06",
         "HASHBYTES gives T-SQL's bytes on the local engine (#4116, WR-1032) on main at 2cd67587",
         "Silent wrong answers in T-SQL arithmetic types fixed (#4155, WR-1035..1039); warehouse SQL and Monitoring tokens through the Azure CLI sign-in app, approved by the product owner on 2026-12-21 (#4100) on main at 786b7fba",
-        "Binary CAST and CONVERT, padded CHAR(n) and trailing spaces in grouping and set operations (#4120, WR-1111, WR-1112, WR-803); eight string functions checked against Learn (#4083, WR-1030); text joined with + around LEFT, RIGHT, REPLACE, STUFF and ISNULL (#4218, WR-1163) on main at 2845079c"
+        "Binary CAST and CONVERT, padded CHAR(n) and trailing spaces in grouping and set operations (#4120, WR-1111, WR-1112, WR-803); eight string functions checked against Learn (#4083, WR-1030); text joined with + around LEFT, RIGHT, REPLACE, STUFF and ISNULL (#4218, WR-1163) on main at 2845079c",
+        "Rows can be edited in the SQL result grid on a Fabric warehouse (#4219, WR-1371) on main at eee10d68"
       ],
       "features": [
         "FEAT-FAB-11",
@@ -6716,7 +6722,8 @@
         4116,
         4120,
         4155,
-        4218
+        4218,
+        4219
       ],
       "mandatory": "none",
       "state": "In progress",
@@ -6743,7 +6750,8 @@
         "DF-1 engine merged as #640",
         "Mockup waits on Chris",
         "Open in Fabric goes to the dataflow itself (#1798) on main at 9b7848eb",
-        "A generated local pipeline coverage list, checked in CI (#1936) on main at de881016"
+        "A generated local pipeline coverage list, checked in CI (#1936) on main at de881016",
+        "A mocked activity no longer fails a local run's child pipeline (#4224, WR-1291) on main at eee10d68"
       ],
       "features": [
         "FEAT-FAB-10",
@@ -6811,7 +6819,8 @@
         2042,
         2043,
         2183,
-        2214
+        2214,
+        4224
       ],
       "mandatory": "none",
       "state": "In progress",
@@ -7191,7 +7200,8 @@
       "evidence": [
         "AF-1 merged as #722",
         "New-user walkthrough fixes: new installs skip the rename splash and What's new (#4099); Home asks to sign in once and setup errors skip replay bundles (#4111, WR-1184, WR-1185); the first notebook's no-lakehouse error offers Add data items (#4121, WR-1181) on main at 2cd67587",
-        "Home's Your workloads card doesn't ask to sign in twice (#4173, WR-547); release titles say KratosForge and the notes say which exe to take (#4180, WR-1186) on main at 786b7fba"
+        "Home's Your workloads card doesn't ask to sign in twice (#4173, WR-547); release titles say KratosForge and the notes say which exe to take (#4180, WR-1186) on main at 786b7fba",
+        "First-run copy: Fabric errors lead with the next step, an empty catalog offers New lakehouse, and Publish to Fabric (#4202, WR-1169) on main at eee10d68"
       ],
       "features": [
         "FEAT-SHL-04"
@@ -7227,7 +7237,8 @@
         4111,
         4121,
         4173,
-        4180
+        4180,
+        4202
       ],
       "mandatory": "none",
       "state": "In progress",
@@ -8087,7 +8098,8 @@
         "Policy audit records name the settings they leave out (#4063) on main at f1ad9e11",
         "A trust-widening Group Policy list that can't be read as a list counts as unknown (#4102, WR-456) on main at 2cd67587",
         "IT policy for tenant-wide admin writes and where Fabric runs may go (#4174, WR-457); an audit actions page and collector recipe (#4172, WR-458); an opt-in policy to refuse sign-in while the tenant list can't be read (#4175, WR-459) on main at 786b7fba",
-        "Keep in Fabric: an IT policy that keeps chosen workspaces' data off the PC (#4199) on main at 2845079c"
+        "Keep in Fabric: an IT policy that keeps chosen workspaces' data off the PC (#4199) on main at 2845079c",
+        "Group Policy shows each setting by a written name (#4225) on main at eee10d68"
       ],
       "features": [
         "FEAT-SHL-01"
@@ -8407,7 +8419,8 @@
         4172,
         4174,
         4175,
-        4199
+        4199,
+        4225
       ],
       "issues": [],
       "computed": {
@@ -9548,7 +9561,8 @@
         "The SQL page runs on Databricks SQL and Snowflake warehouses, sending only reads (#4054, WR-1091, Preview; #4051, WR-1090) on main at 5f1caa06",
         "Native command inventory with states A to G for Fabric, Databricks and Snowflake (#4136, WR-1250); Stop just before a platform query starts, FOR SHARE wording and explorer tab keys (#4151, WR-1092); Create's SQL query tile asks where the query runs (#4131, WR-1182); Snowflake fuzz round 6 fixes and nesting time tests (#4098, WR-1072..1077; #4127, WR-1166; #4159) on main at 2cd67587",
         "Snowflake DDL, sequences, FLATTEN RECURSIVE, PIVOT ANY, VARIANT text and array fixes (#4168, WR-1044..1049, WR-1078, WR-1079, WR-1162); Databricks SQL typing fixes (#4158, #4169); Snowflake row locks refused as locks (#4165, WR-1093); the saved-query list keeps the newest answer (#4192, WR-1198); native New and Run menus per platform skin (#4138, WR-1251; #4184, WR-1252) on main at 786b7fba",
-        "Databricks Jobs: validate, create paused and run now, each write confirmed (#3704, DBX-003) on main at 2845079c"
+        "Databricks Jobs: validate, create paused and run now, each write confirmed (#3704, DBX-003) on main at 2845079c",
+        "The SQL page runs on files on this PC with no sign-in (#4183, WR-1094); Databricks SQL conv past an unsigned long and unbase64 of non-base64 text as Spark with ANSI on (#4220, WR-1217) on main at eee10d68"
       ],
       "features": [
         "FEAT-EXT-05"
@@ -9690,8 +9704,10 @@
         4165,
         4168,
         4169,
+        4183,
         4184,
-        4192
+        4192,
+        4220
       ],
       "computed": {
         "benefit": 3.8,
@@ -9875,7 +9891,8 @@
         "Capability gap review for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card",
         "Monitor > Runs (FEAT-OPS-03, app/ui/runs.js) has no Databricks or Snowflake rows; Databricks runs are on app/ui/dbx-monitor.js",
         "Approved for a mockup only on the product owner's card, 2026-12-21 00:30Z (Chris 'Yes, mock up PB-144'); building it needs a later card",
-        "Build open: Monitor > Runs lists Databricks job runs and Lakeflow updates (#4105, WR-1101, open PR, Preview); the product owner took it out of draft on a card, 2026-12-21 (Chris 'Yes, ready')"
+        "Build open: Monitor > Runs lists Databricks job runs and Lakeflow updates (#4105, WR-1101, open PR, Preview); the product owner took it out of draft on a card, 2026-12-21 (Chris 'Yes, ready')",
+        "Build merged: Monitor > Runs lists Databricks job runs and Lakeflow updates (#4105, WR-1101), and Monitor > Snowflake shows Tasks, Dynamic tables and Loads, read only (#4182, WR-1096); needs a live read and the product owner's acceptance on main at eee10d68"
       ],
       "features": [
         "FEAT-OPS-03"
@@ -9890,7 +9907,8 @@
         "Capability gap review 2026-12-20"
       ],
       "prs": [
-        4105
+        4105,
+        4182
       ],
       "depends_on": [],
       "computed": {

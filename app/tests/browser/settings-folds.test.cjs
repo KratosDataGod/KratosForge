@@ -38,6 +38,8 @@ test("the rarely changed groups start folded, with nothing inside them drawn", {
     const body = p.locator(".page.settings section.foldable", { has: toggle(p, name) }).locator("> .fold-body");
     assert.ok(!(await body.isVisible()), `${name} is folded`);
   }
+  // Each group's title is still a heading, with its button inside it, so Narrator's heading list finds it.
+  for (const name of FOLDS) assert.ok(await p.getByRole("heading", { level: 2, name: new RegExp(`^${name}`) }).isVisible(), `${name} heading`);
   for (const label of ["Stable", "Preview"]) assert.ok(await p.getByRole("radio", { name: new RegExp(`^${label}`) }).isVisible(), label);
   assert.ok(await p.getByRole("button", { name: "Check for updates" }).isVisible());
   assert.ok(!(await p.getByRole("button", { name: "What's new in this build" }).isVisible()), "in More update options");
@@ -61,9 +63,14 @@ test("an opened group stays open on the next visit", { skip }, async () => {
 
 test("a folded group holding a policy-set value says so on its line, and the others don't", { skip }, async () => {
   const p = await open();
-  assert.match(await toggle(p, "Advanced").textContent(), /Your organization sets some of these/);
-  assert.doesNotMatch(await toggle(p, "Editor").textContent(), /Your organization sets/);
-  assert.doesNotMatch(await toggle(p, "Layout").textContent(), /Your organization sets/);
+  const head = (name) => p.locator(".page.settings section.foldable > .fold-head").filter({ has: p.locator("h2", { hasText: new RegExp(`^${name}$`) }) });
+  assert.match(await head("Advanced").textContent(), /Your organization sets some of these/);
+  // The note sits beside the heading and describes the fold button, so the heading stays "Advanced".
+  const noteId = await toggle(p, "Advanced").getAttribute("aria-describedby");
+  assert.strictEqual(await p.locator(`#${noteId}`).textContent(), "Your organization sets some of these");
+  assert.strictEqual((await head("Advanced").locator("h2").textContent()).trim(), "Advanced");
+  assert.doesNotMatch(await head("Editor").textContent(), /Your organization sets/);
+  assert.doesNotMatch(await head("Layout").textContent(), /Your organization sets/);
 });
 
 test("More help lists Keyboard shortcuts, Save support bundle and Guide for IT admins", { skip }, async () => {

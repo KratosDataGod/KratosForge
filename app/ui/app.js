@@ -299,7 +299,7 @@ function showDialog(title, body, actions = [], onClose = null, opts = {}) {
   // A dialog's How this works says what its button changes, so it opens unfolded.
   overlay.querySelectorAll(".how-it-works.folded").forEach((p) => {
     p.classList.remove("folded");
-    const toggle = p.querySelector(":scope > .fold-head > .fold-toggle");
+    const toggle = p.querySelector(":scope > .fold-head .fold-toggle");
     toggle?.setAttribute("aria-expanded", "true");
     if (toggle) toggle.title = "Hide";
   });
@@ -881,15 +881,20 @@ function foldable(id, head, body, { cls = "card pad", always = null, start = fal
     if (saved === "1" || saved === "0") folded = saved === "1";
   } catch { /* as it starts */ }
   const box = h("section", { class: `${cls} foldable${folded ? " folded" : ""}` });
-  const toggle = h("button", { class: "fold-toggle", "aria-expanded": String(!folded), title: folded ? "Show" : "Hide",
+  // A heading passed as the head wraps the button (h2 > button[aria-expanded]), so screen readers still
+  // list it as a heading: a heading inside a button is read as plain text (WR-549). Its chevron is drawn
+  // by CSS (.fold-chev), so the heading's text stays just its title.
+  const heading = head?.nodeType === 1 && /^H[1-6]$/.test(head.tagName) ? head : null;
+  const toggle = h("button", { class: heading ? "fold-toggle fold-chev" : "fold-toggle", "aria-expanded": String(!folded), title: folded ? "Show" : "Hide",
     onclick: () => {
       folded = !box.classList.contains("folded");
       try { localStorage.setItem(`fd.fold.${id}`, folded ? "1" : "0"); } catch { /* this session only */ }
       box.classList.toggle("folded", folded);
       toggle.setAttribute("aria-expanded", String(!folded));
       toggle.title = folded ? "Show" : "Hide";
-    } }, h("span", { class: "chev", "aria-hidden": "true" }, "▾"), head);
-  box.append(h("div", { class: "fold-head" }, toggle), ...(always ? [always] : []), h("div", { class: "fold-body" }, body));
+    } }, heading ? [...heading.childNodes] : [h("span", { class: "chev", "aria-hidden": "true" }, "▾"), head]);
+  if (heading) heading.replaceChildren(toggle);
+  box.append(h("div", { class: "fold-head" }, heading || toggle), ...(always ? [always] : []), h("div", { class: "fold-body" }, body));
   return box;
 }
 
@@ -1020,7 +1025,8 @@ async function renderHome() {
     // No notebooks yet: Recent notebooks has nothing to fold, so its header is a plain title (WR-548).
     if (notebooks && !notebooks.length && !state.query) {
       const toggle = recent.querySelector(".fold-toggle");
-      toggle?.replaceWith(toggle.querySelector("h2"));
+      // The button sits inside the h2, so its title text takes its place and the h2 stays.
+      toggle?.replaceWith(...toggle.childNodes);
       recent.classList.remove("folded");
     }
     const shown = (notebooks || []).filter((n) => matches(n.name)).slice(0, 8);

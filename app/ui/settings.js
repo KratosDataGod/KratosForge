@@ -912,9 +912,14 @@ function motionSettingsCard(s, locked) {
 // of them, the title line says so, so nobody has to open it to find out.
 function settingsFold(id, title, s, keys, body, cls = "") {
   const fixed = keys.some((key) => fixedBy(s, key) !== null);
-  return foldable(id, h("span", { class: "fold-title" }, h("h2", {}, title),
-    fixed ? h("span", { class: "muted-text small fold-locked" }, "Your organization sets some of these") : null),
-  body, { start: true, cls: `card pad settings-fold ${cls}`.trim() });
+  const box = foldable(id, h("h2", {}, title), body, { start: true, cls: `card pad settings-fold ${cls}`.trim() });
+  if (fixed) {
+    // Beside the heading, not in it, so the heading stays the group's name; the button is described by it.
+    const noteId = `fold-note-${id.replace(/\W/g, "-")}`;
+    box.querySelector(":scope > .fold-head").append(h("span", { class: "muted-text small fold-locked", id: noteId }, "Your organization sets some of these"));
+    box.querySelector(":scope > .fold-head .fold-toggle").setAttribute("aria-describedby", noteId);
+  }
+  return box;
 }
 
 // Settings > Living Experience > Preview effects: each effect on a sample, at the level and switches

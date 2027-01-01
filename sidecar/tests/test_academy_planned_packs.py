@@ -17,6 +17,9 @@ PLANNED = {"dp-600": (41, "2026-10-19", [(25, 30), (45, 50), (25, 30)]),
            "pl-300": (78, "2026-04-20", [(25, 30), (25, 30), (25, 30), (15, 20)]),
            "dp-900": (30, "2026-07-21", [(25, 30), (20, 25), (15, 20), (25, 30)])}
 
+# Packs that started planned and are now published in Preview: their study guide checks still hold.
+PUBLISHED = {"dp-600"}
+
 # Each pack's skill areas and objective counts, from the study guide (Microsoft Learn, read 2026-12-03).
 SHAPE = {"dp-600": {"1.1": 5, "1.2": 6, "2.1": 5, "2.2": 9, "2.3": 4, "3.1": 7, "3.2": 5},
          "pl-300": {"1.1": 4, "1.2": 3, "1.3": 10, "2.1": 5, "2.2": 8, "2.3": 3, "3.1": 11, "3.2": 13, "3.3": 6,
@@ -38,7 +41,8 @@ SPOT = {("dp-600", "3.1.4"): "Write calculations that use DAX variables and func
 def test_each_planned_pack_follows_its_study_guide(pid):
     count, version, weights = PLANNED[pid]
     cert = registry.certification(pid)
-    assert registry.pack(pid)["status"] == registry.PLANNED
+    published = pid in PUBLISHED
+    assert (registry.pack(pid)["status"] == registry.PLANNED) is not published
     assert cert["version"] == cert["source"]["effective"] == version
     assert cert["verified_on"] == cert["source"]["read"] == "2026-12-03"
     assert [(d["weight"]["min"], d["weight"]["max"]) for d in cert["domains"]] == weights
@@ -49,11 +53,12 @@ def test_each_planned_pack_follows_its_study_guide(pid):
         shape[o["skill"]] = shape.get(o["skill"], 0) + 1
     assert shape == SHAPE[pid]
     assert cert["source"]["snapshot_sha256"] == registry.snapshot(cert)
-    assert all(o["status"] == "planned" for o in objs)
-    if pid == "dp-600":  # exercises are being authored: every listed id, extras included, exists and is still a draft
-        drafts = {e["id"]: e["status"] for e in exercises.exercises(pid)}
-        assert all(drafts.get(x) == "draft" for o in objs for x in o["exercises"] + o.get("extras", []))
+    if published:  # a Preview pack: every objective is covered and every listed exercise is live
+        assert all(o["status"] == "covered" and o["exercises"] for o in objs)
+        status = {e["id"]: e["status"] for e in exercises.exercises(pid)}
+        assert all(status.get(x) == "live" for o in objs for x in o["exercises"] + o.get("extras", []))
     else:
+        assert all(o["status"] == "planned" for o in objs)
         assert all(o["exercises"] == [] == o.get("extras", []) for o in objs)
     assert all(bool(o["gaps"]) == o["fabric_required"] for o in objs)
     assert all(d.startswith("https://learn.microsoft.com/") for o in objs for d in o["docs"])
@@ -66,8 +71,8 @@ def test_spot_checked_words():
 
 
 def test_planned_packs_stay_out_of_a_learners_sight(tmp_path):
-    assert registry.learner_pack_ids() == ["dbx-de-associate", "dp-700"]
-    for pid in PLANNED:
+    assert registry.learner_pack_ids() == ["dbx-de-associate", "dp-600", "dp-700"]
+    for pid in sorted(set(PLANNED) - PUBLISHED):
         with pytest.raises(ValueError, match="planned"):
             registry.learner_pack(pid)
 
@@ -76,7 +81,7 @@ def test_planned_packs_stay_out_of_a_learners_sight(tmp_path):
             self.root = root
 
     with pytest.raises(ValueError, match="planned"):
-        Svc(tmp_path).academy_exam_home("dp-600")
+        Svc(tmp_path).academy_exam_home("dp-900")
     with pytest.raises(ValueError, match="planned"):
         Svc(tmp_path).academy_exam_start("pl-300", "practice")
 
@@ -88,7 +93,7 @@ def test_planned_packs_have_no_readiness_and_export_writes_nothing(tmp_path, mon
         def _profile_path(self):
             return tmp_path / "profile.json"
 
-    for pid in PLANNED:
+    for pid in sorted(set(PLANNED) - PUBLISHED):
         with pytest.raises(ValueError, match="planned"):
             Svc().academy_readiness(pid)
         with pytest.raises(ValueError, match="planned"):

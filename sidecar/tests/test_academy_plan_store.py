@@ -83,7 +83,7 @@ def test_bad_settings_are_refused_and_nothing_is_written(svc, tmp_path, kwargs, 
     assert not (tmp_path / "academy").exists()
 
 
-@pytest.mark.parametrize("pid", ["dp-600", "nope", "../dp-700", "dp-700/../x"])
+@pytest.mark.parametrize("pid", ["dp-900", "nope", "../dp-700", "dp-700/../x"])
 def test_planned_or_unknown_packs_are_refused(svc, tmp_path, pid):
     for call in (lambda: svc.academy_plan(pid), lambda: svc.academy_plan_make(pid, 6, template="7"),
                  lambda: svc.academy_plan_remove(pid)):
@@ -143,7 +143,7 @@ def test_passed_exercises_are_ticked(svc, tmp_path, monkeypatch):
     assert svc.academy_plan("dp-700")["passed"] == ["E01"]
 
 
-@pytest.mark.parametrize("pid", ["../x", "dp-600", "nope", "dp-700/../dp-700"])
+@pytest.mark.parametrize("pid", ["../x", "dp-900", "nope", "dp-700/../dp-700"])
 def test_the_plan_path_itself_refuses_planned_unknown_and_traversal_ids(tmp_path, pid):
     with pytest.raises(ValueError):
         planstore.path(tmp_path, pid)

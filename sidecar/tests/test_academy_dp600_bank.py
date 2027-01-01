@@ -80,9 +80,8 @@ def test_no_stem_repeats_within_dp600_or_from_dp700(bank):
         assert _norm(q["stem"]) not in seen, f"{seen.get(_norm(q['stem']))} repeats DP-700 {q['id']}"
 
 
-def test_pack_stays_hidden_while_planned():
-    # The bank can grow while the pack is planned; learners and exams can't reach it yet.
-    assert registry.pack(PACK)["status"] == registry.PLANNED
-    assert PACK not in registry.learner_pack_ids()
-    with pytest.raises(ValueError):
-        registry.learner_pack(PACK)
+def test_pack_is_published_in_preview():
+    # Published as a draft (Preview) pack: learners and exams reach it, and every question is reviewed.
+    assert registry.pack(PACK)["status"] == "draft"
+    assert PACK in registry.learner_pack_ids()
+    registry.learner_pack(PACK)

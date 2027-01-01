@@ -87,3 +87,18 @@ def test_a_chain_is_checked_once_and_grows_linearly():
         sizes.append(len(text))
     steps = [b - a for a, b in zip(sizes, sizes[1:], strict=False)]
     assert steps[1] <= 2 * steps[0] + 8 and steps[2] <= 4 * steps[0] + 16
+
+
+
+@pytest.mark.parametrize("sql", ["SELECT CAST(1e308 AS REAL)", "SELECT CAST(CAST(1e308 AS FLOAT) AS REAL)",
+                                 "SELECT CONVERT(REAL, 3.5e38)"])
+def test_a_float_past_reals_range_cast_to_real_overflows_as_in_a_warehouse(engine, sql):
+    # WR-1332: Msg 8115, not DuckDB's conversion error
+    with pytest.raises(Exception) as caught:
+        rows(engine, sql)
+    assert str(caught.value).startswith(
+        "Msg 8115, Level 16: Arithmetic overflow error converting expression to data type real.")
+
+
+def test_try_cast_of_a_float_past_reals_range_is_null(engine):
+    assert rows(engine, "SELECT TRY_CAST(1e308 AS REAL)") == [[None]]

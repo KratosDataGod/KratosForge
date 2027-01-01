@@ -147,15 +147,25 @@ function sqlGridMoveColumn(order, column, delta) {
 }
 
 // The handle at a header's right edge: drag to resize, double-click to fit the column again, or focus it
-// and use the arrow keys.
+// and use the arrow keys. A separator that takes focus needs its value (WAI-ARIA): the column's width in
+// pixels, read from the drawn header once it's on screen and after each change.
 function sqlColumnResizer(c, i, g, changed) {
+  const say = () => {
+    const w = Math.round(g.widths[i] ?? handle.parentElement?.getBoundingClientRect().width ?? 0);
+    if (!w || !handle.setAttribute) return;  // the unit tests draw plain objects
+    handle.setAttribute("aria-valuenow", String(w));
+    handle.setAttribute("aria-valuetext", `${w} pixels`);
+  };
   const set = (w) => {
     if (w === null) delete g.widths[i];
     else g.widths[i] = Math.max(40, Math.min(1200, w));
     changed();
+    say();
   };
+  const start = Math.round(g.widths[i] ?? 40);
   const handle = h("span", { class: "sql-col-resize", role: "separator", "aria-orientation": "vertical", tabindex: "0",
-    "aria-label": `Width of ${c.name}`, title: "Drag to resize. Double-click to fit. Arrow keys resize too.",
+    "aria-valuemin": "40", "aria-valuemax": "1200", "aria-valuenow": String(start), "aria-valuetext": `${start} pixels`,
+    "aria-label": `Width of ${c.name}`, title: "Drag to resize. Double-click to fit. Arrow keys resize too.", onfocus: say,
     onpointerdown: (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
@@ -176,6 +186,7 @@ function sqlColumnResizer(c, i, g, changed) {
       e.preventDefault();
       e.stopPropagation();
     } });
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(say);
   return handle;
 }
 

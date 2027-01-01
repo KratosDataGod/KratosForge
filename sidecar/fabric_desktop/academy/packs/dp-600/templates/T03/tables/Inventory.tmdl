@@ -1,0 +1,100 @@
+/// Inventory periodic snapshot fact: one row per product, warehouse and snapshot day, holding the end-of-day quantity on hand. Quantity is semi-additive. Sum it across products and warehouses, never across days.
+table Inventory
+	lineageTag: 3d7e0b52-61a4-4c19-9b7e-000000000040
+
+	/// Plain sum of the snapshot rows. Right for one day, wrong for any period with more than one snapshot day, because it adds the same stock again for every day. It is hidden and kept to show the mistake and to feed the other measures.
+	measure 'Quantity (sum of rows)' = SUM(Inventory[Quantity])
+		formatString: #,##0
+		isHidden
+		displayFolder: Inventory
+		lineageTag: 3d7e0b52-61a4-4c19-9b7e-000000000041
+
+	/// Closing balance: the quantity on the last date in the period that has a snapshot. Assumes every product and warehouse has a row on every snapshot day (load 0, not nothing, when stock runs out).
+	measure 'On Hand' = LASTNONBLANKVALUE('Date'[Date], [Quantity (sum of rows)])
+		formatString: #,##0
+		displayFolder: Inventory
+		lineageTag: 3d7e0b52-61a4-4c19-9b7e-000000000042
+
+	/// Closing balance on the last calendar date of the period. Blank when that date has no snapshot yet, such as the year 2025 before December 31 is loaded.
+	measure 'On Hand at Period End' = CALCULATE([Quantity (sum of rows)], LASTDATE('Date'[Date]))
+		formatString: #,##0
+		displayFolder: Inventory
+		lineageTag: 3d7e0b52-61a4-4c19-9b7e-000000000043
+
+	/// Average of the daily totals over the snapshot days in the period.
+	measure 'Average On Hand' =
+			AVERAGEX(
+			    FILTER(VALUES('Date'[Date]), NOT ISBLANK([Quantity (sum of rows)])),
+			    [Quantity (sum of rows)]
+			)
+		formatString: #,##0.00
+		displayFolder: Inventory
+		lineageTag: 3d7e0b52-61a4-4c19-9b7e-000000000044
+
+	/// Closing balance of the last snapshot before the period starts. Blank for the first period with data.
+	measure 'Opening Balance' =
+			VAR PeriodStart = MIN('Date'[Date])
+			RETURN
+			    CALCULATE([On Hand], REMOVEFILTERS('Date'), 'Date'[Date] < PeriodStart)
+		formatString: #,##0
+		displayFolder: Inventory
+		lineageTag: 3d7e0b52-61a4-4c19-9b7e-000000000045
+
+	column SnapshotDate
+		dataType: dateTime
+		isHidden
+		summarizeBy: none
+		sourceColumn: SnapshotDate
+		lineageTag: 3d7e0b52-61a4-4c19-9b7e-000000000046
+
+	column ProductKey
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: ProductKey
+		lineageTag: 3d7e0b52-61a4-4c19-9b7e-000000000047
+
+	column WarehouseKey
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: WarehouseKey
+		lineageTag: 3d7e0b52-61a4-4c19-9b7e-000000000048
+
+	column Quantity
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Quantity
+		lineageTag: 3d7e0b52-61a4-4c19-9b7e-000000000049
+
+	partition Inventory = m
+		mode: import
+		source =
+				#table(type table [SnapshotDate = date, ProductKey = Int64.Type, WarehouseKey = Int64.Type, Quantity = Int64.Type],
+				    {
+				     {#date(2025, 1, 15), 1, 1, 100},
+				     {#date(2025, 1, 15), 1, 2, 40},
+				     {#date(2025, 1, 15), 2, 1, 20},
+				     {#date(2025, 1, 15), 2, 2, 10},
+				     {#date(2025, 1, 31), 1, 1, 80},
+				     {#date(2025, 1, 31), 1, 2, 30},
+				     {#date(2025, 1, 31), 2, 1, 25},
+				     {#date(2025, 1, 31), 2, 2, 15},
+				     {#date(2025, 2, 15), 1, 1, 90},
+				     {#date(2025, 2, 15), 1, 2, 50},
+				     {#date(2025, 2, 15), 2, 1, 30},
+				     {#date(2025, 2, 15), 2, 2, 5},
+				     {#date(2025, 2, 28), 1, 1, 60},
+				     {#date(2025, 2, 28), 1, 2, 45},
+				     {#date(2025, 2, 28), 2, 1, 10},
+				     {#date(2025, 2, 28), 2, 2, 20},
+				     {#date(2025, 3, 15), 1, 1, 70},
+				     {#date(2025, 3, 15), 1, 2, 35},
+				     {#date(2025, 3, 15), 2, 1, 15},
+				     {#date(2025, 3, 15), 2, 2, 25},
+				     {#date(2025, 3, 31), 1, 1, 50},
+				     {#date(2025, 3, 31), 1, 2, 20},
+				     {#date(2025, 3, 31), 2, 1, 30},
+				     {#date(2025, 3, 31), 2, 2, 20}
+				    })

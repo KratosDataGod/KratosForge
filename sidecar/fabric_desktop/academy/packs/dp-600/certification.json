@@ -47,7 +47,10 @@
               "competency": "Choose workspace roles that give each person the least access their work needs.",
               "fabric_required": true,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E01",
+                "E02"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -70,7 +73,10 @@
               "competency": "Share and permission individual items without widening workspace access.",
               "fabric_required": true,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E03",
+                "E04"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -96,7 +102,11 @@
               "exercises": [
                 "E05",
                 "E06",
-                "E07"
+                "E07",
+                "E08",
+                "E09",
+                "E10",
+                "E11"
               ],
               "capstones": [],
               "lessons": [],
@@ -120,7 +130,9 @@
               "competency": "Label items so their protection follows the data.",
               "fabric_required": true,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E12"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -142,7 +154,9 @@
               "competency": "Promote or certify items so people find trusted content.",
               "fabric_required": true,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E13"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -170,7 +184,10 @@
               "competency": "Connect a workspace to Git and work in branches with commits and updates.",
               "fabric_required": true,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E14",
+                "E15"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -194,7 +211,8 @@
               "best_local": "local_verified",
               "exercises": [
                 "E16",
-                "E17"
+                "E17",
+                "E18"
               ],
               "capstones": [],
               "lessons": [],
@@ -212,7 +230,10 @@
               "competency": "Promote content through development, test and production stages with the right rules.",
               "fabric_required": true,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E19",
+                "E20"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -234,7 +255,10 @@
               "competency": "Find what a change breaks downstream before making it.",
               "fabric_required": false,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E21",
+                "E22"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -252,7 +276,10 @@
               "competency": "Deploy and manage a semantic model through the XMLA endpoint with external tools.",
               "fabric_required": true,
               "best_local": "knowledge_only",
-              "exercises": [],
+              "exercises": [
+                "E23",
+                "E24"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -272,7 +299,8 @@
               "fabric_required": false,
               "best_local": "local_verified",
               "exercises": [
-                "E25"
+                "E25",
+                "E27"
               ],
               "capstones": [],
               "lessons": [],
@@ -307,7 +335,11 @@
               "competency": "Connect to a source with the right authentication and settings.",
               "fabric_required": false,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E28",
+                "E29",
+                "E30"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -325,7 +357,10 @@
               "competency": "Find existing data before copying or rebuilding it.",
               "fabric_required": true,
               "best_local": "knowledge_only",
-              "exercises": [],
+              "exercises": [
+                "E31",
+                "E32"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -345,7 +380,15 @@
               "competency": "Choose between copying data, shortcuts and direct access for each need.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E33",
+                "E34",
+                "E35"
+              ],
+              "extras": [
+                "E80",
+                "E81"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -362,7 +405,9 @@
               "competency": "Pick lakehouse, warehouse, eventhouse or semantic model for the workload.",
               "fabric_required": false,
               "best_local": "knowledge_only",
-              "exercises": [],
+              "exercises": [
+                "E36"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -382,7 +427,10 @@
               "competency": "Make eventhouse and semantic model data available in OneLake.",
               "fabric_required": true,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E37",
+                "E38"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -408,7 +456,11 @@
               "competency": "Write reusable SQL objects that encapsulate business logic.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E39",
+                "E40",
+                "E41"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -426,7 +478,11 @@
               "competency": "Add derived columns and lookup tables that answer business questions.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E42",
+                "E43",
+                "E44"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -444,7 +500,16 @@
               "competency": "Shape facts and dimensions with keys that analytics can rely on.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E45",
+                "E46",
+                "E47",
+                "E48",
+                "E49",
+                "E50",
+                "E51",
+                "E52"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -464,7 +529,9 @@
               "competency": "Flatten related tables where it makes analysis simpler and faster.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E53"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -484,7 +551,10 @@
               "competency": "Summarise data at the grain the analysis needs.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E55",
+                "E56"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -505,7 +575,12 @@
               "competency": "Combine sources with the right join and keys, without duplicating rows.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E57",
+                "E58",
+                "E59",
+                "E60"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -523,7 +598,14 @@
               "competency": "Find and fix duplicates, gaps and nulls before they reach reports.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E61",
+                "E62",
+                "E63"
+              ],
+              "extras": [
+                "E79"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -543,7 +625,10 @@
               "competency": "Choose and convert to the right types without losing data.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E64",
+                "E65"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -560,7 +645,10 @@
               "competency": "Keep only the rows the analysis needs, as early as possible.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E66",
+                "E67"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -584,7 +672,10 @@
               "competency": "Build a query visually and read the SQL it produces.",
               "fabric_required": true,
               "best_local": "knowledge_only",
-              "exercises": [],
+              "exercises": [
+                "E68",
+                "E69"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -603,7 +694,12 @@
               "competency": "Answer business questions with SQL.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E70",
+                "E71",
+                "E72",
+                "E73"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -643,7 +739,11 @@
               "competency": "Query a semantic model with DAX.",
               "fabric_required": true,
               "best_local": "knowledge_only",
-              "exercises": [],
+              "exercises": [
+                "E76",
+                "E77",
+                "E78"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -727,6 +827,7 @@
               "exercises": [
                 "E87",
                 "E88",
+                "E89",
                 "E90",
                 "E91"
               ],
@@ -746,7 +847,24 @@
               "competency": "Write correct, readable DAX measures for business questions.",
               "fabric_required": true,
               "best_local": "knowledge_only",
-              "exercises": [],
+              "exercises": [
+                "E92",
+                "E93",
+                "E94",
+                "E95",
+                "E96",
+                "E97",
+                "E98",
+                "E99",
+                "E100",
+                "E101",
+                "E102",
+                "E103",
+                "E107",
+                "E114",
+                "E115",
+                "E116"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,

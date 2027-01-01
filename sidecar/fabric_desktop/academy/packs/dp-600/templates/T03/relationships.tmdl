@@ -1,0 +1,11 @@
+relationship 3d7e0b52-61a4-4c19-9b7e-000000000060
+	fromColumn: Inventory.SnapshotDate
+	toColumn: Date.Date
+
+relationship 3d7e0b52-61a4-4c19-9b7e-000000000061
+	fromColumn: Inventory.ProductKey
+	toColumn: Product.ProductKey
+
+relationship 3d7e0b52-61a4-4c19-9b7e-000000000062
+	fromColumn: Inventory.WarehouseKey
+	toColumn: Warehouse.WarehouseKey

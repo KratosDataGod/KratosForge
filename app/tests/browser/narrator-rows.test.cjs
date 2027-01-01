@@ -222,7 +222,7 @@ test("3.2 Ctrl+K, report a problem, Enter: \"Report a problem, dialog\", \"Close
   await page().keyboard.press("Tab");
   const sent = await focused();
   assert.strictEqual(sent.role, "textbox");
-  assert.match(sent.name, /^Sent with it /);
+  assert.match(sent.name, /^(Sent with it|Details you can add) /);
   assert.strictEqual(sent.readonly, true);
   await page().keyboard.press("Escape");
   await page().locator("#dialog-root .dialog").waitFor({ state: "detached" });

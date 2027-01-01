@@ -240,8 +240,23 @@ def _has_text_column(sides: list[exp.Expr], conn: Any, schema: MappingSchema | N
     return bool(rows)
 
 
+def _date(kind: exp.DataType | None) -> bool:
+    return kind is not None and kind.this == _T.DATE
+
+
+def _text_date(side: exp.Expr) -> exp.Expr:
+    """``side`` (text) read as a date by Spark's rules ('2024', '2024-1-2', '2024-01-02 10:00'; NULL for 'x'), as a
+    comparison with a date casts it (WR-1219). ``side`` is read once."""
+    from .spark_builtins_sql import spark_text_date
+    return _bound(spark_text_date(_LAMBDA), side)
+
+
 def _pair(left: exp.Expr, right: exp.Expr, kind: Any) -> tuple[exp.Expr, exp.Expr] | None:
     a, b = kind(left), kind(right)
+    if _text(a) and _date(b):
+        return _text_date(left), right.copy()
+    if _date(a) and _text(b):
+        return left.copy(), _text_date(right)
     if _text(a) and _numeric(b):
         cast_ = _text_as(left, b)
         return (cast_, _number_of(right.copy(), b)) if cast_ is not None else None
@@ -260,6 +275,10 @@ def _rewritten(node: exp.Expr, kind: Any) -> exp.Expr | None:
     if isinstance(node, exp.Between):
         this, low, high = node.this, node.args["low"], node.args["high"]
         a, b, c = kind(this), kind(low), kind(high)
+        if _date(a) and (_text(b) or _text(c)) and all(_text(k) or _date(k) for k in (b, c)):
+            # each text end read as a date, as x >= low AND x <= high compares it (WR-1219)
+            return exp.Between(this=this.copy(), low=_text_date(low) if _text(b) else low.copy(),
+                               high=_text_date(high) if _text(c) else high.copy())
         if _text(a) and _numeric(b) and _numeric(c):
             if b.this == c.this:
                 cast_ = _text_as(this, b)
@@ -312,6 +331,12 @@ def _rewritten(node: exp.Expr, kind: Any) -> exp.Expr | None:
     if isinstance(node, exp.In) and node.args.get("query") is None and node.args.get("unnest") is None:
         values = [node.this, *node.expressions]
         kinds = [kind(v) for v in values]
+        if any(_text(k) for k in kinds) and any(_date(k) for k in kinds) and all(_text(k) or _date(k) for k in kinds):
+            # Spark's IN finds the values' wider type, which for text and dates is STRING: a date is compared as
+            # its text, 2024-01-02, so dt IN ('2024-01-02', 'x') is true and dt IN ('2024-1-2') false (WR-1219)
+            texts = [exp.cast(v.copy(), exp.DataType.build("VARCHAR")) if _date(k) else v.copy()
+                     for v, k in zip(values, kinds, strict=True)]
+            return exp.In(this=texts[0], expressions=texts[1:])
         if not any(_text(k) for k in kinds) or not any(_numeric(k) for k in kinds) or any(
                 k is None or not (_text(k) or _numeric(k)) for k in kinds):
             return None
@@ -423,7 +448,7 @@ def _frame_text_lambdas(statement: exp.Expr) -> list[tuple[exp.Expr, exp.Expr]]:
     found: list[tuple[exp.Expr, exp.Expr]] = []
     for node in statement.find_all(exp.Lambda):
         call, names = node.parent, node.expressions
-        if (len(names) == 1 and names[0].name == "kf_text" and isinstance(call, exp.Transform)
+        if (len(names) == 1 and names[0].name in ("kf_text", "=text") and isinstance(call, exp.Transform)
                 and isinstance(call.this, exp.Array) and len(call.this.expressions) == 1
                 and isinstance(call.parent, exp.Paren) and isinstance(call.parent.parent, exp.Bracket)):
             found.append((call.parent.parent, call.this.expressions[0]))

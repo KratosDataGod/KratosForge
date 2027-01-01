@@ -1,0 +1,17 @@
+/// Disconnected axis for the Others bucket: every product name plus one extra row, Others. It has no relationship. The measure Sales with Others reads it.
+table 'Product Axis'
+	lineageTag: 20aa2020-1c2d-4e3f-8a4b-000000000040
+
+	column Product
+		dataType: string
+		summarizeBy: none
+		sourceColumn: [Product]
+		lineageTag: 20aa2020-1c2d-4e3f-8a4b-000000000041
+
+	partition 'Product Axis' = calculated
+		mode: import
+		source =
+				UNION(
+				    DISTINCT(Product[Product]),
+				    ROW("Product", "Others")
+				)

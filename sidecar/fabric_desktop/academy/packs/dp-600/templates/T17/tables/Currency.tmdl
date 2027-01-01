@@ -1,0 +1,33 @@
+/// Currency slicer table. Each row has a format string the converted measures use. It filters Exchange Rate through a relationship.
+table Currency
+	lineageTag: 0f17aa10-1c2d-4e3f-8a4b-000000000030
+
+	column Code
+		dataType: string
+		isKey
+		isNullable: false
+		summarizeBy: none
+		sourceColumn: Code
+		lineageTag: 0f17aa10-1c2d-4e3f-8a4b-000000000031
+
+	column 'Currency Name'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Currency Name
+		lineageTag: 0f17aa10-1c2d-4e3f-8a4b-000000000032
+
+	/// The format string for amounts in this currency, with its symbol.
+	column Format
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: Format
+		lineageTag: 0f17aa10-1c2d-4e3f-8a4b-000000000033
+
+	partition Currency = m
+		mode: import
+		source =
+				#table(type table [Code = text, #"Currency Name" = text, Format = text],
+				    {{"USD", "US dollar", "$#,0.00"},
+				     {"EUR", "Euro", "€#,0.00"},
+				     {"JPY", "Japanese yen", "¥#,0"}})

@@ -207,7 +207,7 @@ class LiveTest:
         self.dir = Path(out_dir) / self.run_id
         self.ledger = Ledger(self.dir / "ledger.json", self.run_id, workspace_id)
         self.protected_ids = {i.lower() for i in (protected_ids or set())}
-        self.table_access = table_access or (lambda ref: (ref.uri, storage_options(credential.storage_token())))
+        self.table_access = table_access or (lambda ref: (ref.uri, storage_options(credential.storage_token(), ref.uri)))
         self.bad_token_files = bad_token_files if bad_token_files is not None else FileStore(lambda: "not-a-token")
         self.clock, self.sleep = clock, sleep
         unknown = set(extra) - set(EXTRA_CHECKS)

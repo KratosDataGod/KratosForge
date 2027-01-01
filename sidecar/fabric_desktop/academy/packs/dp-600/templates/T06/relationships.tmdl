@@ -1,0 +1,13 @@
+relationship 6e0a1b2c-3d4e-4f50-8a61-000000000040
+	fromColumn: Employee.DepartmentKey
+	toColumn: Department.DepartmentKey
+
+relationship 6e0a1b2c-3d4e-4f50-8a61-000000000041
+	isActive: false
+	fromColumn: Employee.HireDate
+	toColumn: Date.Date
+
+relationship 6e0a1b2c-3d4e-4f50-8a61-000000000042
+	isActive: false
+	fromColumn: Employee.TerminationDate
+	toColumn: Date.Date

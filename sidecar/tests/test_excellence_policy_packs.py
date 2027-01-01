@@ -12,6 +12,7 @@ import pytest
 
 from fabric_desktop.excellence import assess, catalog, controls as ct, policy_packs as pp, profiles as pf
 from fabric_desktop.service import Service
+from tests.cpu_time import gc_paused
 
 AT = "2026-11-21T09:00:00+00:00"
 REG = catalog.registry()
@@ -143,9 +144,10 @@ def test_lowering_a_control_the_profile_makes_critical_needs_a_reason_when_appli
 def test_repeated_groups_are_accepted_and_match_in_linear_time(pattern):
     assert pp.pattern_problems(pattern, "x") == []
     pp.matches("^a$", "a")  # the matcher's first use opens its connection; time only the match
-    start = time.thread_time()
-    pp.matches(pattern, "a" * 200 + "!")
-    assert time.thread_time() - start < 1.0
+    with gc_paused():
+        start = time.thread_time()
+        pp.matches(pattern, "a" * 200 + "!")
+        assert time.thread_time() - start < 1.0
 
 
 def test_a_pack_with_too_many_workspace_patterns_is_refused_once():
@@ -157,9 +159,10 @@ def test_a_pack_with_too_many_workspace_patterns_is_refused_once():
 
 def test_a_long_pattern_is_rejected_before_it_is_scanned():
     evil = "(a+)+" * 1000
-    start = time.thread_time()
-    got = pp.pattern_problems(evil, "x")
-    assert time.thread_time() - start < 0.5
+    with gc_paused():
+        start = time.thread_time()
+        got = pp.pattern_problems(evil, "x")
+        assert time.thread_time() - start < 0.5
     assert "over 200" in got[0]
 
 
@@ -173,9 +176,10 @@ def test_matching_is_linear_even_for_an_ambiguous_alternation():
     # RE2 matches an ambiguous alternation without backtracking
     assert pp.pattern_problems("^(a|a)*$", "x") == []
     pp.matches("^a$", "a")  # the matcher's first use opens its connection; time only the match
-    start = time.thread_time()
-    assert pp.matches("^(a|a)*$", "a" * 200 + "!") is False
-    assert time.thread_time() - start < 1.0
+    with gc_paused():
+        start = time.thread_time()
+        assert pp.matches("^(a|a)*$", "a" * 200 + "!") is False
+        assert time.thread_time() - start < 1.0
 
 
 # ---- fingerprint and diff

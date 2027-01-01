@@ -102,7 +102,9 @@ def test_publish_check_takes_the_location_when_no_lakehouse_is_given(step_svc, m
     monkeypatch.setattr(s, "_fabric_change", lambda name, ws, doc: {"changed": True, "ws": ws})
     out = s.notebook_publish_check("NB", [{"type": "code", "source": "x = 1"}], location_ref=LAKEHOUSE)
     assert seen["ref"] is LAKEHOUSE and seen["schemas"] == (LAKEHOUSE["workspace_id"], LAKEHOUSE["lakehouse_id"])
-    assert out == {"changed": True, "ws": LAKEHOUSE["workspace_id"], "known": True}
+    assert out == {"changed": True, "ws": LAKEHOUSE["workspace_id"], "known": True, "preview": {
+        "kind": "spark", "local_module": [],
+        "cells": [{"position": 1, "type": "code", "language": "python", "mark": "same", "source": "x = 1"}]}}
 
 
 # ---- Monitor's run list
@@ -475,8 +477,8 @@ def test_schedules_are_those_of_the_linked_item_even_when_renamed_in_fabric(link
 def test_publish_check_without_a_known_change_says_unknown(step_svc, monkeypatch):
     s = step_svc
     monkeypatch.setattr(s, "_fabric_change", lambda name, ws, doc: None)
-    assert s.notebook_publish_check("NB", [], workspace=WS) == {"changed": False, "known": False}
-    assert s.notebook_publish_check("NB", []) == {"changed": False, "known": False}  # nowhere to publish
+    assert s.notebook_publish_check("NB", [], workspace=WS) == {"changed": False, "known": False, "preview": {"kind": "spark", "cells": [], "local_module": []}}
+    assert s.notebook_publish_check("NB", []) == {"changed": False, "known": False, "preview": {"kind": "spark", "cells": [], "local_module": []}}  # nowhere to publish
 
 
 # ---- running and scheduling a published notebook
@@ -668,7 +670,7 @@ def test_maintenance_with_no_accepted_warnings_says_why_a_warned_workspace_waits
     m = SimpleNamespace(_maintenance_capacity=lambda ws: WARNED if ws == "ws-dev" else None)
     m._maintenance_gate = lambda *a: CloudMixin._maintenance_gate(m, *a)
     out = CloudMixin._maintain(m, TwoWorkspaces(), [dict(TABLES[0], retention_days=7)], "dev")
-    assert [(r["status"], r["message"][:33]) for r in out] == [("Failed", "Not optimized (capacity warning):")]
+    assert [(r["status"], r["message"][:33]) for r in out] == [("Skipped", "Not optimized (capacity warning):")]
 
 
 def test_maintenance_on_this_pc_waits_up_to_two_minutes_for_the_tables_lease(tmp_path, monkeypatch):

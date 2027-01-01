@@ -9,7 +9,9 @@ gives in Fabric, where DuckDB's own aggregate answers differently.
 - percentile, median and percentile_cont give a double (an array of doubles for an array of
   percentages), from the values read as doubles, as Spark does; percentile_approx and percentile_disc keep the column's type, as
   Databricks documents (percentile_disc(0.5) of ints is 6).
-- grouping() is a tinyint, count_if() and regr_count() a bigint.
+- percentile and percentile_approx of an empty array of percentages, array(), give NULL, as Spark 3.5.3 and 4.0.1
+  do, as aggregates and over a window; DuckDB's quantile gave an empty array (WR-199).
+- grouping() is a tinyint, count_if() and regr_count() a bigint, 0 (not NULL) where no row counts.
 - max_by(x, y) and min_by(x, y) give x from the row with the largest (smallest) y even when that x is
   NULL, as aggregates and over a window; DuckDB's arg_max and arg_min skip a row whose x is NULL. Rows
   whose y is NULL are skipped in both. A third argument (DuckDB's count, which gives an array) is refused, as
@@ -23,6 +25,8 @@ from __future__ import annotations
 from typing import Any
 
 from sqlglot import exp
+
+from . import spark_sql_names
 
 # The aggregates whose empty answer is an empty array in Spark.
 _ARRAYS = (exp.ArrayAgg, exp.ArrayUniqueAgg)
@@ -47,6 +51,40 @@ def _cast(node: exp.Expr, to: str) -> None:
     written = exp.Cast(this=outer, to=exp.DataType.build(to))
     written.meta[IMPLICIT] = True
     hold.replace(written)
+
+
+def _no_percentages(node: exp.Expr) -> None:
+    """percentile(x, array()) or percentile_approx(x, array()) as Spark answers it: NULL, for every group and over a
+    window (WR-199). The call keeps its place and its array type; FILTER (WHERE FALSE) leaves it no rows, and DuckDB's
+    quantile of no rows is NULL, where of rows it was an empty array."""
+    parent = node.parent
+    if isinstance(parent, exp.Filter) and parent.this is node:  # the user's own FILTER: NULL whatever it keeps
+        parent.set("expression", exp.Where(this=exp.false()))
+        return
+    hold = exp.Null()
+    node.replace(hold)
+    hold.replace(exp.Filter(this=node, expression=exp.Where(this=exp.false())))
+
+
+def _counted(node: exp.Expr) -> None:
+    """count_if or regr_count as Spark counts: 0 where no row counts (no rows, or none where the condition is true,
+    or only NULL pairs), as an aggregate and over a window. DuckDB gives NULL there (WR-923). COALESCE of the BIGINT
+    _cast then writes and the literal 0 is a BIGINT too."""
+    outer = _outer(node)
+    parent = outer.parent
+    if isinstance(parent, exp.Coalesce) and parent.this is outer and _zero_only(parent):
+        # written once already (F.count_if writes coalesce(count_if(x), 0) itself), or the user's own with the same
+        # answer; any other fallback, coalesce(count_if(x), 7), is the user's and needs the 0 (WR-930)
+        return
+    hold = exp.Null()
+    outer.replace(hold)
+    hold.replace(exp.Coalesce(this=outer, expressions=[exp.Literal.number(0)]))
+
+
+def _zero_only(coalesce: exp.Coalesce) -> bool:
+    """Whether ``coalesce``'s only fallback is the number 0."""
+    rest = coalesce.expressions
+    return len(rest) == 1 and isinstance(rest[0], exp.Literal) and not rest[0].is_string and rest[0].this == "0"
 
 
 AS_DOUBLE = "kf_spark_as_double"
@@ -93,8 +131,77 @@ _BY_COUNT = ("{name}() takes two arguments in Spark, and this call gives it a th
              "{name}(x, y) for one value, or collect the values with a window and row_number().")
 
 
+_PERCENT_RANGE = ("{name}() takes a percentage from 0.0 to 1.0, and this call gives it {value}, so nothing ran. Spark "
+                  "stops on it too ([DATATYPE_MISMATCH.VALUE_OUT_OF_RANGE]). Give a percentage from 0.0 to 1.0, such as "
+                  "0.5 for the median.")
+_PERCENT_NULL = ("{name}()'s percentage is NULL, so nothing ran. Spark stops on it too "
+                 "([DATATYPE_MISMATCH.UNEXPECTED_NULL]). Give a percentage from 0.0 to 1.0.")
+_PERCENT_COLUMN = ("{name}()'s percentage reads a column ({value}), so nothing ran. Spark stops on it too "
+                   "([DATATYPE_MISMATCH.NON_FOLDABLE_INPUT]) because the percentage must be a constant. Give a number from "
+                   "0.0 to 1.0, or an array of them.")
+_PERCENT_NAMES = {exp.ApproxQuantile: "percentile_approx", exp.Quantile: "percentile",
+                  exp.PercentileCont: "percentile_cont", exp.PercentileDisc: "percentile_disc"}
+
+
+def _constant(node: exp.Expr) -> list[float | None] | None:
+    """The percentages a constant gives, None for NULL; None when ``node`` isn't a constant read here."""
+    while isinstance(node, (exp.Paren, exp.Cast, exp.TryCast)):
+        node = node.this
+    if isinstance(node, exp.Null):
+        return [None]
+    if isinstance(node, exp.Literal):
+        try:
+            return [float(node.this)]
+        except ValueError:
+            return None
+    if isinstance(node, exp.Neg):
+        inner = _constant(node.this)
+        return [None if v is None else -v for v in inner] if inner is not None and len(inner) == 1 else None
+    if isinstance(node, exp.Array):
+        values = [_constant(e) for e in node.expressions]
+        return None if any(v is None or len(v) != 1 for v in values) else [v[0] for v in values if v is not None]
+    if isinstance(node, (exp.Add, exp.Sub, exp.Mul, exp.Div)):
+        left, right = _constant(node.this), _constant(node.expression)
+        if left is None or right is None or len(left) != 1 or len(right) != 1:
+            return None
+        a, b = left[0], right[0]
+        if a is None or b is None:
+            return [None]
+        if isinstance(node, exp.Div):
+            return [None] if b == 0 else [a / b]
+        return [a + b if isinstance(node, exp.Add) else a - b if isinstance(node, exp.Sub) else a * b]
+    return None
+
+
+def check_percentages(statement: exp.Expression) -> None:
+    """Refuse (ValueError) a percentile, percentile_approx, percentile_cont or percentile_disc whose percentage
+    Spark stops on: outside 0.0 to 1.0, NULL, or read from a column (WR-371). DuckDB took a negative percentage
+    as one from the top (percentile(n, -0.1) answered), and stopped on the others with its own binder error."""
+    for node in statement.find_all(exp.Quantile, exp.PercentileCont, exp.PercentileDisc):
+        if isinstance(node, (exp.PercentileCont, exp.PercentileDisc)):
+            if not isinstance(node.parent, exp.WithinGroup):
+                continue  # F.percentile's quantile_cont(x, p), whose percentage spark_compat checks
+            percentage = node.this
+        else:
+            percentage = node.args.get("quantile")
+        if not isinstance(percentage, exp.Expr):
+            continue
+        name = str(node.meta.get("fd_spark_name") or _PERCENT_NAMES[type(node)]).lower()  # spark_sql_names._NAME
+        if percentage.find(exp.Column):
+            raise ValueError(_PERCENT_COLUMN.format(name=name, value=percentage.sql("spark")))
+        values = _constant(percentage)
+        if values is None:
+            continue  # not a constant read here: DuckDB reads it as before
+        if None in values:
+            raise ValueError(_PERCENT_NULL.format(name=name))
+        outside = next((v for v in values if v is not None and not 0.0 <= v <= 1.0), None)
+        if outside is not None:
+            raise ValueError(_PERCENT_RANGE.format(name=name, value=outside))
+
+
 def spark_aggregate_results(statement: exp.Expression) -> exp.Expression:
     """``statement`` with Spark's answers for the aggregates listed in the module docstring."""
+    check_percentages(statement)
     for select in statement.find_all(exp.Select):
         group = select.args.get("group")
         if group is None:
@@ -123,6 +230,10 @@ def spark_aggregate_results(statement: exp.Expression) -> exp.Expression:
         hold = exp.Null()
         outer.replace(hold)
         hold.replace(exp.Coalesce(this=outer, expressions=[exp.Array(expressions=[])]))
+    for node in list(statement.find_all(exp.Quantile)):  # ApproxQuantile is a Quantile too
+        percentages = node.args.get("quantile")
+        if isinstance(percentages, exp.Array) and not percentages.expressions:
+            _no_percentages(node)
     for node in list(statement.find_all(exp.Quantile, exp.Median, exp.PercentileCont)):
         if isinstance(node, exp.ApproxQuantile):
             continue  # percentile_approx: a value from the column, in its type
@@ -142,6 +253,7 @@ def spark_aggregate_results(statement: exp.Expression) -> exp.Expression:
     for node in list(statement.find_all(exp.Grouping)):
         _cast(node, "TINYINT")
     for node in list(statement.find_all(exp.CountIf, exp.RegrCount)):
+        _counted(node)
         _cast(node, "BIGINT")
     return statement
 
@@ -200,6 +312,10 @@ def _quantile_argument(node: exp.Expr) -> exp.Expr | None:
     return _inside_double(value)
 
 
+# the cast's lambda variable, as parsed and as DuckDB writes back what sql.duckdb_sql wrote (WR-385)
+_CAST_PARAMS = (["kf_cast"], ["=cast"])
+
+
 def _inside_double(value: exp.Expr | None) -> exp.Expr | None:
     """``value`` inside the cast to DOUBLE _as_double put on it, as sql.parse wrote it (a CAST, or
     LIST_TRANSFORM([value], kf_cast -> ...)[1]), and inside Databricks' stop on a VARIANT there (an INTERVAL is
@@ -224,7 +340,7 @@ def _inside_double_cast(value: exp.Expr | None) -> exp.Expr | None:
     if isinstance(call, exp.Anonymous) and call.name.upper() == "LIST_TRANSFORM" and len(call.expressions) == 2:
         items, lam = call.expressions
         if (isinstance(items, exp.Array) and len(items.expressions) == 1 and isinstance(lam, exp.Lambda)
-                and [p.name for p in lam.expressions] == ["kf_cast"]):
+                and [p.name for p in lam.expressions] in _CAST_PARAMS):
             return items.expressions[0]
     return _inside_list_cast(value)
 
@@ -239,7 +355,7 @@ def _inside_list_cast(value: exp.Expr | None) -> exp.Expr | None:
         return value
     items, lam = transform.this, transform.expression
     lam = lam.this if isinstance(lam, exp.Paren) else lam
-    if not (isinstance(lam, exp.Lambda) and [p.name for p in lam.expressions] == ["kf_cast"]):
+    if not (isinstance(lam, exp.Lambda) and [p.name for p in lam.expressions] in _CAST_PARAMS):
         return value
     items = items.expression if isinstance(items, exp.Dot) and items.this.name.lower() == "main" else items
     if isinstance(items, exp.Array) or (isinstance(items, exp.Anonymous) and items.name.lower() == "list_value"):
@@ -283,7 +399,7 @@ def _list_double_wrapper(top: exp.Expr) -> exp.Expr:
     if not (isinstance(transform, exp.Transform) and transform.this is holder):
         return top
     lam = transform.expression.this if isinstance(transform.expression, exp.Paren) else transform.expression
-    if not (isinstance(lam, exp.Lambda) and [p.name for p in lam.expressions] == ["kf_cast"]):
+    if not (isinstance(lam, exp.Lambda) and [p.name for p in lam.expressions] in _CAST_PARAMS):
         return top
     outer = transform.parent if isinstance(transform.parent, exp.Paren) else transform
     bracket = outer.parent
@@ -438,3 +554,73 @@ def _typed(wrapper: exp.Expr, replacement: exp.Expr, many: bool, depth: int) -> 
         return wrapper, replacement
     wrapper.replace(replacement)
     return None
+
+
+# ---- PIVOT (WR-1158)
+
+_NOT_ATOMIC = ("collect_list", "collect_set", "array_agg")
+
+
+def name_pivot_aggregates(statement: exp.Expression) -> exp.Expression:
+    """Each aggregate of a PIVOT with more than one, without AS, named as Spark names it (x_count(a), x_sum(a));
+    the AS of a PIVOT's only aggregate left out, as Spark names those columns by the value alone (x, not x_c).
+
+    sqlglot writes such a PIVOT for DuckDB with its first aggregate's name on every value ('x' AS "x_count(a)"),
+    and DuckDB adds each aggregate's own name after it (x_count(a)_sum(a)). Run before the rewrites, which
+    change the calls Spark's names are read from."""
+    for pivot in list(statement.find_all(exp.Pivot)):
+        aggregates = pivot.expressions
+        if pivot.args.get("unpivot"):
+            continue
+        if len(aggregates) == 1:
+            if isinstance(aggregates[0], exp.Alias):  # one aggregate: Spark names each column by its value only
+                aggregates[0].replace(aggregates[0].this.copy())
+            continue
+        for aggregate in [a for a in aggregates if not isinstance(a, exp.Alias)]:
+            name = spark_sql_names.column_name(aggregate)
+            if name:
+                aggregate.replace(exp.alias_(aggregate.copy(), name, quoted=True))
+    return statement
+
+
+def _not_atomic(aggregate: exp.Expr) -> bool:
+    return bool(aggregate.find(*_ARRAYS)) or any(
+        isinstance(node, exp.Anonymous) and node.name.lower() in _NOT_ATOMIC for node in aggregate.find_all(exp.Anonymous))
+
+
+def _non_null(arguments: list[exp.Expr]) -> exp.Expr:
+    checks = [exp.Not(this=exp.Is(this=a.copy(), expression=exp.Null())) for a in arguments
+              if not isinstance(a, (exp.Star, exp.Literal))]  # count(*) and count(1) count every row
+    return exp.and_(*checks) if checks else exp.true()
+
+
+def _empty_cell_null(count: exp.Expr) -> exp.Expr | None:
+    """A count in a PIVOT, as one aggregate that is NULL when the cell has no rows: Spark's PIVOT gives NULL
+    there, DuckDB's count 0. A cell with rows and only NULL values still counts 0, as in Spark."""
+    if isinstance(count, exp.CountIf):
+        condition: exp.Expr = count.this.copy()
+    elif isinstance(count.this, exp.Distinct):
+        values = count.this.expressions
+        if len(values) != 1:
+            return None
+        # LIST of no rows is NULL; LIST_UNIQUE counts the distinct values that aren't NULL
+        return exp.cast(exp.Anonymous(this="LIST_UNIQUE", expressions=[
+            exp.Anonymous(this="LIST", expressions=[values[0].copy()])]), "BIGINT")
+    else:
+        condition = _non_null([count.this, *count.expressions])
+    one = exp.Case(ifs=[exp.If(this=condition, true=exp.Literal.number(1))], default=exp.Literal.number(0))
+    return exp.cast(exp.Sum(this=one), "BIGINT")  # SUM of no rows is NULL
+
+
+def spark_pivot_counts(statement: exp.Expression) -> exp.Expression:
+    """count, count(DISTINCT x) and count_if in a PIVOT give NULL for a pivot value with no rows, as Spark's
+    does when every aggregate gives an atomic value (it pivots the grouped results, PivotFirst). Beside an
+    aggregate that gives an array (collect_list), Spark counts each value's rows with IF(...), so 0 stays."""
+    for pivot in list(statement.find_all(exp.Pivot)):
+        if pivot.args.get("unpivot") or any(_not_atomic(a) for a in pivot.expressions):
+            continue
+        for aggregate in pivot.expressions:
+            call = aggregate.this if isinstance(aggregate, exp.Alias) else aggregate
+            if isinstance(call, (exp.Count, exp.CountIf)) and (new := _empty_cell_null(call)) is not None:
+                call.replace(new)
+    return statement

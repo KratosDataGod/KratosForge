@@ -1,0 +1,20 @@
+import polars as pl
+
+text_columns = {{columns|py}}
+for name in text_columns:
+    dtype = {{source|py_ident}}.schema[name]
+    if dtype != pl.String:
+        raise TypeError(f"Column {name!r} is {dtype}, which isn't text.")
+
+
+def standardize(name):
+    value = pl.col(name)
+{% if trim %}    value = value.str.strip_chars(" \t\r\n")
+{% endif %}{% if collapse_spaces %}    value = value.str.replace_all(r"[ \t\r\n]+", " ")
+{% endif %}{% if case == "upper" %}    value = value.str.to_uppercase()
+{% endif %}{% if case == "lower" %}    value = value.str.to_lowercase()
+{% endif %}{% if blank_to_null %}    value = pl.when(value == "").then(None).otherwise(value)
+{% endif %}    return value.alias(name)
+
+
+{{output_name|py_ident}} = {{source|py_ident}}.with_columns([standardize(c) for c in text_columns])

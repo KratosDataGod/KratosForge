@@ -200,6 +200,6 @@ test("signed out, the picker asks to sign in; with preview features off, the ass
     optimizeAssessPanel(b);
     return b.textContent;
   });
-  assert.strictEqual(box, "The assessment is a Preview feature. Turn on preview features in Settings to use it.");
+  assert.strictEqual(box, "Your organization's policy turns the assessment off.");
   assert.deepStrictEqual(app.errors, []);
 });

@@ -19,7 +19,9 @@ Keys:
     client_id        the Microsoft Entra app (client) ID the app signs in with; only for an
                      organization that wants its own app registration
     channel          "stable" (default) or "preview": which release the app updates to
-    show_preview     true to show features still in preview (default true)
+    show_preview     false turns off the features that were in Preview until 2026-12-28 (default true).
+                     Nothing is in Preview since WR-1375: Settings no longer offers it, and the app puts a
+                     person's own false back to true, so in practice only the organization's policy sets it
     forge_animations  the first motion switch, kept so older settings and policy files still work:
                      false means motion_level 0 unless motion_level itself is set
     motion_level     experience mode (docs/forge-animations.md): 0 Professional, 1 Subtle (functional
@@ -31,8 +33,8 @@ Keys:
     ui_explanations  "on_request" (default): each page's How this works panel and its one-line
                      explanation open from the title bar's info button; "beside": they show on the
                      page (Settings > Appearance > Layout)
-    ui_preview_marks  "tags" (default): Preview features carry a Preview tag; "dots": a small dot,
-                     with the tag kept on page titles
+    ui_preview_marks  "tags" (default) or "dots": how Preview features were marked. Nothing is in
+                     Preview since WR-1375, so Settings no longer shows it and it changes nothing
     ui_density       "comfortable" (default) or "compact": spacing in tables, lists and toolbars
     ui_skin          the platform skin's id (skins.py): "kratosforge" (default) or another built-in or
                      saved skin. A skin is appearance and page arrangement only
@@ -70,6 +72,13 @@ Keys:
     allow_fabric_runs  IT only: false stops the app starting jobs on Fabric capacity (Run in Fabric,
                      Fabric schedules, table maintenance, the Fabric side of proofs); work stays on
                      the PC (default true)
+    allow_tenant_admin_writes  IT only: false stops the app making changes for the whole organization with
+                     Fabric's admin API, such as creating a domain in Fabric from Data mesh; reads still
+                     work (default true)
+    allowed_run_workspaces  IT only: the workspace ids the app may start jobs and Spark sessions in; any
+                     other is refused before anything is sent (default: any)
+    allowed_capacities  IT only: the capacity ids those jobs may run on, checked against the workspace's
+                     capacity before a run starts (default: any)
     allow_staging_cleanup  IT only: false stops the Estate X-ray deleting leftover Dataflow Gen2
                      staging lakehouses; it still lists them (default true)
     allow_notebook_packages  IT only: false stops people installing packages into notebook
@@ -87,8 +96,20 @@ Keys:
                      checking a KratosForge Environment (controlplane_service.py) (default true)
     allow_replay_samples  IT only: false removes "A sample of the input data" from replay bundles
                      (replay.py), so a bundle never holds lakehouse data (default true)
+    allow_lineage_send  IT only: false stops the app and the agent sending run lineage to a catalog address
+                     a project sets (meta/lineage_push.py); the export to a file still works (default true)
+    lineage_hosts    the catalog host names this PC sends run lineage to; the person adds one when they
+                     choose Allow on a run's "Lineage not sent" result (default: none)
     allowed_tenants  IT only: Microsoft Entra tenant ids people may sign in to; any other account is
                      signed out again (default: any)
+    keep_in_fabric_workspaces  IT only (Preview): workspace ids whose data KratosForge never reads onto
+                     this PC, or ["*"] for every workspace (keep_in_fabric.py); work there runs in Fabric.
+                     A guardrail, not a boundary: Fabric's own access decides who can read the data.
+                     A list that can't be read, or holds anything but workspace ids and "*", keeps every
+                     workspace in Fabric (default: none)
+    allowed_tenants_fail_closed  IT only: true refuses sign-in while the tenant list can't be read (the policy
+                     file, the Group Policy key or its allowed_tenants subkey can't be read just now), instead of
+                     letting any account sign in (default false: people can still sign in, Chris 2026-10-18)
     sign_in_tenant   the organization sign-in goes to, as a tenant id or a domain like northwind.com:
                      a guest (B2B) account working in the company that invited it. Empty (default):
                      the account's own organization. Set by policy, it is fixed and Settings says IT
@@ -125,6 +146,11 @@ Keys:
                      change still needs its own confirm)
     wh_monitoring_views  the Warehouse page's Monitoring tab: false stops the app creating monitoring
                      views (KQL querysets) in Fabric; reading monitoring still works (default true)
+    sql_platform_remember  the SQL page on a Databricks or Snowflake warehouse: false takes away
+                     "Don't ask again", so every run there asks first (default true; policy only)
+    find_platforms   Find (Ctrl+K): false stops it listing Databricks, Snowflake and OneLake tables and
+                     items from the lists this PC read; pages, notebooks and commands are still found
+                     (default true; a Preview feature)
     wh_monitoring_auto  the workspaces whose warehouses get monitoring views without asking again,
                      by workspace id; the person adds one when they tick it on the build confirm
     wh_open_in       what opening a warehouse or SQL analytics endpoint by its name does: "kratosforge"
@@ -184,17 +210,18 @@ _REMOVED_COPY_KEPT: set[Path] = set()
 CHANNELS = ("stable", "preview")
 DEFAULTS: dict[str, Any] = {"client_id": MICROSOFT_CLIENT_ID, "channel": "stable", "show_preview": True, "support_url": "",
                             "platform": {}, "kernel_process": True, "auto_update": True, "allow_fabric_runs": True,
-                            "allow_replay_samples": True, "allowed_tenants": [], "local_retention_days": 30, "telemetry": False,
+                            "allow_replay_samples": True, "allowed_tenants": [], "allowed_tenants_fail_closed": False, "local_retention_days": 30, "telemetry": False,
                             "audit_retention_days": 0, "receipt_retention_days": 0,
                             "telemetry_connection_string": "",
                             "cell_time_limit_minutes": 0, "kernel_memory_limit_gb": 0,
                             "kernel_max_sessions": 5, "kernel_idle_minutes": 0,
                             "allow_optimize_lakehouse": True, "allow_notebook_packages": True, "forge_animations": True,
-                            "allow_staging_cleanup": True, "allow_central_environment": True}
+                            "allow_staging_cleanup": True, "allow_central_environment": True,
+                            "allow_tenant_admin_writes": True, "allowed_run_workspaces": [], "allowed_capacities": []}
 TYPES: dict[str, type | tuple[type, ...]] = {"client_id": str, "channel": str, "show_preview": bool, "support_url": str,
                                             "platform": dict, "kernel_process": bool, "auto_update": bool,
                                             "allow_fabric_runs": bool, "allow_replay_samples": bool,
-                                            "allowed_tenants": list,
+                                            "allowed_tenants": list, "allowed_tenants_fail_closed": bool,
                                             "local_retention_days": int, "telemetry": bool,
                                             "audit_retention_days": int, "receipt_retention_days": int,
                                             "telemetry_connection_string": str,
@@ -202,7 +229,8 @@ TYPES: dict[str, type | tuple[type, ...]] = {"client_id": str, "channel": str, "
                                             "kernel_max_sessions": (int, float), "kernel_idle_minutes": (int, float),
                                             "allow_optimize_lakehouse": bool, "allow_notebook_packages": bool,
                                             "forge_animations": bool, "allow_staging_cleanup": bool,
-                                            "allow_central_environment": bool}
+                                            "allow_central_environment": bool, "allow_tenant_admin_writes": bool,
+                                            "allowed_run_workspaces": list, "allowed_capacities": list}
 USER_KEYS: tuple[str, ...] = ("client_id", "channel", "show_preview", "kernel_process", "telemetry",  # support_url is for IT only
              "cell_time_limit_minutes", "kernel_memory_limit_gb", "kernel_max_sessions", "kernel_idle_minutes",
              "forge_animations")
@@ -225,6 +253,23 @@ USER_KEYS += (*SQL_RANGES, "sql_temp_dir", "sql_warehouse_writes")
 DEFAULTS.update({"wh_monitoring_views": True, "wh_monitoring_auto": []})
 TYPES.update({"wh_monitoring_views": bool, "wh_monitoring_auto": list})
 USER_KEYS += ("wh_monitoring_views", "wh_monitoring_auto")
+# The SQL page on a Databricks or Snowflake warehouse (WR-1091): false takes away "Don't ask again", so every
+# run there asks first. Policy only.
+DEFAULTS["sql_platform_remember"] = True
+TYPES["sql_platform_remember"] = bool
+# Find (Ctrl+K) on every platform (app/ui/find-lists.js, PB-149): the person's switch and IT's.
+DEFAULTS["find_platforms"] = True
+TYPES["find_platforms"] = bool
+USER_KEYS += ("find_platforms",)
+# Sending lineage to a catalog (meta/lineage_push.py, WR-695): IT's off switch, and the catalog hosts the person
+# said yes to on this PC. The project only names the address; this PC decides whether it may be reached.
+DEFAULTS.update({"allow_lineage_send": True, "lineage_hosts": []})
+TYPES.update({"allow_lineage_send": bool, "lineage_hosts": list})
+# Workspaces whose data stays in Fabric (keep_in_fabric.py): a policy-only list restriction.
+KEEP_IN_FABRIC = "keep_in_fabric_workspaces"
+DEFAULTS.update({KEEP_IN_FABRIC: []})
+TYPES.update({KEEP_IN_FABRIC: list})
+USER_KEYS += ("lineage_hosts",)
 
 # Motion and effects (app/ui/motion.js): the visual intensity level and one switch per family.
 MOTION_LEVELS = (0, 3)
@@ -328,7 +373,9 @@ APPSTUDIO_KEYS = ("appstudio_models", "appstudio_providers", "appstudio_hosts", 
 POLICY_KEYS = (*DEFAULTS, *INTEGRATION_KEYS, *APPSTUDIO_KEYS, *SHELL_KEYS)
 # Settings that widen what KratosForge trusts or where it sends or fetches things: sign-in hosts, a
 # package source, the sign-in app, the organization sign-in goes to, a telemetry or help-desk address,
-# and the Platform workspaces whose functions run as the person (platform). Only a source the person
+# the Platform workspaces whose functions run as the person (platform), the catalogs run lineage goes to
+# without asking (lineage_hosts), the workspaces whose warehouses get monitoring views without asking
+# (wh_monitoring_auto) and the folder query results spill to (sql_temp_dir). Only a source the person
 # using the PC couldn't change may set them (Chris, 2026-11-10): from a policy file or Group Policy key
 # they could change, or the last good copy in their own profile, they are ignored and reported; that
 # source's restrictions still apply, with a warning.
@@ -336,20 +383,28 @@ POLICY_KEYS = (*DEFAULTS, *INTEGRATION_KEYS, *APPSTUDIO_KEYS, *SHELL_KEYS)
 RETENTION_MIN_DAYS = 30
 LOOSENING = ("fabric_view_sign_in_hosts", "dbconnect_index_url", "snowpark_index_url", "notebook_package_folder",
              "client_id", "telemetry_connection_string", "support_url", "audit_retention_days",
-             "receipt_retention_days", "sign_in_tenant", "platform")
+             "receipt_retention_days", "sign_in_tenant", "platform", "lineage_hosts", "wh_monitoring_auto",
+             "sql_temp_dir")
 # No real tenant has the nil GUID, so allowed_tenants of just this lets no account sign in.
 NO_TENANT = "00000000-0000-0000-0000-000000000000"
+# Lists of ids that allow only what they name (empty: any). A list the policy means to set but can't be read
+# takes the nil GUID alone, which names nothing, so nothing is allowed (unlike allowed_tenants, see _restricted).
+RUN_ALLOWLISTS = ("allowed_run_workspaces", "allowed_capacities")
+ID_LISTS = ("allowed_tenants", *RUN_ALLOWLISTS)
 # The restrictions among DEFAULTS, and the value each takes when the policy file or that key can't
 # be read. Updates (auto_update, channel) are enforced by the shell, which reads the file itself.
 RESTRICTED: dict[str, Any] = {"allow_fabric_runs": False, "allowed_tenants": [NO_TENANT], "show_preview": False,
                               "telemetry": False, "sql_warehouse_writes": False,
-                              "wh_monitoring_views": False,
+                              "wh_monitoring_views": False, "sql_platform_remember": False,
                               "allow_dbconnect_install": False, "allow_snowpark_install": False,
                               "platform_presence": False,
                               "allow_replay_samples": False, "allow_optimize_lakehouse": False,
                               "allow_notebook_packages": False, "allow_pypi_packages": False,
                               "allow_signed_out_schedules": False, "allow_staging_cleanup": False,
-                              "allow_central_environment": False}
+                              "allow_central_environment": False, "allow_lineage_send": False,
+                              "allow_tenant_admin_writes": False,
+                              KEEP_IN_FABRIC: ["*"],
+                              **{k: [NO_TENANT] for k in RUN_ALLOWLISTS}}
 
 # What each policy setting does when a policy source sets it, so a new setting can't be added without
 # someone deciding (tests/test_policy_classes.py fails until it is listed here):
@@ -364,7 +419,12 @@ POLICY_NEUTRAL: dict[str, str] = {
     "local_retention_days": "how long local copies of tables are kept; they can be fetched again, and the person can delete them",
     "incident_sla": "targets an incident is measured against; changes no access",
 }
-POLICY_RESTRICTS = (*RESTRICTED, "auto_update", "register_link_scheme", "integrations",
+# Off unless IT turns it on, so it isn't in RESTRICTED: a policy source that can't be read would otherwise
+# turn it on and lock everyone out, which the 2026-10-18 default rules out. A value of the wrong kind turns it
+# on (STRICTEST), as for any other restriction.
+TENANTS_FAIL_CLOSED = "allowed_tenants_fail_closed"
+STRICTEST: dict[str, Any] = {**RESTRICTED, TENANTS_FAIL_CLOSED: True}
+POLICY_RESTRICTS = (*RESTRICTED, TENANTS_FAIL_CLOSED, "auto_update", "register_link_scheme", "integrations",
                     "integrations_max_permissions", "integrations_http", "integrations_extensions",
                     "integrations_editors", "receipt_redactions", "appstudio_models", "appstudio_providers",
                     "appstudio_hosts", "appstudio_sample_rows")
@@ -475,6 +535,8 @@ def _policy_sources(digest: dict[str, str | None] | None = None
         if why:
             ignored["registry"] = (sorted(k for k in registry if k in LOOSENING), why)
             registry = {k: v for k, v in registry.items() if k not in LOOSENING}
+    if digest is not None:  # for the record of policy changes (policy_fingerprint, WR-452): names only
+        digest["ignored"] = {where: keys for where, (keys, _) in sorted(ignored.items())}  # type: ignore[assignment]
     return data, reason, from_copy, registry, ignored
 
 
@@ -534,7 +596,8 @@ def _unusable_policy(path: Path, saved: Path, reason: str) -> tuple[dict[str, An
         return copy, (f"{path} {reason}, so the last copy that could be read ({_saved_at(saved)}) applies "
                       "until it's fixed. Ask IT to fix or push the policy file again"), True
     return {}, (f"{path} {reason}, so none of it applies and every setting it can restrict takes its most "
-                "restrictive value until it's fixed: no runs in Fabric, Preview features, telemetry, "
+                "restrictive value until it's fixed: no workspace's data is read onto this PC, and no runs in Fabric, "
+                "Preview features, telemetry, "
                 "external AI tools, package installs, the Optimize lakehouse, KratosForge Environments and data samples "
                 "in replay bundles off. "
                 "Sign-in still works, and accounts from any tenant can sign in. Ask IT to fix or push the policy "
@@ -570,8 +633,9 @@ def policy_fingerprint() -> dict[str, Any]:
     """What the policy file holds now, for the record of its changes (policy_watch.py): the SHA-256 of
     its bytes, the same as PowerShell's Get-FileHash (None with no file, or one that can't be opened);
     which settings apply ("applied", "last_good" when the saved copy stands in for a broken file,
-    "fail_closed" when nothing can, "none" with no file); and whether the account running the app
-    could change or replace it."""
+    "fail_closed" when nothing can, "none" with no file); whether the account running the app
+    could change or replace it; and, as ``ignored``, the LOOSENING settings left out because their source
+    isn't admin-only ({"file" or "registry": [keys]}; absent when none are)."""
     from . import registry_policy
     path = policy_path()
     digest: dict[str, str | None] = {}
@@ -585,20 +649,29 @@ def policy_fingerprint() -> dict[str, Any]:
            "registry_sha256": registry}
     if digest.get("registry_unreadable"):  # recorded with the change: "*" for the whole key, else list names
         out["registry_unreadable"] = digest["registry_unreadable"]
+    if digest.get("ignored"):  # the trust-widening settings left out, by where they were set (WR-452)
+        out["ignored"] = digest["ignored"]
     return out
 
 
 def _restricted(key: str, policy: dict[str, Any], error: str | None) -> bool:
     """``key`` is a restriction the policy file means to set but can't: the file is unreadable, or
     the key has the wrong kind of value."""
-    if key not in RESTRICTED:
+    if key not in STRICTEST:
         return False
-    if error:
-        return key != "allowed_tenants"  # people can still sign in and work on their PC (Chris, 2026-10-18)
+    if error:  # people can still sign in and work on their PC (Chris, 2026-10-18), unless IT chose otherwise
+        return key not in ("allowed_tenants", TENANTS_FAIL_CLOSED)
     if key not in policy:
         return False
     v = policy[key]
-    return not _typed(key, v) or (key == "allowed_tenants" and not all(isinstance(t, str) for t in v))
+    return (not _typed(key, v) or (key in ID_LISTS and not all(isinstance(t, str) for t in v))
+            or (key == KEEP_IN_FABRIC and not keep_in_fabric_list_ok(v)))
+
+
+def keep_in_fabric_list_ok(value: Any) -> bool:
+    """keep_in_fabric_workspaces holds only workspace ids (GUIDs) and "*". A name is refused: OneLake
+    takes a workspace's name in an address too, so a list of names couldn't be matched safely."""
+    return isinstance(value, list) and all(isinstance(t, str) and (t == "*" or valid_client_id(t)) for t in value)
 
 
 def built_in_client_id() -> str:
@@ -626,8 +699,29 @@ def package_folder_problem(folder: str) -> str | None:
     return None
 
 
+# What the problems below say about sign-in when the tenant list can't be read, and what they say instead
+# when IT chose that sign-in fails closed then (allowed_tenants_fail_closed).
+_SIGN_IN_REFUSED = "Sign-in is refused until it can be read, as IT chose with allowed_tenants_fail_closed."
+_SIGN_IN_WORDS = (("Sign-in still works, and accounts from any tenant can sign in.", _SIGN_IN_REFUSED),
+                  ("Sign-in still works.", _SIGN_IN_REFUSED),
+                  (("so the restriction it sets may not apply. Until the key can be read, allowed_tenants comes from "
+                   "the policy file or its default."), "so " + _SIGN_IN_REFUSED[0].lower() + _SIGN_IN_REFUSED[1:]))
+
+
 def policy_problems() -> list[str]:
     """What in the organization's policy file is ignored or restricted, and why; empty when all of it applies."""
+    problems = _policy_problems()
+    if not tenant_list_unreadable():
+        return problems
+    out = []
+    for problem in problems:
+        for said, instead in _SIGN_IN_WORDS:
+            problem = problem.replace(said, instead)
+        out.append(problem)
+    return out
+
+
+def _policy_problems() -> list[str]:
     from . import registry_policy
     file_data, reason, from_copy, registry, ignored = _policy_sources()
     data = {**file_data, **registry}
@@ -708,6 +802,15 @@ def policy_problems() -> list[str]:
             problems.append("allowed_tenants must list tenant ids, like 11111111-2222-3333-4444-555555555555"
                             + ("; with other values in it, no account can sign in"
                                if not all(isinstance(t, str) for t in value) else ""))
+        elif key == KEEP_IN_FABRIC and not keep_in_fabric_list_ok(value):
+            problems.append("keep_in_fabric_workspaces must list workspace ids, like 11111111-2222-3333-4444-555555555555, "
+                            'or "*" for every workspace; until it does, every workspace is kept in Fabric')
+        elif key in RUN_ALLOWLISTS and not all(isinstance(t, str) and valid_client_id(t) for t in value):
+            what = "workspace" if key == "allowed_run_workspaces" else "capacity"
+            problems.append(f"{key} must list {what} ids, like 11111111-2222-3333-4444-555555555555"
+                            + ("; with other values in it, nothing can run in Fabric"
+                               if not all(isinstance(t, str) for t in value) else
+                               f"; a {what} named another way never matches, so it isn't allowed"))
         elif key == "incident_sla":
             from .workloads.sla import targets
             problems.extend(targets(value)[1])
@@ -926,8 +1029,21 @@ def ask_it(key: str) -> str:
     return f"Ask IT to change {key} in {policy_source(key)}."
 
 
+def tenant_list_unreadable() -> bool:
+    """IT chose that sign-in fails closed (allowed_tenants_fail_closed) and the tenant list can't be read just
+    now: the policy file can't be read and no saved copy stands in, or Group Policy's key or its
+    allowed_tenants subkey can't be. Read again each time, so a passing error clears."""
+    if not value(TENANTS_FAIL_CLOSED):
+        return False
+    _, error = read_policy()
+    return bool(error) or _unknown("allowed_tenants", group_policy_unknown())
+
+
 def tenant_allowed(tenant_id: str | None) -> bool:
-    """Whether the organization lets people sign in to this tenant (any, unless policy lists some)."""
+    """Whether the organization lets people sign in to this tenant (any, unless policy lists some; none while
+    the list can't be read, when IT chose that)."""
+    if tenant_list_unreadable():
+        return False
     allowed = [t.lower() for t in value("allowed_tenants") or []]
     return not allowed or (tenant_id or "").lower() in allowed
 
@@ -941,15 +1057,19 @@ def load() -> dict[str, Any]:
     """Each setting's value and where it came from: policy, environment, user, built_in or default."""
     policy, error = read_policy()
     user = _read(user_path())
+    unknown = group_policy_unknown()
     out: dict[str, Any] = {}
     for key, default in DEFAULTS.items():
         if _restricted(key, policy, error):
-            out[key] = {"value": RESTRICTED[key], "source": "policy"}
+            out[key] = {"value": STRICTEST[key], "source": "policy"}
             continue
         candidates = [("policy", policy.get(key))]
-        if key in ENV_VARS:
+        # What Group Policy says about a LOOSENING setting is unknown: neither the environment nor the person's
+        # own value takes its place, as the policy file's doesn't (_policy_sources), so it takes its default.
+        held = bool(unknown) and key in LOOSENING and _unknown(key, unknown)
+        if key in ENV_VARS and not held:
             candidates.append(("environment", os.environ.get(ENV_VARS[key])))
-        if key in USER_KEYS:
+        if key in USER_KEYS and not held:
             candidates.append(("user", user.get(key)))
         if key == "client_id":
             candidates.append(("built_in", built_in_client_id()))
@@ -989,9 +1109,14 @@ def save(changes: dict[str, Any]) -> dict[str, Any]:
             raise ValueError(f"{key} is not a setting you can change")
         if unknown and _unknown(key, unknown) and not (key in RESTRICTED and new == RESTRICTED[key]):
             # What Group Policy says about it is unknown: it stays as it is, unless it's made stricter.
-            raise ValueError(f"Group Policy on this PC couldn't be read, and it may set {key}, so {key} can only be made "
-                             "stricter until Group Policy can be read. Try again later. If it doesn't clear, ask IT to "
-                             "check that this PC can read the Group Policy key.")
+            from .registry_policy import ALL
+            if ALL in unknown:
+                raise ValueError(f"Group Policy on this PC couldn't be read, and it may set {key}, so {key} can only be "
+                                 "made stricter until Group Policy can be read. Try again later. If it doesn't clear, "
+                                 "ask IT to check that this PC can read the Group Policy key.")
+            raise ValueError(f"Group Policy on this PC sets {key}, but KratosForge can't read or use its value, so {key} "
+                             + ("can only be made stricter" if key in RESTRICTED else "can't be changed here")
+                             + f" until IT fixes it. Ask IT to check {key} in Group Policy.")
         if current[key]["source"] == "policy":
             raise ValueError(f"Your organization sets {key}, so it can't be changed here. {ask_it(key)}")
         if current[key]["source"] == "environment":

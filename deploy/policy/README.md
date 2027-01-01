@@ -14,7 +14,7 @@ python -m fabric_desktop.policy_schema
 
 ## What the templates set
 
-Every policy is a **Computer** policy. It writes `HKLM\Software\Policies\KratosBI\KratosForge`, and the value name is the policy file's key:
+Every policy is a **Computer** policy. It writes `HKLM\Software\Policies\KratosBI\KratosForge`, and the value name is the policy file's key. There are no User policies, by design: the app, its schedules (including ones that run while the person is signed out) and an agent on a server all read one machine-wide key, so every account on the PC gets the same settings. Group Policy and Intune show each setting by a written name. The value name, which is the policy file's key, is at the end of its help text:
 - **On/off settings:** a DWORD, 1 or 0.
 - **Numbers:** a DWORD within the setting's limits.
 - **Choices and text:** a string.
@@ -22,7 +22,7 @@ Every policy is a **Computer** policy. It writes `HKLM\Software\Policies\KratosB
 
 Three settings hold structured values, `platform`, `incident_sla` and `editor_key_overrides`, and the shell reads `engine_folder` only from `policy.json` itself. A template can't set them, so they stay in `policy.json` ([Enterprise install](../../docs/enterprise-install.md)).
 
-KratosForge reads only the HKLM key, never HKCU. A value set here wins over the same key in `policy.json`. A value of the wrong type is ignored and listed under **Settings > Help and about**. When the account using the PC can change the key, the app warns. Unless only SYSTEM and Administrators could have written the key (its owner and permissions, as Group Policy leaves them), the app ignores the settings that widen what it trusts (`fabric_view_sign_in_hosts`, `dbconnect_index_url`, `notebook_package_folder`, `client_id`, `telemetry_connection_string`, `support_url`, `audit_retention_days`, `receipt_retention_days`, `sign_in_tenant` and `platform`, and the shell's `engine_download_url`); the key's restrictions still apply. List items are numbered values (`1`, `2`, ...), which is what the templates write.
+KratosForge reads only the HKLM key, never HKCU. A value set here wins over the same key in `policy.json`. A value of the wrong type is ignored and listed under **Settings > Help and about**. When the account using the PC can change the key, the app warns. Unless only SYSTEM and Administrators could have written the key (its owner and permissions, as Group Policy leaves them), the app ignores the settings that widen what it trusts (`fabric_view_sign_in_hosts`, `dbconnect_index_url`, `snowpark_index_url`, `notebook_package_folder`, `client_id`, `telemetry_connection_string`, `support_url`, `audit_retention_days`, `receipt_retention_days`, `sign_in_tenant`, `platform`, `lineage_hosts`, `wh_monitoring_auto` and `sql_temp_dir`, and the shell's `engine_download_url`); the key's restrictions still apply. List items are numbered values (`1`, `2`, ...), which is what the templates write.
 
 ## Import
 

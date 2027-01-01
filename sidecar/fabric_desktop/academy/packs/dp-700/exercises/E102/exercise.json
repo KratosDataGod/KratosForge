@@ -1,0 +1,101 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E102",
+  "version": 1,
+  "status": "draft",
+  "title": "Broken: a wide sales table that loses some sales and repeats others",
+  "objectives": [
+    "2.2.7"
+  ],
+  "objective_text": "Diagnose why a denormalized table has the right number of rows but the wrong revenue, keep every sale exactly once, and label what the lookups don't know.",
+  "scenario": "The store report reads gold_sales_wide, one row per sale. Its row count matches sales, so the job was trusted, but the report's revenue is 140.00 and the till says 120.00. The report shows 'Unknown product' and 'Uncategorized' when a name is missing, and a store's current name. The job is the SQL in your workspace.",
+  "prerequisites": [
+    "LM-04",
+    "E35"
+  ],
+  "minutes": 20,
+  "mode": "troubleshoot",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "sales_wide.sql",
+  "verifies": [
+    "Your repaired job ran on this PC with DuckDB and gold_sales_wide has every sale once, with its product, category and current store name.",
+    "sales, products, categories and stores are unchanged."
+  ],
+  "does_not_verify": [
+    "The same join in a Fabric warehouse or a Spark notebook, where a dimension is usually deduplicated by the load that writes it.",
+    "A dimension that keeps history on purpose, where each sale needs the row that was current on its date (E78 covers that)."
+  ],
+  "datasets": [],
+  "fault": {
+    "summary": "Inner joins drop sales whose product or category is missing, and the store table holds two rows for S2, so its sales repeat. The losses and the repeats cancel out in the row count.",
+    "planted": [
+      {
+        "where": "sales_wide.sql, JOIN products",
+        "what": "P4 isn't in products yet, so sale 6 is dropped"
+      },
+      {
+        "where": "sales_wide.sql, JOIN categories",
+        "what": "the gift card P3 has no category_id, so sale 4 is dropped"
+      },
+      {
+        "where": "stores",
+        "what": "the append-only store load kept S2's old and new names, so sales 2 and 3 appear twice"
+      }
+    ],
+    "symptom": "gold_sales_wide has 6 rows, like sales, but its revenue is 140.00 against 120.00 in sales, and sale 6 isn't there."
+  },
+  "expected": {
+    "tables": {
+      "gold_sales_wide": {
+        "unique": [
+          "sale_id"
+        ]
+      }
+    },
+    "result": "The starter's final SELECT over gold_sales_wide."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Every sale is there once, with the names the report expects.",
+      "fail": "Compare gold_sales_wide with sales sale by sale: look for a missing sale, a repeated one and a store's name."
+    },
+    {
+      "kind": "table_shape",
+      "table": "gold_sales_wide",
+      "unique": [
+        "sale_id"
+      ],
+      "pass": "One row per sale.",
+      "fail": "A sale appears twice: one of the lookups matched more than one row."
+    },
+    {
+      "kind": "unchanged",
+      "tables": [
+        "sales",
+        "products",
+        "categories",
+        "stores"
+      ],
+      "pass": "The source tables are untouched.",
+      "fail": "The job changed a source table. Repair the join instead of the data."
+    }
+  ],
+  "hints": [
+    "A matching row count doesn't prove the rows are right. Count the sale_ids that are missing and the ones that appear twice.",
+    "An inner join keeps a sale only when every lookup finds it. Which sales have a product or category that isn't there? LEFT JOIN keeps them, and COALESCE gives the report its label.",
+    "Look at stores for S2. Join one row per store: number the rows by updated_at, newest first, and keep the first."
+  ],
+  "explanation": "A wide table must keep the grain of its fact table: one row per sale. Two things break the grain in opposite directions. An inner join to a lookup drops every fact whose key is missing or NULL, which is common for new products and optional attributes, so a denormalizing join should be a LEFT JOIN with a label for what's unknown. A lookup with more than one row per key multiplies the facts that match it. DISTINCT can't fix that when the rows differ, so reduce the lookup to one row per key first (here the latest, with row_number or QUALIFY). Because the two faults can cancel out in a row count, check a wide table by its key (unique sale_id) and by a total that must match the fact table.",
+  "remediation": [
+    "LM-04",
+    "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-fact-tables"
+  ],
+  "reset": "Reset restores sales, products, categories, stores and the original sales_wide.sql, and drops gold_sales_wide.",
+  "parity": null
+}

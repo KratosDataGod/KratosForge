@@ -147,6 +147,8 @@ _DIGITS = ("it stays: the reference's digits differ from the exact value, and no
            "to learn how Snowflake rounds them")
 STAYS: dict[str, str] = {
     "APPROX_PERCENTILE": _ESTIMATE, "DATASKETCHES_HLL": _ESTIMATE, "SKEW": _DIGITS, "STDDEV_POP": _DIGITS,
+    "INSERT OVERWRITE": ("it stays: the table's rows are Snowflake's, and only the count differs, as DuckDB's MERGE "
+                         "counts the rows it removed too"),
 }
 
 

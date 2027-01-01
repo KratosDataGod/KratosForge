@@ -16,7 +16,7 @@ const sqlWarehouseOk = new Set();
 // tabs' text stays on this PC (queryTabsKey) and comes back when the item is opened again. The run
 // confirms and Allow changes (sqlchanges.js) were the last person's yes, so the next one is asked again.
 onAccountChange(() => {  // features.js
-  Object.assign(sqlPage, { ref: null, tabs: [], active: 0, tables: null, cols: {}, open: {}, pending: {}, catalog: null,
+  Object.assign(sqlPage, { ref: null, fabricRef: null, tabs: [], active: 0, tables: null, cols: {}, open: {}, pending: {}, catalog: null,
     whOpen: null, whFocus: null, whFilter: "", whMonitor: null, whMonitorShown: false, whCompareShown: false });
   sqlWarehouseOk.clear();
   sqlChangesOn.clear();
@@ -63,11 +63,16 @@ function isWarehouseRef(ref) {
 }
 
 function sqlRefKey(ref) {
+  if (isPlatformRef(ref)) return `${ref.kind}.${ref.connection}`;  // WR-1091 (sqlplatform.js)
+  if (isLocalRef(ref)) return `local.${ref.project}`;  // WR-1094 (sqllocal.js)
   return isWarehouseRef(ref) ? `${ref.kind}.${ref.item_id}` : ref?.lakehouse_id;
 }
 
 function openSqlQuery(ref) {
   sqlPracticePolicies = null;  // policies may have changed since the last visit
+  if (!isPlatformRef(ref) && !isLocalRef(ref)) sqlPage.fabricRef = ref;  // what "Runs on" offers to go back to
+  if (isLocalRef(ref)) sqlPage.localRef = ref;  // likewise, for files on this PC (WR-1094)
+  if (!isPlatformRef(ref) && !isWarehouseRef(ref) && !isLocalRef(ref)) sqlRecentAdd(ref);  // Create > SQL query lists it (newsql.js)
   if (sqlRefKey(sqlPage.ref) !== sqlRefKey(ref)) {
     Object.assign(sqlPage, { ref, tabs: loadQueryTabs(ref), active: 0, tables: null, cols: {}, open: {}, pending: {},
       catalog: null, whOpen: null, whFocus: null, whFilter: "" });
@@ -108,11 +113,12 @@ function sqlPracticeOffset(text, line, col) {
 }
 
 function queryTabsKey(ref) {
-  return isWarehouseRef(ref) ? `fabric-desktop.sql.${sqlRefKey(ref)}` : `fabric-desktop.sql.${ref.lakehouse_id}`;
+  return isWarehouseRef(ref) || isPlatformRef(ref) || isLocalRef(ref) ? `fabric-desktop.sql.${sqlRefKey(ref)}` : `fabric-desktop.sql.${ref.lakehouse_id}`;
 }
 
 function loadQueryTabs(ref) {
   const wh = isWarehouseRef(ref);
+  const plat = isPlatformRef(ref);
   try {
     const saved = JSON.parse(localStorage.getItem(queryTabsKey(ref)));
     if (Array.isArray(saved) && saved.length) {
@@ -121,9 +127,11 @@ function loadQueryTabs(ref) {
         ...(t.file && typeof t.file.name === "string" ? { file: t.file } : {}),
         ...(t.proj && typeof t.proj.path === "string" ? { proj: t.proj } : {}),
         ...(t.disk && typeof t.disk.path === "string" ? { disk: t.disk } : {}) }));
-      return wh ? tabs.map((t) => ({ ...t, dialect: ref.kind })) : tabs;
+      return wh ? tabs.map((t) => ({ ...t, dialect: ref.kind })) : plat ? tabs.map((t) => ({ ...t, dialect: SQL_PLATFORMS[ref.kind].editor })) : tabs;
     }
   } catch { /* no saved tabs */ }
+  if (plat) return [{ name: "Query 1", sql: sqlPlatformHint(ref), dialect: SQL_PLATFORMS[ref.kind].editor }];
+  if (isLocalRef(ref)) return [{ name: "Query 1", sql: sqlLocalHint(ref), dialect: "duckdb" }];
   return [wh ? { name: "Query 1", sql: WAREHOUSE_HINT, dialect: ref.kind } : { name: "Query 1", sql: QUERY_HINT, dialect: "spark" }];
 }
 
@@ -182,13 +190,14 @@ function saveQueryTabs() {
 function lakehouseSqlProvider(p, ref, changed) {
   const key = (t) => sqlTableName(t.schema, t.name);
   return {
-    id: `lakehouse:${ref.lakehouse_id}`,
+    id: isLocalRef(ref) ? `local:${ref.project}` : `lakehouse:${ref.lakehouse_id}`,
     label: ref.name,
     tables: () => Object.entries(p.tables || {}).flatMap(([schema, names]) => names.map((name) => ({ schema, name }))),
     cachedColumns: (t) => p.cols[key(t)] || undefined,
     columns(t) {
       const k = key(t);
       if (p.cols[k]) return Promise.resolve(p.cols[k]);
+      if (isLocalRef(ref)) return Promise.resolve([]);  // a project's columns come with its tables (sqllocal.js)
       if (!p.pending[k]) {
         p.pending[k] = rpc("table_columns", { lakehouse_ref: ref, table: k })
           // Kept only while the same item is open: after an account change (features.js) the page has none.
@@ -347,20 +356,31 @@ function renderQuery() {
   const p = sqlPage;
   const ref = p.ref;
   if (!ref) return go("onelake");
+  // A Databricks or Snowflake warehouse is Preview (WR-1091): with it hidden, the page goes back to Fabric.
+  if (isPlatformRef(ref) && !sqlPlatformsOn()) return p.fabricRef ? openSqlQuery(p.fabricRef) : go("onelake");
+  if (isLocalRef(ref) && !sqlLocalOn()) return p.fabricRef ? openSqlQuery(p.fabricRef) : go("create");
   if (!p.tabs[p.active]) p.active = 0;
   const tab = p.tabs[p.active];
   const wh = isWarehouseRef(ref);
+  // WR-1091 (Preview): a Databricks SQL warehouse or a Snowflake warehouse (sqlplatform.js). Its tabs use the
+  // nearest editor dialect for highlighting (Spark SQL, DuckDB's for Snowflake); the platform runs the SQL.
+  const plat = isPlatformRef(ref);
+  const P = plat ? SQL_PLATFORMS[ref.kind] : null;
+  // WR-1094 (Preview): a local data project on this PC, files in a folder or an empty scratch database (sqllocal.js).
+  // It's the lakehouse page with the project's tables, run by the local data engine: no sign-in, nothing in Fabric.
+  const loc = isLocalRef(ref);
   const explorerOpen = p.explorerOpen ?? sqlExplorerOpen();
-  tab.dialect = wh ? ref.kind : sqlDialect(tab.dialect);
+  tab.dialect = wh ? ref.kind : plat ? P.editor : sqlDialect(tab.dialect);
   const here = () => state.view === "query" && p.ref === ref && p.tabs[p.active] === tab;
-  const runsHere = () => wh || SQL_DIALECTS[tab.dialect].runsHere;
-  const where = wh ? "in Fabric" : "on this PC";
+  const runsHere = () => wh || plat || SQL_DIALECTS[tab.dialect].runsHere;
+  const where = wh ? "in Fabric" : plat ? `in ${P.name}` : "on this PC";
+  if (loc && !["duckdb", "spark"].includes(tab.dialect)) tab.dialect = "duckdb";
 
   const setSql = (text) => { tab.sql = text; saveQueryTabs(); drawParamChip(); drawDirty(); };
   // S38: the dot on a tab opened from a .sql file while it has changes the file doesn't.
   const drawDirty = () => { for (const [t, dot] of p.dirtyDots || []) dot.hidden = !sqlDiskDirty(t); };
   p.editor?.destroy();
-  const provider = wh ? warehouseSqlProvider(ref) : lakehouseSqlProvider(p, ref, () => { if (here()) editor.refresh(); });
+  const provider = wh ? warehouseSqlProvider(ref) : plat ? SQL_PLATFORM_PROVIDER : lakehouseSqlProvider(p, ref, () => { if (here()) editor.refresh(); });
   const editor = p.editor = createSqlEditor({
     doc: tab.sql,
     dialect: tab.dialect,
@@ -392,6 +412,7 @@ function renderQuery() {
   // SQL-002: the compatibility check, run by the editor shortly after typing stops. It reads the SQL
   // with the chosen engine's documented rules; nothing runs and nothing is sent to Fabric.
   async function checkSql(text, dialect) {
+    if (plat) { tab.compat = tab.practices = null; return null; }  // the platform's own SQL: no check on this PC
     tab.compatLong = text.length > SQL_AUTO_CHECK_LIMIT && !tab.checkLong;
     if (!text.trim() || tab.running || tab.compatLong) {
       if (!text.trim()) tab.compat = tab.practices = null;
@@ -438,6 +459,7 @@ function renderQuery() {
   async function run(query = editor.chosen(), allow = [], opts = {}) {
     if (!query.trim() || tab.running) return;
     if (p.pane === "hidden") p.pane = null;  // a run shows its results, as in SSMS
+    if (plat) return runPlatform(query);
     if (!runsHere()) {
       toast(`${SQL_DIALECTS[tab.dialect].label} can't run on this PC. Pick Spark SQL or DuckDB to run here.`, true);
       return;
@@ -489,6 +511,7 @@ function renderQuery() {
       status = await rpc("sql_start", wh
         ? { query, target: "warehouse", dialect: "tsql", warehouse_ref: whRef, ...each, ...withParams,
           ...(change ? { allow: ["warehouse_write"], confirm: true, confirm_name: ref.name } : {}) }
+        : loc ? { query, target: "local", project: ref.project, dialect: tab.dialect, confirm: !!opts.confirm, ...each, ...withParams }
         : { query, lakehouse_ref: ref, dialect: tab.dialect, allow, ...each, ...withParams });
       Object.assign(tab, { exec: status, ranSql: query, ranDialect: tab.dialect });
       status = await followRun(tab, status);
@@ -501,7 +524,10 @@ function renderQuery() {
       if (status.parts?.some((x) => x.statement === tab.multi.part)) await loadPage(tab, 0);
     } else if (status?.state === "completed") await loadPage(tab, 0);
     tab.running = false;
-    if (status?.refused?.permission === "local_mutation" && !allow.length) {
+    if (loc && status?.refused && !opts.confirm && SQL_LOCAL_CONFIRMS.includes(status.refused.permission)) {
+      sqlPage.redraw?.();
+      if (await sqlLocalConfirm(ref, status.refused)) return run(query, allow, { ...opts, confirm: true });
+    } else if (!loc && status?.refused?.permission === "local_mutation" && !allow.length) {
       sqlPage.redraw?.();
       const ok = await confirmDialog("Let this query change its own session?",
         `Statement ${status.refused.statement} ${status.refused.label}: a temp view, a table made in the query, a cache. ` +
@@ -510,7 +536,8 @@ function renderQuery() {
     }
     if (status?.state === "completed") {
       // Local T-SQL: where this PC's answer can differ from a warehouse's (a decimal done in floating point, say).
-      tab.ranNotice = wh ? "" : [localNotice(query), ...(status.notes || [])].filter(Boolean).join(" ");
+      tab.ranNotice = wh ? "" : [loc ? "" : localNotice(query), ...(status.notes || [])].filter(Boolean).join(" ");
+      if (loc && sqlLocalChanges(query)) loadTables();  // a table it made or dropped shows in the explorer
       tab.resultQuery = query;  // for Copy › INSERT statements, which names the query's table
       if (tab.exportAfter) { const [fmt, raw] = tab.exportAfter; delete tab.exportAfter; exportResult(fmt, raw); }
     } else if (status && !tab.errorRetry) {  // a failed engine call keeps its own message and Retry
@@ -526,8 +553,9 @@ function renderQuery() {
       sqlResultHistoryAdd(tab, { id: status.id, at: startedAt, sql: query, rows: status.rows ?? 0, seconds: status.seconds ?? null,
         multi: tab.multi ? { units: tab.multi.units, change: tab.multi.change } : null, params: used, pinned: false });
     }
-    // WH-07: each run that reached the engine goes into this PC's history for the warehouse.
-    if (wh && status?.state) {
+    // WH-07: each run that reached the engine goes into this PC's history for the warehouse. S36
+    // (Preview): a lakehouse's runs go into its own, with Preview features shown.
+    if ((wh || previewShown()) && status?.state) {
       sqlHistoryAdd(ref, { at: startedAt, sql: query, state: status.state, seconds: status.seconds ?? null, rows: status.rows ?? null,
         change: change || undefined, affected: change ? status.affected ?? null : undefined,
         error: status.state === "completed" ? undefined : sqlHistoryError(status.error),
@@ -542,6 +570,65 @@ function renderQuery() {
         ? `Query succeeded: ${(status.rows ?? 0).toLocaleString()} row${status.rows === 1 ? "" : "s"}`
         : `Query ${(SQL_STATE[status?.state]?.[1] || "failed").toLowerCase()}`);
     }
+  }
+
+  // WR-1091: a run on the platform warehouse, one statement or several, reading only (sqlPlatformStart asks
+  // first). The engine refuses anything that isn't a read before it sends it, so a refusal says "Not sent".
+  async function runPlatform(query) {
+    tab.running = true;
+    const startedAt = Date.now();
+    Object.assign(tab, { error: null, errorRetry: null, result: null, exec: null, ranNotice: "", chart: null, grid: sqlGridCarry(tab.grid),
+      multi: null, old: null, ranParams: [] });
+    drawResults();
+    let status = null;
+    try {
+      status = await sqlPlatformStart(ref, { query });
+      if (status) {
+        announce("Query running");  // only once it's sent: a confirm the person declined runs nothing
+        Object.assign(tab, { exec: status, ranSql: query, ranDialect: tab.dialect });
+        status = await followRun(tab, status);
+      }
+    } catch (err) {
+      tab.error = String(err);
+      tab.errorRetry = () => run(query);
+    }
+    if (status?.state === "completed") await loadPage(tab, 0);
+    tab.running = false;
+    const refused = status?.error_kind === "permission";
+    if (status?.state === "completed") {
+      tab.resultQuery = query;
+      sqlResultHistoryAdd(tab, { id: status.id, at: startedAt, sql: query, rows: status.rows ?? 0, seconds: status.seconds ?? null,
+        multi: null, params: [], pinned: false });
+    } else if (status && !tab.errorRetry) {
+      // Not sent: the engine's reason and where to run it, then (Snowflake) the build-on-this-PC path.
+      tab.error = refused ? `Not sent. ${String(status.error || "").replace(/^Error: /, "")}${ref.kind === "snowflake"
+        ? " Or build it on this PC against a lakehouse first, then carry it to Snowflake." : ""}`
+        : status.error || `The query ${SQL_STATE[status.state]?.[1].toLowerCase() || status.state}.`;
+    }
+    if (status?.state) {
+      sqlHistoryAdd(ref, { at: startedAt, sql: query, state: status.state, seconds: status.seconds ?? null, rows: status.rows ?? null,
+        refused: refused || undefined, error: status.state === "completed" ? undefined : sqlHistoryError(status.error) });
+      if (p.whAside === "history") p.whRedraw?.();
+    }
+    sqlPage.redraw?.();
+    if (here()) {
+      runFx(status, []);
+      announce(status?.state === "completed" && !tab.error
+        ? `Query succeeded: ${(status.rows ?? 0).toLocaleString()} row${status.rows === 1 ? "" : "s"}`
+        : !status && !tab.error ? "Query not run" : refused ? "Query not sent" : `Query ${(SQL_STATE[status?.state]?.[1] || "failed").toLowerCase()}`);
+    }
+  }
+
+  // Check it on this PC (Databricks): the same SQL as Spark SQL in a new tab of the lakehouse this page last
+  // showed, run there by DuckDB over tables already on this PC. Nothing is copied down.
+  function checkOnThisPc() {
+    const lh = sqlPage.fabricRef;
+    const text = editor.text();
+    openSqlQuery(lh);
+    sqlPage.tabs.push({ name: `${tab.name} (this PC)`, sql: text, dialect: "spark" });
+    sqlPage.active = sqlPage.tabs.length - 1;
+    saveQueryTabs();
+    if (state.view === "query") renderQuery();
   }
 
   // KF-MO-005: a spark on the Results pill when a query that took a while succeeds, the ember when one
@@ -1076,6 +1163,12 @@ function renderQuery() {
   }
   function loadTables() {
     drawTables();
+    if (loc) {
+      sqlLocalCatalog(ref).then((c) => { if (p.ref === ref) Object.assign(p, { tables: c.tables, cols: c.cols, localIssues: c.issues }); },
+        (err) => { if (p.ref === ref) { Object.assign(p, { tables: {}, localIssues: [] }); toast(`Couldn't list the tables: ${friendlyError(err).text}`, true); } })
+        .then(() => { if (state.view === "query" && p.ref === ref) { drawTables(); drawBandNote(); if (here()) { editor.refresh(); editor.recheck(); } } });
+      return;
+    }
     rpc("list_tables", { workspace_id: ref.workspace_id, lakehouse_id: ref.lakehouse_id })
       // A list that lands once another item, or no item after an account change, is open isn't kept.
       .then((t) => { if (p.ref === ref) p.tables = t; })
@@ -1089,7 +1182,9 @@ function renderQuery() {
       return;
     }
     const rows = [];
-    if (previewShown() && Object.values(p.tables).some((names) => names.length)) {
+    if (loc) rows.push(h("div", { class: "tree-row muted sql-local-head" }, ref.folder ? "Tables from the folder" : "Tables you make here"));
+    if (loc && !ref.folder && !Object.values(p.tables).some((names) => names.length)) rows.push(h("div", { class: "tree-row muted" }, "None yet. CREATE TABLE makes one."));
+    if (!loc && previewShown() && Object.values(p.tables).some((names) => names.length)) {
       rows.push(h("div", { class: "sql-explorer-actions" }, btn("Diagram", "flowchart", openDiagram, "tool outline small",
         { title: "The tables of a schema and how their columns link, guessed from names. Read only." }),
       PREVIEW_FEATURES.sqlCompare ? btn("Compare data", "branchCompare", () => openCompare(), "tool outline small",
@@ -1107,7 +1202,7 @@ function renderQuery() {
             style: `padding-left:${qualify ? 22 : 6}px`, onclick: () => toggleColumns({ schema, name: t }, name) }, chevron(open)),
           h("button", { class: "tree-row", title: `Query ${name}`, onclick: () => queryTable(sqlTableName(schema, t, tab.dialect)),
             // S34: the table's menu (right-click, or the menu key or Shift+F10) has Compare with.
-            oncontextmenu: previewShown() && PREVIEW_FEATURES.sqlCompare ? (e) => {
+            oncontextmenu: !loc && previewShown() && PREVIEW_FEATURES.sqlCompare ? (e) => {
               e.preventDefault();
               showMenu(e.currentTarget, [{ label: "Compare with…", icon: "branchCompare", action: () => openCompare(sqlTableName(schema, t, tab.dialect)) }]);
             } : null },
@@ -1122,9 +1217,19 @@ function renderQuery() {
         }
       }
     }
+    if (loc) rows.push(...sqlLocalExplorerFoot(ref, p, { refresh: refreshLocal, change: () => sqlLocalChangeFolder(ref) }));
     tablesBox.replaceChildren(...rows);
   }
+  // Refresh reads the folder again now (the engine also checks before each query) and lists what it found.
+  async function refreshLocal() {
+    p.tables = null; drawTables();
+    if (ref.folder) await attempt(() => rpc("local_refresh", { project: ref.project }), "Couldn't read the folder again");
+    loadTables();
+  }
 
+  // WR-1094: on files on this PC, a file the engine read differently or couldn't read, above the results.
+  const bandNote = h("div", { class: "sql-local-issues" });
+  const drawBandNote = () => bandNote.replaceChildren(...(loc ? sqlLocalIssueNotes(p.localIssues || []) : []));
   const band = h("div", { class: "sql-band" });
   // S14: a tab for each statement of a run with several, and why the run stopped when one failed.
   const rtabs = h("div", { class: "sql-rtabs-row" });
@@ -1199,9 +1304,10 @@ function renderQuery() {
     const m = tab.multi;
     const partDone = !!(m?.part && ex?.parts?.some((x) => x.statement === m.part));
     const st = busy && !ex ? "queued" : ex?.state;
-    const pill = st ? SQL_STATE[st] : ["", "Not run"];
+    const pill = st ? (plat && ex?.error_kind === "permission" ? ["bad", "Not sent"] : SQL_STATE[st]) : ["", "Not run"];
     let msg = "Press Run to see results";
-    if (st === "queued" && !ex) msg = wh ? "Starting..." : "Starting on this PC...";
+    if (st === "queued" && !ex) msg = wh || plat ? "Starting..." : "Starting on this PC...";
+    else if (st === "queued" && plat) msg = `Waiting to start on ${ref.name}, or another query is still running`;
     else if (st === "queued" && wh) msg = "Waiting to start: finding the warehouse's SQL connection in Fabric, or another query is still running";
     else if (st === "queued") msg = "Waiting for another query to finish (Settings > Advanced > SQL queries sets how many run at once)";
     else if (st === "completed" && !r && busy) msg = "Reading the first page...";
@@ -1232,10 +1338,13 @@ function renderQuery() {
     // Messages and Chart are Preview: on the Warehouse page the whole page already is, so they carry no
     // tag of their own there; elsewhere they carry one and go when preview features are hidden.
     // On a lakehouse, Plan and Profile are DuckDB's (S39, S40), Preview like Messages and Chart.
-    const localExplainOn = !wh && previewShown() && runsHere();
+    const localExplainOn = !wh && !plat && !loc && previewShown() && runsHere();
     const extra = [...(wh || previewShown() ? ["messages", "chart"] : []), ...(wh || localExplainOn ? ["plan"] : []),
-      ...(localExplainOn ? ["profile"] : []), ...(previewShown() && PREVIEW_FEATURES.sqlHistory ? ["history"] : [])];
+      ...(localExplainOn || (plat && previewShown()) ? ["profile"] : []), ...(previewShown() && PREVIEW_FEATURES.sqlHistory ? ["history"] : [])];
     const view = extra.includes(tab.view) ? tab.view : "results";
+    // S35 (WR-1371): Edit rows, for a finished query's own result (not a statement of several).
+    const editRowsOn = previewShown() && PREVIEW_FEATURES.sqlGridEdit && view === "results" && !m && ex?.state === "completed";
+    const editing = editRowsOn && tab.edit?.on && tab.edit.run === ex?.id && tab.edit.check?.editable;
     const viewTab = (id, label) => {
       const b = h("button", { role: "tab", class: `sql-view${view === id ? " on" : ""}`, "aria-selected": String(view === id),
         onclick: () => { tab.view = id; drawResults(); } }, label);
@@ -1246,7 +1355,7 @@ function renderQuery() {
       extra.includes("plan") ? viewTab("plan", "Plan") : null, extra.includes("profile") ? viewTab("profile", "Profile") : null,
       extra.includes("history") ? viewTab("history", "History") : null),
       h("span", { class: `sql-pill ${pill[0]}` }, pill[1]), h("span", { class: "muted-text sql-run-msg" }, tab.error ? "" : msg),
-      ex && (st === "running" || st === "queued") ? btn("Stop", "stop", stop, "tool small", { title: "Stop this query. Only its own process ends." }) : null,
+      ex && (st === "running" || st === "queued") ? btn("Stop", "stop", stop, "tool small", { title: "Stop this query. Only its own process ends.", "data-run-cancel": "" }) : null,
       tab.ranNotice && r && !busy ? h("span", { class: "sql-local-note", role: "note" }, tab.ranNotice) : null,
       h("span", { class: "spacer" }),
       x ? h("span", { class: "muted-text sql-export-progress", role: "status" },
@@ -1261,6 +1370,7 @@ function renderQuery() {
           title: "A filter box under each column. Filters and sort apply to every row of the result on this PC; nothing runs again." }) : null,
       r && r.columns.length ? btn("Columns...", null, columnsDialog, "tool small",
         { title: "Show, hide and reorder the grid's columns" }) : null,
+      editRowsOn && r && r.columns.length && !busy ? sqlEditButton(tab, ref, { redraw: drawResults, start: startEditRows, stop: stopEditRows }) : null,
       copyMenu,
       exportMenu,
       h("span", { class: "sql-sep", "aria-hidden": "true" }),
@@ -1275,6 +1385,8 @@ function renderQuery() {
       grid.replaceChildren(historyView());
     } else if (view === "plan" && !wh) {
       grid.replaceChildren(sqlLocalPlanView(tab.localPlan, { busy: tab.planning, ask: () => localExplain("plan") }));
+    } else if (view === "profile" && plat) {
+      grid.replaceChildren(sqlPlatformProfileView(tab, ex));  // PB-152: read from the warehouse when the tab opens
     } else if (view === "profile") {
       grid.replaceChildren(renderQueryProfile({ qprofile: tab.localProfile ||= { data: null, busy: false, error: null, gone: false },
         fetch: () => localExplain("profile") }));
@@ -1282,7 +1394,8 @@ function renderQuery() {
       grid.replaceChildren(tab.planning ? h("p", { class: "muted-text", style: "padding:12px 16px" }, "Asking Fabric for the estimated plan...")
         : sqlPlanView(tab.plan));
     } else if (view === "messages") {
-      grid.replaceChildren(sqlMessages(ex, tab, wh ? `${ref.name}${ref.workspace_name ? ` (${ref.workspace_name})` : ""} · in Fabric` : `${ref.name} · on this PC`));
+      grid.replaceChildren(sqlMessages(ex, tab, wh ? `${ref.name}${ref.workspace_name ? ` (${ref.workspace_name})` : ""} · in Fabric`
+        : plat ? `${ref.name} (${ref.where}) · in ${P.name}` : `${ref.name} · on this PC`));
     } else if (view === "chart") {
       grid.replaceChildren(r && r.columns.length && (ex?.state === "completed" || partDone)
         ? sqlChartView(tab.chart ||= {}, () => sqlChartRows(ex.id, m?.part))
@@ -1297,9 +1410,16 @@ function renderQuery() {
     } else if (tab.error && tab.errorRetry) {
       // The engine call itself failed (UX-011): a sentence, Retry and the raw text under Details.
       grid.replaceChildren(h("div", { class: "output error" }, errorPanel(tab.error, { retry: tab.errorRetry })));
+    } else if (tab.error && plat && ex?.error_kind === "permission") {
+      // Not sent (WR-1091): a sentence to read, not an engine's error text.
+      grid.replaceChildren(h("div", { class: "output error" }, h("p", { class: "sql-not-sent" }, tab.error)));
     } else if (tab.error && !partDone) {
       // The query's own error ("Binder Error: ..."), or why it stopped, is what the person needs to read.
       grid.replaceChildren(h("div", { class: "output error" }, h("pre", {}, tab.error.replace(/^Error: /, ""))));
+    } else if (r && r.columns.length && editing) {
+      grid.replaceChildren(...sqlEditView({ tab, ref, r, redraw: drawResults, openTab: (name, text) => openTab(name, text),
+        rerun: () => run(tab.ranSql || undefined),
+        historyAdd: (entry) => { sqlHistoryAdd(ref, entry); if (p.whAside === "history") p.whRedraw?.(); } }));
     } else if (r && r.columns.length) {
       // A redraw replaces the filter boxes: the one being typed in keeps its text (typed while a page was
       // loading, and not applied yet: its filter is still waiting, sqlgrid.js), focus and caret.
@@ -1313,10 +1433,39 @@ function renderQuery() {
       grid.replaceChildren(h("p", { class: "muted-text", style: "padding:12px 16px" },
         r ? "The query ran and returned no columns."
           : wh ? "Write T-SQL as you would in Fabric's editor. It runs as you, with your permissions on the warehouse."
+            : plat ? `Write ${P.dialect} as you would in ${P.name}. KratosForge sends only queries that read, and ${P.rights} decide${ref.kind === "snowflake" ? "s" : ""} what the warehouse allows.`
             : "Tables are named as in Fabric, so SELECT * FROM sales works here too."));
     }
   }
   sqlPage.redraw = () => { if (here()) drawResults(); };
+  // S35: the first time on a table, Edit rows asks which columns pick out one row.
+  async function startEditRows() {
+    const e = sqlEditState(tab);
+    if (!e.check?.editable) return;
+    if (!e.keys) {  // the keys picked on this table before, while they're still columns of the result
+      const can = e.check.columns.filter((c) => c.key).map((c) => c.name);
+      const kept = (sqlEditKeysRead(ref, e.check.table) || []).filter((k) => can.includes(k));
+      if (kept.length) e.keys = kept;
+    }
+    if (!e.keys) {
+      const keys = await sqlEditPickKeys(ref, e.check);
+      if (!keys) return;
+      e.keys = keys;
+    }
+    e.on = true;
+    e.result = null;
+    drawResults();
+    // After the key dialog has closed and handed focus back: then into the grid's first cell.
+    setTimeout(() => grid.querySelector(".sql-edit-grid td[tabindex='0']")?.focus(), 80);
+    announce(`Edit rows on. ${sqlEditSummary(e)}.`);
+  }
+  function stopEditRows() {
+    const e = sqlEditState(tab);
+    e.on = false;
+    e.editing = null;
+    drawResults();
+    setTimeout(() => grid.closest(".sql-card")?.querySelector(".sql-edit-btn button")?.focus());
+  }
   // The results pane: as it is, maximized (the editor hidden) or hidden (the editor gets the room), as
   // SSMS's Ctrl+R. Kept for the page's tabs until the page is left; a run shows hidden results again.
   function applyPane() {
@@ -1344,7 +1493,7 @@ function renderQuery() {
     saveQueryTabs();
     renderQuery();
   };
-  const addTab = () => { p.whCompareShown = p.whMonitorShown = false; p.tabs.push({ name: nextTabName(), sql: wh ? WAREHOUSE_HINT : QUERY_HINT, dialect: tab.dialect }); p.active = p.tabs.length - 1; saveQueryTabs(); renderQuery(); };
+  const addTab = () => { p.whCompareShown = p.whMonitorShown = false; p.tabs.push({ name: nextTabName(), sql: wh ? WAREHOUSE_HINT : plat ? sqlPlatformHint(ref) : QUERY_HINT, dialect: tab.dialect }); p.active = p.tabs.length - 1; saveQueryTabs(); renderQuery(); };
   // WH-12: the compare view, when one was made for this warehouse, has a tab of its own.
   const compare = wh && p.whCompare?.key === sqlRefKey(ref) ? p.whCompare : null;
   const compareOn = !!(compare && p.whCompareShown);
@@ -1352,17 +1501,19 @@ function renderQuery() {
   const monitor = wh && p.whMonitor?.key === sqlRefKey(ref) ? p.whMonitor : null;
   const monitorOn = !!(monitor && p.whMonitorShown);
   // A tablist holds only tabs (#905): each wrapper is presentational, and its × is for the mouse; with the
-  // keyboard, Delete on the tab closes it. New query sits beside the list, not in it.
+  // keyboard, Delete on the tab closes it and F2 renames it (as double-click). New query sits beside the list, not in it.
   // Delete and × ask first when the query has SQL of its own (keyClose); after Delete, focus goes to the tab now selected.
   const sqlTab = (cls, on, label, iconName, select, close, extra = {}, keyClose = close, mark = null) => h("div", { class: `sql-tab${cls}${on ? " on" : ""}`, role: "none" },
     h("button", { class: "name", role: "tab", "aria-selected": String(on), onclick: select,
-      ...(close ? { "aria-keyshortcuts": "Delete", onkeydown: async (e) => {
-        if (e.key !== "Delete") return;
+      ...(close || extra.rename ? { "aria-keyshortcuts": [close ? "Delete" : null, extra.rename ? "F2" : null].filter(Boolean).join(" "), onkeydown: async (e) => {
+        // F2 renames the query, as double-click does, for the keyboard.
+        if (e.key === "F2" && extra.rename && !e.shiftKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); extra.rename(); return; }
+        if (e.key !== "Delete" || !close) return;
         e.preventDefault();
         if (await keyClose() === false) return;
         document.querySelector(".sql-tabs [aria-selected=true]")?.focus();
       } } : {}),
-      ...extra }, icon(iconName, 14), label, mark),
+      ...(extra.rename ? { ondblclick: extra.rename } : {}), ...(({ rename, ...rest }) => rest)(extra) }, icon(iconName, 14), label, mark),
     close ? h("button", { class: "close", "aria-hidden": "true", tabindex: "-1", title: `Close ${label} (Delete)`, onclick: () => keyClose() }, "×") : null);
   p.dirtyDots = p.tabs.filter((t) => t.disk).map((t) => [t, h("span", { class: "sql-dirty", title: "Not saved to the file", "aria-label": "not saved", hidden: !sqlDiskDirty(t) })]);
   const dotFor = (t) => p.dirtyDots.find(([x]) => x === t)?.[1] || null;
@@ -1371,9 +1522,10 @@ function renderQuery() {
       p.tabs.map((t, i) => sqlTab("", i === p.active && !compareOn && !monitorOn, t.name, "code",
         () => { p.active = i; p.whCompareShown = p.whMonitorShown = false; renderQuery(); },
         p.tabs.length > 1 ? () => closeTab(i) : null,
-        { ondblclick: async () => {
+        { rename: async () => {
           const name = await askText("Rename query", "Name", t.name, "Rename");
           if (name) { t.name = name; saveQueryTabs(); renderQuery(); }
+          document.querySelector(".sql-tabs [aria-selected=true]")?.focus();
         } },
         async () => {
           if (t.disk) {
@@ -1382,7 +1534,7 @@ function renderQuery() {
             return;
           }
           const sql = (t.sql || "").trim();
-          if (sql && sql !== QUERY_HINT.trim() && sql !== WAREHOUSE_HINT.trim()
+          if (sql && sql !== QUERY_HINT.trim() && sql !== WAREHOUSE_HINT.trim() && !(plat && sql === sqlPlatformHint(ref).trim())
             && !(await confirmDialog(`Close ${t.name}?`, "Its SQL is discarded. It isn't saved anywhere else.", "Close query", { danger: true }))) return false;
           closeTab(i);
         }, dotFor(t))),
@@ -1397,7 +1549,9 @@ function renderQuery() {
   const dialectPick = h("select", { class: "sql-dialect", "aria-label": "SQL dialect",
     title: "The SQL you are writing and the engine it's checked against. It sets highlighting, suggestions, formatting and the compatibility check; only Spark SQL and DuckDB run on this PC.",
     onchange: (e) => { tab.dialect = sqlDialect(e.target.value); saveQueryTabs(); editor.setDialect(tab.dialect); drawActions(); drawCompat(); } },
-  Object.entries(SQL_DIALECTS).map(([id, d]) => h("option", { value: id, selected: id === tab.dialect }, d.label)));
+  // Files on this PC (WR-1094) run DuckDB SQL or Spark SQL only, so only those two are offered there.
+  Object.entries(SQL_DIALECTS).filter(([id]) => !loc || ["duckdb", "spark"].includes(id))
+    .map(([id, d]) => h("option", { value: id, selected: id === tab.dialect }, d.label)));
   const actions = h("div", { class: "sql-actions" });
   // The compatibility check as a chip beside Format SQL (Cleaner KratosForge): the counts at a glance.
   // Its panel beside the editor opens when the chip is pressed, or by itself when the check finds an
@@ -1486,7 +1640,7 @@ function renderQuery() {
     const worst = counts.Error ? "error" : counts.Warning ? "warning" : "";
     practicesChip.className = `sql-practices-chip${worst ? ` ${worst}` : ""}`;
     practicesChip.setAttribute("aria-expanded", String(compatOpen() && tab.sqlPane === "practices"));
-    practicesChip.replaceChildren(r?.failed ? "Best practices: check failed" : sqlPracticeLabel({ findings: shown }), previewTag(), icon("chevronDown", 14));
+    practicesChip.replaceChildren(r?.failed ? "Best practices: check failed" : sqlPracticeLabel({ findings: shown }), icon("chevronDown", 14));
   }
   // The engine's outcome decides the chip, so SQL it couldn't verify or didn't check never reads as clean.
   const compatStatus = () => {
@@ -1514,7 +1668,7 @@ function renderQuery() {
               : ["ok", "No known problems"];
     compatChip.className = `sql-compat-chip${cls ? ` ${cls}` : ""}`;
     compatChip.setAttribute("aria-expanded", String(compatOpen()));
-    compatChip.replaceChildren(text, previewShown() ? previewTag() : "", icon("chevronDown", 14));
+    compatChip.replaceChildren(text, icon("chevronDown", 14));
   }
   // WH-09: Fabric's estimated plan for the query (or the selection), without running it. It has a
   // run of its own, so the tab's results stay as they were.
@@ -1569,6 +1723,20 @@ function renderQuery() {
     }
   }
   function drawActions() {
+    if (plat) {
+      const lh = sqlPage.fabricRef && !isWarehouseRef(sqlPage.fabricRef) ? sqlPage.fabricRef : null;
+      actions.replaceChildren(...[sqlRunsOnPicker(ref), h("span", { class: "sql-target-note" }, P.dialect),
+        h("span", { class: "pill-s warn", title: "KratosForge sends only queries that read here." }, "Reads only"),
+        btn("Run", "play", () => run(), "tool primary", { title: "Run the selected text, or the whole query when nothing is selected (F5 or Ctrl+Enter).", "aria-keyshortcuts": "F5 Control+Enter Control+Shift+Enter" }),
+        h("span", { class: "muted-text" }, "F5 or Ctrl+Enter runs it, or select text to run just that"),
+        h("span", { class: "sql-sep", "aria-hidden": "true" }),
+        btn("Format SQL", null, formatSql, "tool outline", { title: "Format the selection, or the whole query (Shift+Alt+F)" }),
+        h("span", { class: "spacer" }),
+        ref.kind === "databricks" && lh ? btn("Check it on this PC", null, checkOnThisPc, "tool outline",
+          { title: `Open this SQL as Spark SQL on ${lh.name}, run by DuckDB over tables already on this PC. Nothing is copied down.` }) : null]
+        .filter(Boolean));
+      return;
+    }
     if (wh) {
       actions.replaceChildren(btn("Run", "play", () => run(), "tool primary", { title: "Run the selected text, or the whole query when nothing is selected (F5 or Ctrl+Enter). Ctrl+Shift+Enter runs only the statement at the cursor.", "aria-keyshortcuts": "F5 Control+Enter Control+Shift+Enter" }),
         btn("Estimated plan", "flowchart", () => estimatedPlan(), "tool outline",
@@ -1589,8 +1757,8 @@ function renderQuery() {
       btn("Format SQL", null, formatSql, "tool outline", { title: "Format the selection, or the whole query (Shift+Alt+F)" }),
       compatChip, practicesChip, paramChip,
       h("span", { class: "spacer" }),
-      btn("Save as table", "save", saveAsTable, "tool outline", { disabled: !local }),
-      btn("Open in notebook", "notebook", openInNotebook, "tool outline", { disabled: tab.dialect !== "spark" }));
+      ...(loc ? [] : [btn("Save as table", "save", saveAsTable, "tool outline", { disabled: !local }),
+        btn("Open in notebook", "notebook", openInNotebook, "tool outline", { disabled: tab.dialect !== "spark" })]));
   }
   drawActions();
   drawParamChip();
@@ -1699,9 +1867,9 @@ function renderQuery() {
   const edit = h("div", { class: "sql-edit" });
   edit.append(editor.view.dom);
   // A new tab holding text from the explorer's Script as or a template (WH-03, WH-04).
-  const openTab = (name, text) => {
+  const openTab = (name, text, dialect) => {  // dialect: a lakehouse template's own (S10), else this tab's
     p.whCompareShown = p.whMonitorShown = false;
-    p.tabs.push({ name, sql: text, dialect: tab.dialect });
+    p.tabs.push({ name, sql: text, dialect: dialect || tab.dialect });
     p.active = p.tabs.length - 1;
     saveQueryTabs();
     renderQuery();
@@ -1734,7 +1902,7 @@ function renderQuery() {
     renderQuery();
   };
   // S37 (Preview): the lakehouse page has saved queries too, listing only the ones saved on this lakehouse.
-  const savedOn = wh || previewShown();
+  const savedOn = wh || (previewShown() && !loc);
   const whSaved = savedOn ? whQueries(ref, { open: openSaved }) : null;
   const openInsight = (name, text) => {
     p.whCompareShown = p.whMonitorShown = false;
@@ -1743,7 +1911,10 @@ function renderQuery() {
     saveQueryTabs();
     renderQuery();
   };
-  const whRuns = wh ? whHistory(ref, { open: (name, text) => openTab(name, text), insight: openInsight }) : null;
+  // S36 (Preview): the lakehouse page's Query history: this PC's runs on this lakehouse, with a filter.
+  // It sits in the Explorer, apart from the result pane's History, which keeps one tab's results.
+  const whRuns = wh ? whHistory(ref, { open: (name, text) => openTab(name, text), insight: openInsight })
+    : plat || previewShown() ? whHistory(ref, { open: (name, text) => openTab(name, text), insight: null }) : null;
   const saveQuery = async (asNew) => {
     const file = await saveSqlQuery(ref, tab, asNew);
     if (!file) return;
@@ -1862,19 +2033,28 @@ function renderQuery() {
   };
   const whProj = wh && ref.kind === "warehouse" ? (p.whProjectView = whProject(ref, { open: openProjectFile })) : null;
   const saveFile = async () => { if (await whProjectSave(tab)) { saveQueryTabs(); whProj?.refresh(); } };
-  const lhViews = !wh && savedOn ? ["queries"] : [];  // the lakehouse page's explorer views, besides Explorer
-  const asideView = wh ? (["queries", "history", ...(whProj ? ["project"] : [])].includes(p.whAside) ? p.whAside : "explorer")
+  const lhViews = !wh && !plat && savedOn ? ["queries", "history"] : [];  // the lakehouse page's explorer views, besides Explorer
+  const asideView = plat ? (["queries", "history"].includes(p.whAside) ? p.whAside : "explorer")
+    : wh ? (["queries", "history", ...(whProj ? ["project"] : [])].includes(p.whAside) ? p.whAside : "explorer")
     : lhViews.includes(p.whAside) ? p.whAside : "explorer";
+  // Roving tabindex: only the selected view is in the Tab order; the arrow keys move between them (app.js).
   const asideTab = (id, label) => h("button", { role: "tab", class: `sql-view${asideView === id ? " on" : ""}`, "aria-selected": String(asideView === id),
-    onclick: () => { p.whAside = id; renderQuery(); } }, label);
-  p.whRedraw = wh ? () => { whTree.draw(); whSaved.draw(); whRuns.draw(); whProj?.draw(); if (here()) editor.refresh(); }
-    : savedOn ? () => { whSaved.draw(); if (here()) editor.refresh(); } : null;
+    tabindex: asideView === id ? "0" : "-1",
+    // renderQuery focuses the editor: give focus back to the view that was picked, as the result tabs do.
+    onclick: () => { p.whAside = id; renderQuery(); document.querySelector(".sql-views[aria-label=\"Explorer views\"] [role=tab][aria-selected=true]")?.focus(); } }, label);
+  p.whRedraw = plat ? () => { whSaved.draw(); whRuns.draw(); if (here()) editor.refresh(); } : wh ? () => { whTree.draw(); whSaved.draw(); whRuns.draw(); whProj?.draw(); if (here()) editor.refresh(); }
+    : savedOn ? () => { whSaved.draw(); whRuns?.draw(); if (here()) editor.refresh(); } : null;
   const lhSaveButtons = () => savedOn ? [
     btn("Save query", "save", () => saveQuery(false), "tool", { title: tab.file ? `Save to ${tab.file.name} in ${tab.file.place === "mine" ? "My queries" : tab.file.place_label}` : "Save this tab as a .sql file in My queries or a Git repository" }),
     tab.file ? btn("Save as new", null, () => saveQuery(true), "tool") : null] : [];
   const fabricLink = wh ? fabricItemLink({ type: ref.kind === "endpoint" ? "Lakehouse" : "Warehouse", workspace_id: ref.workspace_id, item_id: ref.item_id }) : null;
-  setView(wh ? h("div", { class: "sql-page warehouse-page" },
-    h("div", { class: "ribbon" }, h("div", { class: "toolbar" },
+  setView(plat ? sqlPlatformPage({ ref, P, explorerOpen, asideView, asideTab, whSaved, whRuns, addTab,
+    save: [btn("Save query", "save", () => saveQuery(false), "tool", { title: tab.file ? `Save to ${tab.file.name} in ${tab.file.place === "mine" ? "My queries" : tab.file.place_label}` : "Save this tab as a .sql file in My queries or a Git repository" }),
+      tab.file ? btn("Save as new", null, () => saveQuery(true), "tool") : null, ...fileButtons()],
+    main: h("section", { class: "sql-main" }, tabs,
+      h("div", { class: "sql-card" }, actions, fileRow, h("div", { class: "sql-editor-row" }, edit, compat), paramsBox, band, rtabs, gridRow)) })
+    : wh ? h("div", { class: "sql-page warehouse-page" },
+    h("div", { class: "ribbon" }, h("div", { class: "toolbar" }, sqlRunsOnPicker(ref),
       h("div", { class: "split" }, btn("New SQL query", "add", addTab),
         h("button", { class: "tool split-more", "aria-label": "More ways to start a query", title: "More ways to start a query",
           onclick: (e) => showMenu(e.currentTarget, [{ label: "SQL from a template", icon: "document",
@@ -1885,7 +2065,7 @@ function renderQuery() {
       ...fileButtons(),
       btn("Open in Fabric", "open", () => openInFabric(fabricLink)),
       whSsmsButton(ref, () => editor.text()),
-      btn("Monitoring", "monitor", () => whMonitorOpen(ref), "tool", { title: "Fabric's workspace monitoring for this warehouse, and its monitoring views (Preview)" }),
+      btn("Monitoring", "monitor", () => whMonitorOpen(ref), "tool", { title: "Fabric's workspace monitoring for this warehouse, and its monitoring views" }),
       h("span", { class: "spacer" }),
       whChangesSwitch(ref, () => renderQuery()),
       h("span", { class: `sql-capacity-note${whChangesTicked(ref) ? " changes" : ""}`, role: "note",
@@ -1921,34 +2101,45 @@ function renderQuery() {
           : compareOn ? whCompareView(ref, { open: openProjectFile })
           : h("div", { class: "sql-card" }, actions, fileRow, h("div", { class: "sql-editor-row" }, edit, compat), paramsBox, band, rtabs, gridRow))))
     : h("div", { class: "sql-page" },
-    h("div", { class: "ribbon" }, h("div", { class: "toolbar" },
-      btn("New SQL query", "add", addTab),
-      btn("New notebook", "notebook", () => newNotebook(ref)),
-      btn("Refresh", "sync", () => { p.tables = null; p.cols = {}; p.pending = {}; renderQuery(); }),
+    h("div", { class: "ribbon" }, h("div", { class: "toolbar" }, sqlRunsOnPicker(ref),
+      // S10 (Preview): SQL from a template, for Spark SQL and DuckDB, as on the Warehouse page.
+      previewShown() ? h("div", { class: "split" }, btn("New SQL query", "add", addTab),
+        h("button", { class: "tool split-more", "aria-label": "More ways to start a query", title: "More ways to start a query",
+          onclick: (e) => showMenu(e.currentTarget, [{ label: "SQL from a template", icon: "document",
+            action: () => openSqlTemplates(ref, openTab, { dialect: tab.dialect }) }]) }, icon("chevronDown", 14)))
+        : btn("New SQL query", "add", addTab),
+      loc ? null : btn("New notebook", "notebook", () => newNotebook(ref)),
+      btn("Refresh", "sync", loc ? refreshLocal : () => { p.tables = null; p.cols = {}; p.pending = {}; renderQuery(); }),
       ...lhSaveButtons(),
       ...fileButtons(),
       h("span", { class: "spacer" }),
-      h("span", { class: "muted-text" }, "Queries run on this PC with DuckDB, so no Fabric job starts. Reading OneLake still uses some capacity. ", learnMore("sql-queries")))),
+      loc ? h("span", { class: "sql-local-pill", role: "note" }, "No sign-in · starts nothing in Fabric") : null,
+      loc ? learnMore("sql-on-files-on-this-pc")
+        : h("span", { class: "muted-text" }, "Queries run on this PC with DuckDB, so no Fabric job starts. Reading OneLake still uses some capacity. ", learnMore("sql-queries")))),
     h("div", { class: "nb-body" },
       sqlExplorerStrip(explorerOpen), h("aside", { class: "explorer sql-explorer", hidden: !explorerOpen },
         lhViews.length ? h("div", { class: "explorer-head sql-views-head" },
           h("div", { class: "sql-views", role: "tablist", "aria-label": "Explorer views" },
-            asideTab("explorer", "Explorer"), lhViews.includes("queries") ? asideTab("queries", "Queries") : null),
+            asideTab("explorer", "Explorer"), lhViews.includes("queries") ? asideTab("queries", "Queries") : null,
+            lhViews.includes("history") ? asideTab("history", "Query history") : null),
           sqlExplorerHide())
           : h("div", { class: "explorer-head" }, "Explorer", sqlExplorerHide()),
         asideView === "queries" ? whSaved.el : null,
-        asideView !== "explorer" ? null : h("div", { class: "tree-row", style: "margin:4px 8px 0;font-weight:600;cursor:default" }, icon("lakehouse", 16),
-          h("span", { class: "label" }, ref.name)),
+        asideView === "history" ? whRuns.el : null,
+        asideView !== "explorer" ? null : h("div", { class: "tree-row", style: "margin:4px 8px 0;font-weight:600;cursor:default" }, icon(loc ? "folder" : "lakehouse", 16),
+          h("span", { class: "label" }, ref.name), loc ? previewTag() : null),
         asideView !== "explorer" ? null : tablesBox),
       h("section", { class: "sql-main" }, tabs,
-        h("div", { class: "sql-card" }, actions, fileRow, h("div", { class: "sql-editor-row" }, edit, compat), paramsBox, band, rtabs, gridRow)))));
+        h("div", { class: "sql-card" }, actions, fileRow, h("div", { class: "sql-editor-row" }, edit, compat), paramsBox, bandNote, band, rtabs, gridRow),
+        loc ? sqlLocalFoot(ref) : null))));
   drawResults();
   drawTables();
   if (tab.autorun) { delete tab.autorun; run(tab.sql); }
   if (wh && !p.catalog && sqlWarehouseOk.has(sqlRefKey(ref))) loadCatalog();
   if (wh) whMonitorAutoCheck(ref);
   if (wh && !p.envRead) { p.envRead = true; whEnvRead(); }
-  if (!p.tables && !wh) loadTables();
+  if (!p.tables && !wh && !plat) loadTables();
+  drawBandNote();
   checkDisk();
   editor.focus();
 }
@@ -1968,6 +2159,7 @@ registerShortcuts("SQL query", [
   { keys: ["F2", "Shift+F2"], label: "In the editor: go to the next or previous bookmark", when: () => state.view === "query" },
   { keys: ["Ctrl+Shift+F2"], label: "In the editor: remove every bookmark", when: () => state.view === "query" },
   { keys: ["Delete"], label: "On a query tab: close it (asks first when it has SQL of its own)", when: () => !!document.querySelector(".sql-tabs") },
+  { keys: ["F2"], label: "On a query tab: rename it", when: () => !!document.querySelector(".sql-tabs") },
 ]);
 
 // Ctrl+R on the SQL page hides or shows the results pane wherever focus is (the editor handles it itself

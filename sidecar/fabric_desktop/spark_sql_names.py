@@ -47,7 +47,8 @@ _DEFAULTS: dict[str, tuple[int, list[str]]] = {
     "percentile_approx": (2, ["10000"]), "approx_percentile": (2, ["10000"]), "replace": (2, [""]),
     "overlay": (3, ["-1"]), "sentences": (1, ["", ""]), "sort_array": (1, ["true"]),
     "months_between": (2, ["true"]), "from_unixtime": (1, ["yyyy-MM-dd HH:mm:ss"]),
-    "to_unix_timestamp": (1, ["yyyy-MM-dd HH:mm:ss"]), "str_to_map": (1, [",", ":"]), "lag": (1, ["1", "NULL"]), "lead": (1, ["1", "NULL"]),
+    "to_unix_timestamp": (1, ["yyyy-MM-dd HH:mm:ss"]), "str_to_map": (1, [",", ":"]), "mask": (1, ["X", "x", "n", "NULL"]),
+    "listagg": (1, ["NULL"]), "string_agg": (1, ["NULL"]), "lag": (1, ["1", "NULL"]), "lead": (1, ["1", "NULL"]),
 }
 _SHIFTS = ("lag", "lead")
 _RANKS = {"row_number", "rank", "dense_rank", "percent_rank", "ntile"}
@@ -577,6 +578,8 @@ class _Printer:
         if name in ("unix_timestamp", "to_unix_timestamp") and len(args) <= 1:
             first = self.pretty(args[0]) if args else "current_timestamp()"
             return f"{name}({first}, yyyy-MM-dd HH:mm:ss)"
+        if name == "convert_timezone" and len(args) == 2:  # Spark names the session zone it converts from
+            return f"convert_timezone(current_timezone(), {self.args(args)})"
         if name in ("datediff", "date_diff") and len(args) == 3:
             name = "timestampdiff"
         shown = [self.pretty(a) for a in args]

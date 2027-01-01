@@ -14,6 +14,7 @@ import polars as pl
 import pytest
 from deltalake import DeltaTable
 
+from fabric_desktop import delta_history
 from fabric_desktop import delta_profile, durable
 from fabric_desktop.localdata import LocalData
 from fabric_desktop.localdata import engine as eng
@@ -109,7 +110,7 @@ def test_history_takes_at_least_one_version_and_says_the_table_is_its_own(engine
 
 def test_reading_as_of_a_time_before_the_first_version_says_when_that_was(engine):
     folder = engine.delta_history("sales")["folder"]
-    first_ms = min(h["timestamp"] for h in DeltaTable(folder).history())
+    first_ms = min(h["timestamp"] for h in delta_history.history(DeltaTable(folder)))
     before = dt.datetime.fromtimestamp(first_ms / 1000 - 1, dt.timezone.utc).isoformat()
     with pytest.raises(ValueError, match="its first is from"):
         eng._load(folder, None, before, "dbo.sales")

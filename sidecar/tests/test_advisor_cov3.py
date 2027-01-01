@@ -45,7 +45,7 @@ def test_a_notebook_the_check_cant_read_for_this_pc_stays_in_fabric_without_a_sa
     out = advisor.advise("nb", REV, compat, [bare_proof("differs")])
     assert out["place"] == advisor.FABRIC and out["headline"] == "Keep it in Fabric"
     unknown = out["reasons"][0]
-    assert unknown["text"] == "Unknown whether it runs on this PC: the check can't read cell 2: a %run of another notebook"
+    assert unknown["text"] == "It isn't known whether it runs on this PC, because the check can't read cell 2: a %run of another notebook"
     assert unknown["evidence"]["unknown"] is True
 
 

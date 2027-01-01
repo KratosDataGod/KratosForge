@@ -20,8 +20,13 @@ def test_an_exercise_id_without_a_folder_is_not_an_exercise():
 
 
 def test_drafts_are_listed_unless_asked_not_to():
-    drafts = {e["id"] for e in exercises.exercises(PACK) if e["status"] == "draft"}
-    assert drafts and not drafts & {e["id"] for e in exercises.exercises(PACK, include_drafts=False)}
+    # The Databricks pack is still a draft pack; every DP-700 exercise is live but the newest troubleshoot
+    # labs, which stay drafts until they're reviewed for publishing.
+    drafts = {e["id"] for e in exercises.exercises(DBX) if e["status"] == "draft"}
+    assert drafts and not drafts & {e["id"] for e in exercises.exercises(DBX, include_drafts=False)}
+    new = {"E101", "E102", "E103", "E104", "E105", "E106", "E107", "E108", "E109", "E110", "E111", "E112"}
+    assert {e["id"] for e in exercises.exercises(PACK) if e["status"] != "live"} == new
+    assert not new & {e["id"] for e in exercises.exercises(PACK, include_drafts=False)}
 
 
 @pytest.mark.parametrize("pack, eid, where", [

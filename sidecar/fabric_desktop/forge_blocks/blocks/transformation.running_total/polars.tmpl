@@ -1,0 +1,24 @@
+import polars as pl
+
+existing = {{source|py_ident}}.columns
+total_column = {{total_column|py}}
+if not total_column:
+    raise ValueError("The total column needs a name.")
+if total_column in existing:
+    raise ValueError(f"There's already a column {total_column!r}; pick another name for the total.")
+partition_by = {{partition_by|py}} or []
+order_column = {{order_column|py}}
+value_column = {{value_column|py}}
+dtype = {{source|py_ident}}.schema[value_column]
+if not dtype.is_numeric():
+    raise TypeError(f"Column {value_column!r} is {dtype}, which isn't a number.")
+
+# Ties share a total: add up each group and order value first, then accumulate those in order.
+steps = ({{source|py_ident}}.filter(pl.col(order_column).is_not_null())
+    .group_by(partition_by + [order_column])
+    .agg(pl.col(value_column).sum().alias("_sum"), pl.col(value_column).count().alias("_count"))
+    .sort(partition_by + [order_column]))
+cumulative = [pl.col(c).cum_sum() for c in ("_sum", "_count")]
+steps = steps.with_columns([c.over(partition_by) if partition_by else c for c in cumulative])
+steps = steps.select(*partition_by, order_column, pl.when(pl.col("_count") > 0).then(pl.col("_sum")).alias(total_column))
+{{output_name|py_ident}} = {{source|py_ident}}.join(steps, on=partition_by + [order_column], how="left", nulls_equal=True, maintain_order="left")

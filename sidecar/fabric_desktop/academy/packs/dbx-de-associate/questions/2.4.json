@@ -13,7 +13,7 @@
         },
         {
           "id": "b",
-          "text": "Ingesting data from enterprise applications and databases into Unity Catalog tables through connectors"
+          "text": "Ingesting data from enterprise applications and databases into Unity Catalog tables with connectors"
         },
         {
           "id": "c",
@@ -21,7 +21,7 @@
         },
         {
           "id": "d",
-          "text": "Tuning Spark shuffles"
+          "text": "Tuning Spark shuffles across workspaces by linking their clusters through a shared private network connection"
         }
       ],
       "answer": [
@@ -29,9 +29,9 @@
       ],
       "explanation": "Lakeflow Connect provides connectors that ingest from sources such as SaaS applications and databases into Unity Catalog.",
       "source": "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.4-q2",
@@ -76,11 +76,11 @@
         },
         {
           "id": "b",
-          "text": "Into a notebook's output cells"
+          "text": "Into a notebook's output cells, where they're kept until the notebook is cleared"
         },
         {
           "id": "c",
-          "text": "Into the driver's local disk"
+          "text": "Into the driver's local disk, then copied to a volume when the pipeline ends"
         },
         {
           "id": "d",
@@ -92,9 +92,9 @@
       ],
       "explanation": "Connectors land data in Unity Catalog tables, so it's governed like any other table.",
       "source": "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.4-q4",
@@ -139,7 +139,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Custom notebooks can't write Delta tables"
+          "text": "Custom notebooks can't write Delta tables, only Parquet files in a volume"
         },
         {
           "id": "b",
@@ -159,9 +159,320 @@
       ],
       "explanation": "Managed connectors are the most automated option and ingest only what changed; custom code trades automation for broader source support.",
       "source": "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/",
-      "version": 2,
+      "version": 3,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.4-q6",
+      "type": "single",
+      "stem": "A team sets up a Lakeflow Connect connector for an on-premises SQL Server database. Which components does a database connector use that a SaaS connector does not?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A connection and an ingestion pipeline"
+        },
+        {
+          "id": "b",
+          "text": "Destination streaming tables in Unity Catalog"
+        },
+        {
+          "id": "c",
+          "text": "An ingestion gateway and staging storage"
+        },
+        {
+          "id": "d",
+          "text": "A schedule and a job"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Every connector type uses a connection, an ingestion pipeline and destination tables. Database connectors also add an ingestion gateway and staging storage.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.4-q7",
+      "type": "single",
+      "stem": "Where does a Lakeflow Connect ingestion pipeline write its data, and on which compute does it run by default?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Into external Parquet folders outside Unity Catalog, on serverless compute"
+        },
+        {
+          "id": "b",
+          "text": "Into streaming tables governed by Unity Catalog, on an all-purpose cluster"
+        },
+        {
+          "id": "c",
+          "text": "Into a volume of CSV files, on a classic SQL warehouse"
+        },
+        {
+          "id": "d",
+          "text": "Into streaming tables governed by Unity Catalog, on serverless compute"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Lakeflow Connect destinations are streaming tables, the pipelines are governed by Unity Catalog, and they run on serverless compute by default.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.4-q8",
+      "type": "single",
+      "stem": "A data engineer adds a schedule to a Lakeflow Connect ingestion pipeline for a database source. How is the work orchestrated?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The schedule creates a job with the ingestion pipeline as a task; the database gateway runs as a continuous task in its own job"
+        },
+        {
+          "id": "b",
+          "text": "The schedule creates a job with the database gateway as a task; the ingestion pipeline runs as a continuous task in its own separate job"
+        },
+        {
+          "id": "c",
+          "text": "The schedule runs inside the source database, which pushes changes on that schedule"
+        },
+        {
+          "id": "d",
+          "text": "The schedule creates a cluster policy that starts the pipeline from a notebook"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each schedule creates a job with the ingestion pipeline as a task. Database gateways run as a continuous task in their own job.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.4-q9",
+      "type": "single",
+      "stem": "A new Lakeflow Connect pipeline runs for the first time, then on a schedule. What does each run load?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every run loads all selected data again and fully replaces the destination tables"
+        },
+        {
+          "id": "b",
+          "text": "The first run loads all selected data; later runs load only changes when possible"
+        },
+        {
+          "id": "c",
+          "text": "The first run loads only the schema; later runs load the data in batches"
+        },
+        {
+          "id": "d",
+          "text": "Every run loads only changes, so existing history has to be loaded separately"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The first run of a Lakeflow Connect pipeline loads all selected data, and later runs load only changes when possible. How changes are found depends on the source.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.4-q10",
+      "type": "single",
+      "stem": "A SQL Server source feeds a Lakeflow Connect pipeline. Which source features let the connector read changes incrementally?",
+      "options": [
+        {
+          "id": "a",
+          "text": "SQL Server Agent jobs that export changed rows to CSV files each night"
+        },
+        {
+          "id": "b",
+          "text": "A cursor column read through the Salesforce API"
+        },
+        {
+          "id": "c",
+          "text": "SQL Server change tracking and change data capture (CDC)"
+        },
+        {
+          "id": "d",
+          "text": "Database snapshots copied to cloud storage weekly"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "For incremental ingestion the method depends on the source: SQL Server can use change tracking and CDC, while Salesforce uses a cursor column.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.4-q11",
+      "type": "single",
+      "stem": "How does the Salesforce connector in Lakeflow Connect find new and changed records on later runs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It uses SQL Server change data capture tables to find the changed records"
+        },
+        {
+          "id": "b",
+          "text": "It reloads every object in full and compares the copies in Delta"
+        },
+        {
+          "id": "c",
+          "text": "It uses an ingestion gateway on the Salesforce server to read the transaction log"
+        },
+        {
+          "id": "d",
+          "text": "It uses a cursor column to read only records changed since the last run"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Incremental ingestion depends on the source. Salesforce uses a cursor column; SQL Server uses change tracking and CDC.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.4-q12",
+      "type": "single",
+      "stem": "A team compares a query-based connector with a database (CDC) connector in Lakeflow Connect. What is a structural difference?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Query-based connectors don't use an ingestion gateway or staging storage"
+        },
+        {
+          "id": "b",
+          "text": "Query-based connectors don't use a connection, a pipeline or destination tables"
+        },
+        {
+          "id": "c",
+          "text": "Query-based connectors write to volumes, not to streaming tables"
+        },
+        {
+          "id": "d",
+          "text": "Query-based connectors need an all-purpose cluster for the gateway"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Database connectors add an ingestion gateway and staging storage on top of the connection, pipeline and destination tables. Query-based connectors skip the gateway and staging.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.4-q13",
+      "type": "single",
+      "stem": "Documents in SharePoint must be ingested into Unity Catalog with Lakeflow Connect. Which connector type covers this source?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A database (CDC) connector"
+        },
+        {
+          "id": "b",
+          "text": "A file source connector"
+        },
+        {
+          "id": "c",
+          "text": "A streaming connector"
+        },
+        {
+          "id": "d",
+          "text": "A query-based database connector"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Lakeflow Connect's connector types include database (CDC), file source, query-based, SaaS and streaming. File source connectors cover Google Drive and SharePoint.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.4-q14",
+      "type": "multiple",
+      "stem": "Which two components does every Lakeflow Connect connector type use? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "An ingestion gateway that runs next to the source"
+        },
+        {
+          "id": "b",
+          "text": "Staging storage for the change log"
+        },
+        {
+          "id": "c",
+          "text": "A connection that holds how to reach and authenticate to the source"
+        },
+        {
+          "id": "d",
+          "text": "An ingestion pipeline that writes to destination tables"
+        }
+      ],
+      "answer": [
+        "c",
+        "d"
+      ],
+      "explanation": "Every connector type uses a connection, an ingestion pipeline and destination tables. The ingestion gateway and staging storage are added only for database connectors.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.4-q15",
+      "type": "single",
+      "stem": "A platform team wants to create managed connector pipelines from CI rather than by clicking in the UI. Which interfaces can create them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the Databricks UI, because managed connectors can't be scripted"
+        },
+        {
+          "id": "b",
+          "text": "Only a notebook that calls the source system's own API"
+        },
+        {
+          "id": "c",
+          "text": "Databricks APIs, SDKs, the CLI and bundles, as well as the UI"
+        },
+        {
+          "id": "d",
+          "text": "Only the SQL editor, by running CREATE CONNECTOR statements"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Managed connectors can be used through the Databricks UI, bundles, Databricks APIs, SDKs and CLI.",
+      "source": "https://docs.databricks.com/gcp/en/ingestion/overview",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

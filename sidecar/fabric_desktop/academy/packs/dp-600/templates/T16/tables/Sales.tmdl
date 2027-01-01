@@ -1,0 +1,94 @@
+/// Sales fact: one row per order line, with quantity, unit price and unit cost. Revenue and cost are computed per line with SUMX.
+table Sales
+	lineageTag: 0f16aa10-1c2d-4e3f-8a4b-000000000020
+
+	/// Quantity times unit price on each line, then summed.
+	measure Revenue = SUMX(Sales, Sales[Quantity] * Sales[Unit Price])
+		formatString: #,0.00
+		displayFolder: Gross margin
+		lineageTag: 0f16aa10-1c2d-4e3f-8a4b-000000000021
+
+	/// Quantity times unit cost on each line, then summed.
+	measure Cost = SUMX(Sales, Sales[Quantity] * Sales[Unit Cost])
+		formatString: #,0.00
+		displayFolder: Gross margin
+		lineageTag: 0f16aa10-1c2d-4e3f-8a4b-000000000022
+
+	measure 'Gross Margin' = [Revenue] - [Cost]
+		formatString: #,0.00
+		displayFolder: Gross margin
+		lineageTag: 0f16aa10-1c2d-4e3f-8a4b-000000000023
+
+	/// The weighted margin %. Total margin divided by total revenue, so big lines weigh more. Use this one.
+	measure 'Gross Margin %' =
+			VAR RevenueAmount = [Revenue]
+			RETURN
+			    DIVIDE(RevenueAmount - [Cost], RevenueAmount)
+		formatString: 0.0%
+		displayFolder: Gross margin
+		lineageTag: 0f16aa10-1c2d-4e3f-8a4b-000000000024
+
+	/// The trap. The average of each line's own margin %, so a small line counts as much as a big one. Its totals are wrong.
+	measure 'Gross Margin % (Average of Lines)' =
+			AVERAGEX(
+			    Sales,
+			    VAR LineRevenue = Sales[Quantity] * Sales[Unit Price]
+			    VAR LineCost = Sales[Quantity] * Sales[Unit Cost]
+			    RETURN
+			        DIVIDE(LineRevenue - LineCost, LineRevenue)
+			)
+		formatString: 0.0%
+		displayFolder: Gross margin
+		lineageTag: 0f16aa10-1c2d-4e3f-8a4b-000000000025
+
+	/// The same trap one level up. The average of each product's weighted margin %.
+	measure 'Gross Margin % (Average of Products)' = AVERAGEX(VALUES(Product[Product]), [Gross Margin %])
+		formatString: 0.0%
+		displayFolder: Gross margin
+		lineageTag: 0f16aa10-1c2d-4e3f-8a4b-000000000026
+
+	column OrderDate
+		dataType: dateTime
+		isHidden
+		summarizeBy: none
+		sourceColumn: OrderDate
+		lineageTag: 0f16aa10-1c2d-4e3f-8a4b-000000000027
+
+	column ProductKey
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: ProductKey
+		lineageTag: 0f16aa10-1c2d-4e3f-8a4b-000000000028
+
+	column Quantity
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Quantity
+		lineageTag: 0f16aa10-1c2d-4e3f-8a4b-000000000029
+
+	column 'Unit Price'
+		dataType: decimal
+		isHidden
+		summarizeBy: none
+		sourceColumn: Unit Price
+		lineageTag: 0f16aa10-1c2d-4e3f-8a4b-000000000034
+
+	column 'Unit Cost'
+		dataType: decimal
+		isHidden
+		summarizeBy: none
+		sourceColumn: Unit Cost
+		lineageTag: 0f16aa10-1c2d-4e3f-8a4b-000000000035
+
+	partition Sales = m
+		mode: import
+		source =
+				#table(type table [OrderDate = date, ProductKey = Int64.Type, Quantity = Int64.Type, #"Unit Price" = Currency.Type, #"Unit Cost" = Currency.Type],
+				    {{#date(2026, 1, 5), 1, 2, 500, 350},
+				     {#date(2026, 1, 12), 2, 10, 40, 16},
+				     {#date(2026, 2, 3), 1, 1, 480, 360},
+				     {#date(2026, 2, 20), 3, 20, 15, 9},
+				     {#date(2026, 3, 8), 2, 5, 40, 20},
+				     {#date(2026, 3, 15), 1, 4, 500, 400}})

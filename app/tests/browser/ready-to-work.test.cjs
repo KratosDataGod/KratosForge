@@ -28,7 +28,8 @@ test("a failed write test clears the saved pass and the card asks again", { skip
   const page = app.page;
   await page.evaluate(() => { state.user = "ana@contoso.com"; state.tenant = "t1"; document.body.append(readinessCard()); });
   await page.waitForSelector("text=Ready to work.");  // folded: the saved pass counts
-  await page.click("button:has-text('Test again')");
+  await page.click(".ready button:has-text('More')");  // the strip's actions are in its More menu (WR-548)
+  await page.click("#menu [role=menuitem]:has-text('Test a write again')");
   await page.waitForSelector("#dialog-root select:not([disabled])");
   await page.selectOption("#dialog-root select >> nth=0", "w1");
   await page.waitForSelector("#dialog-root select >> nth=1 >> option[value=l1]", { state: "attached" });
@@ -44,7 +45,8 @@ test("the card says how it works and names the one write", { skip }, async () =>
   const page = app.page;
   await page.evaluate(() => { localStorage.removeItem("fd.ready.write"); document.querySelectorAll(".ready").forEach((n) => n.remove());
     document.body.append(readinessCard()); });
-  await page.click(".ready button:has-text('Show checks')");  // the strip keeps the list shut while nothing needs attention
+  await page.click(".ready button:has-text('More')");  // the strip keeps the list shut while nothing needs attention
+  await page.click("#menu [role=menuitem]:has-text('Show checks')");
   await page.waitForSelector(".ready .how-it-works", { state: "attached" });
   const text = await page.textContent(".ready .how-it-works");
   assert.match(text, /What it changes/);

@@ -1,0 +1,71 @@
+/// Detail fact in DirectQuery mode: one row per order line, too large to import. Reports query this table. Matching queries are answered from the hidden Sales Agg table.
+table Sales
+	lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000040
+
+	measure 'Sales Amount' = SUM(Sales[SalesAmount])
+		formatString: #,##0.00
+		lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000041
+
+	measure 'Total Quantity' = SUM(Sales[Quantity])
+		formatString: #,##0
+		lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000042
+
+	measure 'Sales Lines' = COUNTROWS(Sales)
+		formatString: #,##0
+		lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000043
+
+	/// DIVIDE returns blank, not an error, when there are no lines.
+	measure 'Average Line Amount' = DIVIDE([Sales Amount], [Sales Lines])
+		formatString: #,##0.00
+		lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000044
+
+	column SalesLineKey
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: SalesLineKey
+		lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000045
+
+	column OrderDate
+		dataType: dateTime
+		isHidden
+		summarizeBy: none
+		sourceColumn: OrderDate
+		lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000046
+
+	column ProductKey
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: ProductKey
+		lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000047
+
+	column CustomerKey
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: CustomerKey
+		lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000048
+
+	column Quantity
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Quantity
+		lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000049
+
+	column SalesAmount
+		dataType: decimal
+		isHidden
+		summarizeBy: none
+		sourceColumn: SalesAmount
+		lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000050
+
+	partition Sales = m
+		mode: directQuery
+		source =
+				let
+				    Sales = SqlSource{[Schema = "dbo", Item = "FactSales"]}[Data],
+				    Kept = Table.SelectColumns(Sales, {"SalesLineKey", "OrderDate", "ProductKey", "CustomerKey", "Quantity", "SalesAmount"})
+				in
+				    Kept

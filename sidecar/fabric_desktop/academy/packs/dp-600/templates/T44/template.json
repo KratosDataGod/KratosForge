@@ -1,0 +1,16 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T44",
+  "title": "Data lineage documentation",
+  "objectives": [
+    "1.2.4"
+  ],
+  "files": [
+    "template.md"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/fabric/governance/impact-analysis",
+    "https://learn.microsoft.com/en-us/fabric/governance/lineage"
+  ],
+  "label": "Native local: a document you fill in"
+}

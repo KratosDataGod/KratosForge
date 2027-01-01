@@ -1,0 +1,3 @@
+/// Full read access, Salary included. No row filter and no object-level security.
+role 'HR Admin'
+	modelPermission: read

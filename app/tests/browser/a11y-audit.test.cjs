@@ -94,7 +94,9 @@ const JUDGED = [
   [/^profile\/[\w-]+: color-contrast @ \.tool$/, "Pass: on Profile's other tabs the header's Edit profile button is the same outline button on the navy sky as on Overview (see the page header's verdict): its #ffffff label is 13.9:1 at worst."],
   [/^profile\/professional-report: color-contrast @ textarea$/, "Pass: the report summary is #242424 on white, 15.5:1, and its placeholder #757575, 4.6:1."],
   [/^profile\/ranks: color-contrast @ (\.rk-hero-(title|line|rank)|\.rk-hero p:nth-child\(3\))$/, "Pass: the Ranks band's title, line and Your rank sit on the band's sky, a top-to-bottom gradient (light #aaccfc to #fafbfe, dark #1f2d44 to #252526), never on the picture: the text ends 508px in, and below a 1100px band the picture is hidden. Worst case, light on #aaccfc: the title and line #242424 9.4:1, Your rank #424242 6.1:1; dark on #1f2d44: #e6e6e6 11.1:1 and #c8c8c8 8.3:1 (axe can't measure text on a gradient)."],
-  [/^report-problem: color-contrast @ textarea\[rows="3"\]$/, "Pass: What happened is #242424 on white, 15.5:1, and its placeholder #757575, 4.6:1."],
+  // With no support contact the public-issue warning comes first and both boxes are 3 rows, so axe names
+  // What happened by its place instead.
+  [/^report-problem: color-contrast @ (?:textarea\[rows="3"\]|\.field:nth-child\(2\) > textarea)$/, "Pass: What happened is #242424 on white, 15.5:1, and its placeholder #757575, 4.6:1."],
   [/^report-problem: color-contrast @ \.mono$/, "Pass: the diagnostics are #424242 on #fafafa, 9.6:1."],
   [/^entity: color-contrast @ #entity-toml$/, "Pass: the entity file's text is #242424 on #fafafa, 14.9:1 (axe sees the box as partly covered)."],
   [/^engine-choose: color-contrast @ (p:nth-child\(\d+\)( > (u|\.md-link-off):nth-child\(\d+\))?|u\[title="[\w.#-]+"\]|\.scroll > b|\.scroll > \.row > (\.tool\.small|\.muted-text(\.small)?))$/, "Pass: in both runs the decision pattern's text, links (a link that won't open is plain text with a dotted underline), headings and Copy example are #242424 on the dialog's white, 15.5:1, and the note beside Copy example is #616161, 6.2:1 (axe sees lines that scroll under the dialog's buttons as partly covered)."],
@@ -156,6 +158,7 @@ const EXTRA = [
     ready: "#view .dbx-vol-files" },
   { id: "snowflake_objects", name: "Workspaces > Snowflake", open: (p) => p.evaluate(() => go("snowflake_objects")), ready: "#view .page" },
   { id: "databricks_catalog", name: "Workspaces > Databricks > Catalog", open: (p) => p.evaluate(() => go("databricks_catalog")), ready: "#view .page" },
+  { id: "databricks_jobs", name: "Workspaces > Databricks > Jobs", open: (p) => p.evaluate(() => go("databricks_jobs")), ready: "#view .page" },
   { id: "databricks_compute", name: "Workspaces > Databricks > Compute", open: (p) => p.evaluate(() => go("databricks_compute")), ready: "#view .page" },
   { id: "powerbi", name: "Workspaces > Power BI", open: (p) => p.evaluate(() => go("powerbi")), ready: "#view .page" },
   { id: "embedstudio", name: "Embed Studio", open: (p) => p.evaluate(() => openEmbedStudio({ workspace_id: "w1", workspace_name: "Sales Dev",
@@ -163,6 +166,11 @@ const EXTRA = [
   // The Fabric portal is Fabric's own web page in a window of its own; this audits the app's bar above it.
   { id: "fabric", name: "Fabric portal (the app's bar)", open: (p) => p.evaluate(() => go("fabric")), ready: "#view" },
   { id: "notebooks", name: "All notebooks", open: (p) => p.evaluate(() => go("notebooks")), ready: "#view .page" },
+  { id: "forgeLibrary", name: "Forge Blocks library", open: (p) => p.evaluate(async () => {
+    await rpc("forge_library_save_block", { place: "mine", block: "quality.required_fields", name: "Customer required fields",
+      config: { source: "customers", columns: ["customer_id", "email"] }, engine: "polars" });
+    go("forgeLibrary");
+  }), ready: "#view .fb-library table.list" },
   { id: "pipelines", name: "A pipeline", open: (p) => p.evaluate((text) => openPipeline({ text }, { label: "This PC" }), PIPELINE),
     ready: "#view .page" },
   { id: "pipelineRun", name: "A pipeline run", open: (p) => p.evaluate(async ([text, mocks]) => {
@@ -188,7 +196,8 @@ before(async () => {
     engine: ["app_settings", "profile_get", "profile_mastery", "learn_catalog", "learn_module", "learn_lab_start", "learn_patterns", "integrations_status",
       "integrations_activity", "integrations_pending", "integrations_set_enabled", "editor_status",
       "pipeline_import", "pipeline_run_start", "pipeline_run_status", "pipeline_runs", "appstudio_home", "appstudio_connections",
-      "databricks_sync_pairs", "engine_connections", "notebook_listing", "notebook_folders", "notebook_deleted"],
+      "databricks_sync_pairs", "engine_connections", "notebook_listing", "notebook_folders", "notebook_deleted",
+      "forge_library_list", "forge_library_save_block", "forge_blocks_catalog"],
     mocks: {
       environment: () => ({ python: "Python 3 (test)", user: "ana@contoso.com", tenant: "t1" }),
       list_workspaces: () => [{ id: "w1", displayName: "Sales Dev", capacityId: "c1" }, { id: "w2", displayName: "Finance", capacityId: null }],

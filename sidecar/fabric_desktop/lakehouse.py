@@ -31,7 +31,7 @@ from deltalake import DeltaTable
 from deltalake.exceptions import TableNotFoundError
 
 from . import pending_writes, runlog
-from .onelake import FileStore, TableRef, storage_options
+from .onelake import FileStore, TableRef, lakehouse_table_ref, storage_options
 from .publish import CommitOutcomeUnknown  # noqa: F401 - lakehouse.CommitOutcomeUnknown, as before
 from .publish import WriteTokenExpired, commit_outcome_unknown, data_upload_failed, publish, refuse_conversions, resolve_schema_mode, stage_locally
 from .redact import describe
@@ -320,13 +320,7 @@ def table_ref(table: str, lh: Attached | None = None) -> TableRef:
                          f"catalog) isn't on this PC, so nothing was read or written. Name tables as table or "
                          f"schema.table in the attached lakehouse ({lh.name}), or run the cell where {parts[0]} is.")
     schema, name_ = (parts[0], parts[1]) if len(parts) == 2 else ("", parts[0])
-    if lh.schemas_enabled():
-        return TableRef(lh.workspace_id, lh.lakehouse_id, schema or "dbo", name_)
-    if schema.lower() not in ("", "dbo"):
-        raise ValueError(f"{lh.name} was created without schemas, so a table can't go in {schema!r}. "
-                         f"Use {name_!r}, or put the schema in the name: '{schema}_{name_}'. "
-                         f"lakehouse.has_schemas() tells a notebook which kind it has.")
-    return TableRef(lh.workspace_id, lh.lakehouse_id, "dbo", name_, flat=True)
+    return lakehouse_table_ref(lh.workspace_id, lh.lakehouse_id, lh.name, lh.schemas_enabled(), schema, name_)
 
 
 MOUNT = "/lakehouse/default/"
@@ -449,7 +443,7 @@ def table_version(table: str, lh: Attached) -> int:
     """The latest Delta version of ``table`` in ``lh``, read from its log. Not a read a replay keeps,
     and it doesn't wait on a cell's writes: the notebook screen asks it to mark stale cells (deps.js)."""
     ref = table_ref(table, lh)
-    return int(DeltaTable(ref.uri, storage_options=storage_options(lh.storage_token())).version())
+    return int(DeltaTable(ref.uri, storage_options=storage_options(lh.storage_token(), ref.uri)).version())
 
 
 def _open_table(table: str, record: bool = True) -> DeltaTable:
@@ -462,7 +456,7 @@ def _open_table(table: str, record: bool = True) -> DeltaTable:
                           lambda uri, version: DeltaTable(uri, version=version, storage_options=p.options()))
         except ProofTableMissing as e:
             raise TableNotFoundError(str(e)) from None
-    opts = storage_options(_current().storage_token())
+    opts = storage_options(_current().storage_token(), ref.uri, "read a table in a notebook on this PC")
     try:
         opened = DeltaTable(ref.uri, storage_options=opts)
         if record:
@@ -743,17 +737,20 @@ def write_table(data: Any, table: str, mode: str = "overwrite", schema_mode: str
         return result
 
     queue = _queue()  # set for this cell when its notebook writes local first (notebook.py)
-    with stats.waiting() if stats is not None else contextlib.nullcontext():
-        if queue is None or upload == "direct":
+    if queue is None or upload == "direct":
+        with stats.waiting() if stats is not None else contextlib.nullcontext():
             if queue is not None:
                 queue.wait()  # in order with the cell's writes still uploading
             done = commit()
-            if done.warning:
-                print(f"Warning: {done.warning}")  # in the cell's output, as well as its log
-            return done
-        # A note on disk while it waits: if the app ends first, the next start says so (pending_writes).
-        waiting = pending_writes.note(lh.work_dir, getattr(write_queue.cell_writes, "notebook", "") or "",
-                                      f"{lh.name}.{name_}" if lh.name else name_, mode, rows)
+        if done.warning:
+            print(f"Warning: {done.warning}")  # in the cell's output, as well as its log
+        return done
+    # A note on disk while it waits: if the app ends first, the next start says so (pending_writes).
+    # Writing it is this PC's own work, like staging, so it isn't time the cell waited on OneLake: a
+    # slow disk sync on a busy PC counted as wait before.
+    waiting = pending_writes.note(lh.work_dir, getattr(write_queue.cell_writes, "notebook", "") or "",
+                                  f"{lh.name}.{name_}" if lh.name else name_, mode, rows)
+    with stats.waiting() if stats is not None else contextlib.nullcontext():
         try:
             # Returns at once, unless the writes already waiting hold too much of this PC's memory.
             future = queue.submit(ref.uri, name_, arrow.nbytes if arrow is not None else 0, commit)
@@ -811,7 +808,7 @@ def change_table(change: Any, source: pa.Table | None = None) -> ChangeResult:
             raise TableNotFoundError(str(exc)) from None
         uri = p.write_location(ref.schema, ref.table, "append", seed)  # "append": the pinned version comes first
     else:
-        opts = storage_options(lh.storage_token())
+        opts = storage_options(lh.storage_token(), ref.uri, "write a table from a notebook on this PC")
         uri = ref.uri
         if (queue := _queue()) is not None:
             queue.wait()  # in order with the cell's writes still uploading
@@ -891,7 +888,7 @@ def maintain_table(table: str, operation: str, *, where: list[tuple[str, str, An
                              "table's versions. Prove the notebook without it, or restore in the app first.")
         return MaintenanceResult(name_, operation, -1, {}, [], note=f"{operation.upper()} changes no rows, so in a "
                                  "proof it does nothing here and the proof's copy is left as it is.")
-    opts = storage_options(lh.storage_token())
+    opts = storage_options(lh.storage_token(), ref.uri, f"run {operation.upper()} from a notebook on this PC")
     if (queue := _queue()) is not None:
         queue.wait()  # after the cell's own writes still uploading
     # One OPTIMIZE, VACUUM or RESTORE of a table at a time on this PC: two OPTIMIZEs at once duplicate rows

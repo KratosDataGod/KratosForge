@@ -1,0 +1,29 @@
+table Store
+	lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000030
+
+	column StoreKey
+		dataType: int64
+		isHidden
+		isKey
+		isNullable: false
+		summarizeBy: none
+		sourceColumn: StoreKey
+		lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000031
+
+	column Store
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Store
+		lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000032
+
+	column Region
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Region
+		lineageTag: 9a1c4e20-7b3d-4f61-8c2a-000000000033
+
+	partition Store = m
+		mode: import
+		source =
+				#table(type table [StoreKey = Int64.Type, Store = text, Region = text],
+				    {{1, "Pier Street", "West"}, {2, "Market Square", "East"}})

@@ -1,0 +1,35 @@
+// T43 test 05: test a new measure before you add it to the model
+// DEFINE MEASURE makes a query scoped measure. It exists only while this query runs.
+// When every row passes, use Update model with changes to add it to the model.
+// Average Order Value total is 680 / 3 = 226.6667.
+// Pier Street has one order of 420. Market Square has two orders worth 260, so 130.
+DEFINE
+	MEASURE Sales[Average Order Value] = DIVIDE([Sales Amount], [Order Count])
+	VAR Tol = 0.0001
+EVALUATE
+UNION(
+	ROW(
+		"Test", "Average Order Value total",
+		"Expected", 226.6667,
+		"Actual", [Average Order Value],
+		"Pass", ABS([Average Order Value] - 226.6667) <= Tol
+	),
+	ROW(
+		"Test", "Average Order Value for Pier Street",
+		"Expected", 420,
+		"Actual", CALCULATE([Average Order Value], 'Store'[Store] = "Pier Street"),
+		"Pass", ABS(CALCULATE([Average Order Value], 'Store'[Store] = "Pier Street") - 420) <= Tol
+	),
+	ROW(
+		"Test", "Average Order Value for Market Square",
+		"Expected", 130,
+		"Actual", CALCULATE([Average Order Value], 'Store'[Store] = "Market Square"),
+		"Pass", ABS(CALCULATE([Average Order Value], 'Store'[Store] = "Market Square") - 130) <= Tol
+	),
+	ROW(
+		"Test", "Average Order Value in 2026 is blank",
+		"Expected", BLANK(),
+		"Actual", CALCULATE([Average Order Value], 'Date'[Year] = 2026),
+		"Pass", ISBLANK(CALCULATE([Average Order Value], 'Date'[Year] = 2026))
+	)
+)

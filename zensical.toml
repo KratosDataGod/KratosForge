@@ -61,7 +61,6 @@ nav = [
     { "Run the last cell on Fabric" = "notebook-fabric-step.md" },
     { "Notebook best practices" = "notebook-best-practices.md" },
     { "Notebook templates for Silver and Gold" = "notebook-templates.md" },
-    { "Forge Blocks (Preview)" = "forge-blocks/guide.md" },
     { "Notebook folders" = "notebook-folders.md" },
     { "Fabric and Databricks notebook formats" = "notebook-import-export.md" },
     { "Notebook version history" = "notebook-versions.md" },
@@ -170,6 +169,14 @@ nav = [
         { "Delivery plan" = "academy/databricks/delivery-plan.md" },
         { "Verification" = "academy/databricks/verification.md" },
       ] },
+      { "DP-600 path" = [
+        { "Overview" = "academy/dp-600/README.md" },
+        { "Coverage matrix" = "academy/dp-600/coverage.md" },
+        { "Curriculum plan" = "academy/dp-600/curriculum.md" },
+        { "Local execution" = "academy/dp-600/local-execution.md" },
+        { "DAX bridge design" = "academy/dp-600/dax-bridge-design.md" },
+        { "Backlog" = "academy/dp-600/backlog.md" },
+      ] },
       { "Assessments" = "academy/assessments.md" },
       { "Program (2026-12)" = [
         { "Overview" = "academy/program/README.md" },
@@ -202,6 +209,7 @@ nav = [
       { "Release status" = "release-management/release-status.md" },
       { "Release history" = "release-management/release-history.md" },
       { "Update rollback check" = "release-management/update-rollback-check.md" },
+      { "Self-hosted Windows runner" = "release-management/self-hosted-runner.md" },
     ] },
     { "Product management" = [
       { "Process" = "product/PRODUCT_MANAGEMENT_PROCESS.md" },

@@ -1,0 +1,47 @@
+table Sales
+	lineageTag: 7f0c2b0e-2d1a-4c55-9a51-0f3c1a7d0b10
+
+	/// Sales filtered by whichever date table the visual uses.
+	measure 'Sales Amount' = SUM(Sales[Amount])
+		formatString: #,##0.00
+		lineageTag: 7f0c2b0e-2d1a-4c55-9a51-0f3c1a7d0b11
+
+	/// Option A only: uses the inactive Sales[ShipDate] to Date[Date] relationship. Delete it if you keep the separate Ship Date table.
+	measure 'Sales Amount by Ship Date (inactive)' = CALCULATE([Sales Amount], USERELATIONSHIP(Sales[ShipDate], 'Date'[Date]))
+		formatString: #,##0.00
+		lineageTag: 7f0c2b0e-2d1a-4c55-9a51-0f3c1a7d0b12
+
+	column OrderDate
+		dataType: dateTime
+		isHidden
+		summarizeBy: none
+		sourceColumn: OrderDate
+		lineageTag: 7f0c2b0e-2d1a-4c55-9a51-0f3c1a7d0b13
+
+	column ShipDate
+		dataType: dateTime
+		isHidden
+		summarizeBy: none
+		sourceColumn: ShipDate
+		lineageTag: 7f0c2b0e-2d1a-4c55-9a51-0f3c1a7d0b14
+
+	column Amount
+		dataType: decimal
+		isHidden
+		summarizeBy: none
+		sourceColumn: Amount
+		lineageTag: 7f0c2b0e-2d1a-4c55-9a51-0f3c1a7d0b15
+
+	partition Sales = m
+		mode: import
+		source =
+				let
+				    Rows = #table(
+				        type table [OrderDate = date, ShipDate = date, Amount = number],
+				        {
+				            {#date(2025, 1, 30), #date(2025, 2, 3), 120},
+				            {#date(2025, 2, 14), #date(2025, 2, 16), 80},
+				            {#date(2025, 3, 31), #date(2025, 4, 2), 200}
+				        })
+				in
+				    Rows

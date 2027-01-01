@@ -116,6 +116,7 @@ class AwakeClock:
         self._awake = 0.0
         self._last = self._clock()
         self._ticker: threading.Thread | None = None
+        self._closed = threading.Event()
 
     def _step(self) -> None:
         with self._lock:
@@ -130,14 +131,21 @@ class AwakeClock:
         self._last = now
 
     def _tick(self) -> None:
-        stop = threading.Event()
-        while True:
-            stop.wait(STEP)
+        while not self._closed.wait(STEP):
             self._step()
+
+    def close(self) -> None:
+        """Stop the ticker. The process's own clock (_CLOCK) runs for as long as the process; a clock made
+        for a while (tests) is closed when done. Readings after this step the clock themselves."""
+        self._closed.set()
+        with self._lock:
+            ticker = self._ticker
+        if ticker is not None and ticker.is_alive() and ticker is not threading.current_thread():
+            ticker.join(STEP + 1)
 
     def now(self) -> float:
         with self._lock:
-            if self._ticker is None:
+            if self._ticker is None and not self._closed.is_set():
                 self._ticker = threading.Thread(target=self._tick, daemon=True, name="awake-clock")
                 self._ticker.start()
             now = self._clock()

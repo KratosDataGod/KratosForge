@@ -310,15 +310,15 @@ def test_split_with_a_pattern_python_can_t_read_is_left_to_the_engine():
 
 
 def test_levenshtein_writes_two_columns_out_without_binding_them():
-    assert "kf_once" not in written("SELECT levenshtein(x, y) FROM t")
-    assert "kf_once" in written("SELECT levenshtein(x || 'a', y) FROM t")
+    assert '"=once"' not in written("SELECT levenshtein(x, y) FROM t")
+    assert '"=once"' in written("SELECT levenshtein(x || 'a', y) FROM t")
 
 
 def test_a_column_named_window_is_the_column_when_the_query_doesn_t_group_by_window():
     got = sql.run("SELECT window(ts, '10 minutes') AS w, window FROM VALUES (TIMESTAMP '2026-01-01 00:07:00', 5) "
                   "t(ts, window)").to_pylist()
     assert got[0]["window"] == 5
-    assert got[0]["w"]["start"] == datetime.datetime(2026, 1, 1, 0, 0)
+    assert got[0]["w"]["start"].replace(tzinfo=None) == datetime.datetime(2026, 1, 1, 0, 0)  # a zone on DuckDB 1.x
 
 
 def test_unbase64_unhex_isnan_and_sqrt_as_spark():

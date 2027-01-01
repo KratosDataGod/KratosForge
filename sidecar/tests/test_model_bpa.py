@@ -320,3 +320,77 @@ def test_other_fabric_errors_starting_a_check_arent_retried(svc):
     with pytest.raises(FabricError, match="capacity paused"):
         svc.model_bpa_check("test")
     assert [c[0] for c in svc.fake.calls].count("notebook") == 1
+
+
+# WR-1271: a rule that fails inside semantic-link-labs (a never-refreshed Direct Lake model makes "Avoid using
+# views when using Direct Lake mode" raise ValueError from numpy) is saved as not evaluated, and the rest still run.
+def _labs_with_rules(monkeypatch, rules):
+    """A sempy_labs._model_bpa stand-in: run_model_bpa evaluates model_bpa_rules() as the package does,
+    looking the function up on the module, so the check cell's guard is what runs."""
+    import sys
+    import types
+
+    import pandas as pd
+    mod = types.ModuleType("sempy_labs._model_bpa")
+    mod.model_bpa_rules = lambda dependencies=None: pd.DataFrame(rules, columns=["Rule Name", "Expression"])
+
+    def run_model_bpa(**k):
+        found = [{"Rule Name": r["Rule Name"], "Object Name": o, "Severity": "Warning"}
+                 for _, r in mod.model_bpa_rules(dependencies=None).iterrows() for o in ("t1", "t2") if r["Expression"](o, None)]
+        return pd.DataFrame(found, columns=["Rule Name", "Object Name", "Severity"])
+    monkeypatch.setitem(sys.modules, "sempy_labs._model_bpa", mod)
+    return run_model_bpa
+
+
+def test_a_rule_that_fails_is_saved_as_not_evaluated_and_the_rest_still_run(tmp_path, monkeypatch):
+    import importlib.metadata
+    monkeypatch.setattr(importlib.metadata, "version", lambda name: model_bpa.VERSION)
+
+    def views(obj, tom):
+        raise ValueError("cannot call `vectorize` on size 0 inputs unless `otypes` is set")
+    bpa = _labs_with_rules(monkeypatch, [("Avoid using views when using Direct Lake mode", views),
+                                         ("Hide foreign keys", lambda obj, tom: obj == "t2")])
+    raised, record = _run_cell(tmp_path, monkeypatch, bpa=bpa)
+    assert raised is None and model_bpa.error(record) is None
+    assert [r["Rule Name"] for r in record["rows"]] == ["Hide foreign keys"]
+    shown = model_bpa.findings(record)
+    assert shown["not_evaluated"] == [{"rule": "Avoid using views when using Direct Lake mode",
+                                       "error": "ValueError: cannot call `vectorize` on size 0 inputs unless `otypes` is set"}]
+    assert [f["rule"] for f in shown["findings"]] == ["Hide foreign keys"]
+
+
+def test_a_rule_that_fails_on_one_object_still_reports_the_others(tmp_path, monkeypatch):
+    import importlib.metadata
+    monkeypatch.setattr(importlib.metadata, "version", lambda name: model_bpa.VERSION)
+
+    def picky(obj, tom):
+        if obj == "t1":
+            raise KeyError("t1")
+        return True
+    raised, record = _run_cell(tmp_path, monkeypatch, bpa=_labs_with_rules(monkeypatch, [("Picky", picky)]))
+    assert raised is None
+    assert [r["Object Name"] for r in record["rows"]] == ["t2"]
+    assert [i["rule"] for i in record["not_evaluated"]] == ["Picky"]
+
+
+def test_a_rules_saved_error_is_scrubbed_in_the_notebook_and_again_when_read(tmp_path, monkeypatch):
+    import importlib.metadata
+    monkeypatch.setattr(importlib.metadata, "version", lambda name: model_bpa.VERSION)
+
+    def leaky(obj, tom):
+        raise ValueError("Authorization: Bearer abc.def-123")
+    _, record = _run_cell(tmp_path, monkeypatch, bpa=_labs_with_rules(monkeypatch, [("Leaky", leaky)]))
+    assert "abc.def-123" not in json.dumps(record["not_evaluated"])
+    tampered = {"not_evaluated": [{"rule": "R" * 900, "error": "Bearer abc.def-123 " + "e" * 900}, "junk", {"error": "no rule"}]}
+    shown = model_bpa.not_evaluated(tampered)
+    assert len(shown) == 1 and len(shown[0]["rule"]) == 200 and len(shown[0]["error"]) <= 500
+    assert "abc.def-123" not in shown[0]["error"]
+
+
+def test_without_the_packages_rule_module_the_check_runs_unguarded(tmp_path, monkeypatch):
+    # A later semantic-link-labs could move model_bpa_rules: the check then runs as before.
+    import importlib.metadata
+    monkeypatch.setattr(importlib.metadata, "version", lambda name: model_bpa.VERSION)
+    raised, record = _run_cell(tmp_path, monkeypatch)
+    assert raised is None and record["not_evaluated"] == []
+    assert model_bpa.findings({"rows": []})["not_evaluated"] == []

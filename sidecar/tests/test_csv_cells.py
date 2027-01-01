@@ -154,6 +154,11 @@ CALLS_A_WRITER = re.compile(r"(\bcsv\.writer|\bcsv\.DictWriter|\bCSVWriter|\.wri
 DATA_FILES = {
     "spark_local.py": "DataFrame.write.csv on this PC: a Spark data file, written as Fabric's Spark writes it",
     "spark_stream.py": "a streaming query's CSV sink: a Spark data file, written as Fabric's Spark writes it",
+    "academy/packs/dp-600/grading/E35/solution.py": "DP-600 E35 lab script: the learner's rejected rows, a lab output the grader reads, not an export",
+    "academy/packs/dp-600/grading/E35/wrong-bad-amount-kept-empty.py": "DP-600 E35 lab script: the learner's rejected rows, a lab output the grader reads, not an export",
+    "academy/packs/dp-600/grading/E35/wrong-channel-dropped.py": "DP-600 E35 lab script: the learner's rejected rows, a lab output the grader reads, not an export",
+    "academy/packs/dp-600/grading/E35/wrong-day-two-overwrites.py": "DP-600 E35 lab script: the learner's rejected rows, a lab output the grader reads, not an export",
+    "academy/packs/dp-600/grading/E35/wrong-everything-as-text.py": "DP-600 E35 lab script: the learner's rejected rows, a lab output the grader reads, not an export",
 }
 
 
@@ -164,7 +169,9 @@ WRITER_FOR_A_CALLER = {
 
 
 def _writers(path: Path) -> list[tuple[str, int]]:
-    """(function, line) for each CSV writer call in the module, by the innermost function holding it."""
+    """(function, line) for each CSV writer call in the module, by the innermost function holding it. A call is
+    named by ast.unparse: get_source_segment splits the whole module into lines on every call, which took over
+    300 s across the engine on a Windows runner."""
     text = path.read_text(encoding="utf-8")
     tree = ast.parse(text)
     found = []
@@ -172,7 +179,7 @@ def _writers(path: Path) -> list[tuple[str, int]]:
     def walk(node: ast.AST, inside: ast.AST | None) -> None:
         for child in ast.iter_child_nodes(node):
             here = child if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)) else inside
-            if isinstance(child, ast.Call) and CALLS_A_WRITER.search(ast.get_source_segment(text, child.func) or ""):
+            if isinstance(child, ast.Call) and CALLS_A_WRITER.search(ast.unparse(child.func)):
                 found.append((here, child.lineno))
             if isinstance(child, ast.Constant) and isinstance(child.value, str) and WRITES_CSV.search(child.value):
                 found.append((here, child.lineno))  # COPY ... (FORMAT csv) in SQL text

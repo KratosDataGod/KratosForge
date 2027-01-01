@@ -25,7 +25,7 @@ from .telemetry import Telemetry
 from .auth import CAPACITY_SCOPES, EXECUTE_SCOPES, FABRIC_SCOPES, Authenticator, cached_account
 from .claims import Refresh
 from .fabric_api import FabricClient
-from . import app_settings, csv_cells, jsonfile, lakehouse, net_trust, organizations, schema_cache, sql, sql_compare, sql_dialects, sql_exec, sql_files, sql_format, sql_function_help, sql_view, sqlcompat, warehouse
+from . import app_settings, csv_cells, jsonfile, keep_in_fabric, lakehouse, net_trust, organizations, schema_cache, sql, sql_compare, sql_dialects, sql_exec, sql_files, sql_format, sql_function_help, sql_view, sqlcompat, warehouse
 from .learn import evidence
 from .filenames import file_stem
 from .frames import DOWNLOAD_FORMATS, GONE, FrameGone
@@ -60,6 +60,7 @@ from .platform_notify_service import PlatformNotifyMixin
 from .access_cache_service import AccessCacheMixin
 from .git_service import GitMixin
 from .fabric_git_service import FabricGitMixin
+from .deploy_preview_service import DeployPreviewMixin
 from .pipeline_service import PipelineMixin, PipelineRunMixin
 from .fabric_pipeline_runs_service import FabricPipelineRunsMixin
 from .workspace_pipelines_service import WorkspacePipelinesMixin
@@ -93,9 +94,11 @@ from .notebook_folders_service import NotebookFoldersMixin
 from .notebook_formats_service import NotebookFormatsMixin
 from .prod_writes_service import ProdWritesMixin
 from .sql_templates_service import SqlTemplatesMixin
+from .forge_blocks_service import ForgeBlocksMixin
 from .sql_queries_service import SqlQueriesMixin
 from .warehouse_project_service import WarehouseProjectMixin
 from .warehouse_monitoring_service import WarehouseMonitoringMixin
+from .warehouse_running_service import WarehouseRunningMixin
 from .warehouse_ssms_service import WarehouseSsmsMixin
 from .notebook_versions_service import NotebookVersionsMixin
 from . import notebook_versions
@@ -108,6 +111,7 @@ from .appstudio_ai_service import AppStudioAIMixin
 from .academy_exam_service import AcademyExamMixin
 from .comments_service import CommentsMixin
 from .engines_service import EnginesMixin
+from .platform_sql_service import PlatformSqlMixin
 from .compare_service import CompareMixin
 from .kernel_proc import ProcessKernel
 from .kernel_sessions import KernelSessions
@@ -153,7 +157,7 @@ ENDORSED_FILTER_REASON = (
     "admin who is also a Fabric administrator chooses Scan now there), or in Fabric's own catalog (Open Fabric's catalog on OneLake > Catalog).")
 
 
-class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin, NotebookResourcesMixin, PipelineMixin, PipelineRunMixin, FabricPipelineRunsMixin, WorkspacePipelinesMixin, FabricConnectionsMixin, WorkspaceDataflowsMixin, WorkspaceCopyJobsMixin, GitMixin, FabricGitMixin, IncidentDeskMixin, IncidentMixin, PlatformNotifyMixin, WorkloadMixin, LandingCopyMixin, RequestsMixin, EntraGroupsMixin, ShortcutMixin, ChecksMixin, GovernanceMixin, PlatformMixin, MetaMixin, CloudMixin, DataOpsMixin, EstateMixin, ScheduleMixin, XRayMixin, PreviewMixin, SideBySideMixin, ProveMixin, IntegrationsMixin, CompanionMixin, LocalDataMixin, UsageMixin, RiskMixin, ModelBpaMixin, OptimizeMixin, ControlPlaneMixin, OpportunitiesMixin, ExcellenceMixin, TenantHistoryMixin, CapacityHistoryMixin, ValidateMixin, NotebookFilesMixin, NotebookFoldersMixin, NotebookVersionsMixin, NotebookFormatsMixin, ProdWritesMixin, SqlTemplatesMixin, SqlQueriesMixin, WarehouseProjectMixin, WarehouseMonitoringMixin, WarehouseSsmsMixin, ProgressMixin, EnvironmentMixin, CommentsMixin, ModelOssieMixin, SemanticShareMixin, ModelDirectLakeMixin, ModelDictionaryMixin, EditorMixin, EnginesMixin, DatabricksVolumesMixin, CompareMixin, PowerBiEmbedMixin, LearnMixin, AcademyMixin, AppStudioMixin, FabricAppsMixin, AppStudioAIMixin, AcademyExamMixin, OrganizationsMixin):
+class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin, NotebookResourcesMixin, PipelineMixin, PipelineRunMixin, FabricPipelineRunsMixin, WorkspacePipelinesMixin, FabricConnectionsMixin, WorkspaceDataflowsMixin, WorkspaceCopyJobsMixin, GitMixin, FabricGitMixin, DeployPreviewMixin, IncidentDeskMixin, IncidentMixin, PlatformNotifyMixin, WorkloadMixin, LandingCopyMixin, RequestsMixin, EntraGroupsMixin, ShortcutMixin, ChecksMixin, GovernanceMixin, PlatformMixin, MetaMixin, CloudMixin, DataOpsMixin, EstateMixin, ScheduleMixin, XRayMixin, PreviewMixin, SideBySideMixin, ProveMixin, IntegrationsMixin, CompanionMixin, LocalDataMixin, UsageMixin, RiskMixin, ModelBpaMixin, OptimizeMixin, ControlPlaneMixin, OpportunitiesMixin, ExcellenceMixin, TenantHistoryMixin, CapacityHistoryMixin, ValidateMixin, NotebookFilesMixin, NotebookFoldersMixin, NotebookVersionsMixin, NotebookFormatsMixin, ProdWritesMixin, SqlTemplatesMixin, SqlQueriesMixin, WarehouseProjectMixin, WarehouseMonitoringMixin, WarehouseRunningMixin, WarehouseSsmsMixin, ProgressMixin, EnvironmentMixin, CommentsMixin, ModelOssieMixin, SemanticShareMixin, ModelDirectLakeMixin, ModelDictionaryMixin, EditorMixin, EnginesMixin, PlatformSqlMixin, DatabricksVolumesMixin, CompareMixin, PowerBiEmbedMixin, LearnMixin, AcademyMixin, AppStudioMixin, FabricAppsMixin, AppStudioAIMixin, AcademyExamMixin, OrganizationsMixin, ForgeBlocksMixin):
     def __init__(self, client_id: str | None = None, root: Path | None = None, headless: bool = False):
         self.headless = headless  # a scheduled run: never open a sign-in window
         self._client_id = client_id  # given by the agent; otherwise from app settings
@@ -184,7 +188,8 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
         # Built once: building it asks Microsoft for its sign-in endpoints (and on Windows starts the
         # sign-in broker), so calls arriving together, as a tool's do, must not each build one.
         with self._auth_lock:
-            # Continuous Access Evaluation is a Preview feature (claims.py): it follows show_preview, and
+            # Continuous Access Evaluation (claims.py) follows show_preview, which only the organization's policy
+            # can turn off since WR-1375, and
             # turning it on or off builds the sign-in again, since MSAL takes it when it starts.
             if (self._auth is not None and getattr(self._auth, "client_id", client_id) == client_id
                     and getattr(self._auth, "tenant", tenant) == tenant
@@ -236,6 +241,7 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
         """This PC's audit trail (audit.py): one line per call that changes or runs something."""
         if getattr(self, "_audit_log", None) is None:
             self._audit_log = AuditLog(self.root / "audit", app="agent" if self.headless else "desktop")
+            keep_in_fabric.use_audit_log(self._audit_log)  # its refusals go in this trail too
         return self._audit_log
 
     @property
@@ -523,6 +529,12 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
         from . import skins
         return skins.listing()
 
+    def native_commands_list(self) -> dict[str, Any]:
+        """Each platform's own commands and where KratosForge stands on each (native_commands.py): what the
+        platform skins' menus draw. Reads a file shipped with the app; changes nothing."""
+        from . import native_commands
+        return native_commands.listing()
+
     def parity_matrix(self) -> dict[str, Any]:
         """Settings > Platform parity (Preview, PAR-004): every area's five levels and its plan, straight
         from parity.py in this build. Reading it changes nothing and calls no platform."""
@@ -531,7 +543,15 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
 
     def app_settings(self) -> dict[str, Any]:
         return {**app_settings.load(), "policy_file": str(app_settings.policy_path()),
-                "policy_problems": app_settings.policy_problems(), "policy_record": self.policy_record()}
+                "policy_problems": app_settings.policy_problems(), "policy_record": self.policy_record(),
+                "keep_in_fabric": keep_in_fabric.summary()}
+
+    def folder_on_this_pc(self, path: str) -> dict[str, Any]:
+        """Settings > SQL > Temp folder (WR-449): whether ``path`` is on a drive inside this PC, so the
+        field can warn when results would be written somewhere others may read. ``local`` is None when
+        that can't be told. Reads only; the folder needn't exist."""
+        from . import readiness
+        return {"local": readiness.folder_on_this_pc(str(path or ""))}
 
     def policy_record(self) -> dict[str, Any] | None:
         """The policy file's hash and its last change, recording a change in the audit trail (policy_watch.py).
@@ -565,6 +585,7 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
         """Forgets this PC's sign-in. Scheduled runs on this PC stop until someone signs in again."""
         self.auth.sign_out()
         self._tables = None
+        self.forget_fabric_pipeline_runs()  # Monitor > Runs: that account's Fabric runs aren't shown again
         return {"user": None}
 
     def sign_in(self) -> dict[str, Any]:
@@ -840,6 +861,7 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
         self._attach(lakehouse_ref)
         kernel = self.sessions.kernel(notebook)
         kernel.onelake_writes = self._onelake_writes(notebook)
+        kernel.prod_allowed = frozenset()  # no typed-name allowance reaches a cell run this way
         return kernel.run(code)
 
     # The app runs cells with start_cell, then polls: output shows while the cell runs, and
@@ -1327,6 +1349,24 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
             return self.sql_runs.column_stats(execution, column, part)
         except sql_exec.RerunNeeded as exc:
             return {"id": execution, "rerun_needed": True, "message": str(exc)}
+
+    def sql_grid_edit_check(self, execution: str) -> dict[str, Any]:
+        """Whether a finished warehouse run's rows can be edited in the result grid (S35, Preview), and which
+        columns can be keys or take new values. Runs nothing."""
+        try:
+            return self.sql_runs.grid_edit_check(execution)
+        except sql_exec.RerunNeeded as exc:
+            return {"id": execution, "editable": False, "reason": str(exc)}
+
+    def sql_grid_edit(self, execution: str, keys: list[str], changes: list[dict[str, Any]], confirm: bool = False,
+                      confirm_name: str = "", dry_run: bool = False) -> dict[str, Any]:
+        """Save the result grid's edits to a warehouse table (S35, Preview): changed, deleted and added rows,
+        each named by its position in the run's result. The engine writes the statements from the run's own
+        query and values; ``dry_run`` returns them with the change's plan, and runs nothing. Otherwise it is a
+        warehouse change (``confirm`` and ``confirm_name``, as sql_start), in one transaction, each statement
+        changing exactly one row or nothing is kept."""
+        return self.sql_runs.grid_edit(execution, keys, changes, confirm=confirm, confirm_name=confirm_name,
+                                       dry_run=dry_run)
 
     def sql_pin(self, execution: str, pinned: bool = True) -> dict[str, Any]:
         """Keep a run's result on this PC until it is unpinned (S27, the SQL page's result history), or let

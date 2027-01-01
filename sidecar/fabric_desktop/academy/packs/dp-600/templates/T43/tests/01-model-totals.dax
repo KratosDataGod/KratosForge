@@ -1,0 +1,39 @@
+// T43 test 01: model totals with no filters
+// Run in Power BI Desktop DAX query view against the T01 enterprise sales model.
+// Expected values come from the four rows in the T01 Sales partition.
+// Tol is the tolerance for decimal results.
+DEFINE
+	VAR Tol = 0.0001
+EVALUATE
+UNION(
+	ROW(
+		"Test", "Sales Amount total",
+		"Expected", 680,
+		"Actual", [Sales Amount],
+		"Pass", NOT ISBLANK([Sales Amount]) && ABS([Sales Amount] - 680) <= Tol
+	),
+	ROW(
+		"Test", "Total Cost total",
+		"Expected", 425,
+		"Actual", [Total Cost],
+		"Pass", NOT ISBLANK([Total Cost]) && ABS([Total Cost] - 425) <= Tol
+	),
+	ROW(
+		"Test", "Margin total",
+		"Expected", 255,
+		"Actual", [Margin],
+		"Pass", NOT ISBLANK([Margin]) && ABS([Margin] - 255) <= Tol
+	),
+	ROW(
+		"Test", "Margin % total",
+		"Expected", 0.375,
+		"Actual", [Margin %],
+		"Pass", NOT ISBLANK([Margin %]) && ABS([Margin %] - 0.375) <= Tol
+	),
+	ROW(
+		"Test", "Order Count total",
+		"Expected", 3,
+		"Actual", [Order Count],
+		"Pass", [Order Count] = 3
+	)
+)

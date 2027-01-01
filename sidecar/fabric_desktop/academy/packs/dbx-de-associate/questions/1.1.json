@@ -9,7 +9,7 @@
       "options": [
         {
           "id": "a",
-          "text": "A separate database server that stores the rows"
+          "text": "A separate database server that stores the rows while Parquet holds only the column statistics"
         },
         {
           "id": "b",
@@ -21,7 +21,7 @@
         },
         {
           "id": "d",
-          "text": "A columnar file format that replaces Parquet"
+          "text": "A new columnar file format that replaces Parquet, so existing Parquet files must be converted first"
         }
       ],
       "answer": [
@@ -29,9 +29,9 @@
       ],
       "explanation": "Delta Lake stores data as Parquet files plus a transaction log. The log makes writes atomic, each write creates a new table version, and writes are checked against the table's schema.",
       "source": "https://docs.databricks.com/aws/en/delta/",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "1.1-q2",
@@ -40,7 +40,7 @@
       "options": [
         {
           "id": "a",
-          "text": "A compute engine that runs Spark jobs"
+          "text": "A compute engine that runs Spark jobs and schedules them across the workspaces in a region, sized by usage"
         },
         {
           "id": "b",
@@ -48,7 +48,7 @@
         },
         {
           "id": "c",
-          "text": "A replacement for Delta Lake"
+          "text": "A replacement for Delta Lake that stores tables in its own format, with access control built into the files themselves"
         },
         {
           "id": "d",
@@ -60,9 +60,9 @@
       ],
       "explanation": "Unity Catalog governs data and AI assets in one place across workspaces: who can access what, with audit and lineage.",
       "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "1.1-q3",
@@ -142,11 +142,11 @@
         },
         {
           "id": "b",
-          "text": "Notebook-level permissions only"
+          "text": "Notebook-level permissions only, set again in each workspace that reads the tables"
         },
         {
           "id": "c",
-          "text": "A copy of the tables in each workspace"
+          "text": "A copy of the tables in each workspace, with workspace-local grants on each copy"
         },
         {
           "id": "d",
@@ -158,9 +158,320 @@
       ],
       "explanation": "Workspaces in a region share one Unity Catalog metastore, so the same grants apply in each of them (unless a catalog is bound to specific workspaces). Access is managed once.",
       "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/best-practices",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "1.1-q6",
+      "type": "single",
+      "stem": "A data engineer must check a report against the `main.sales.orders` table as it was at version 12, without changing the table. Which query does that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`SELECT * FROM main.sales.orders VERSION AS OF 12`"
+        },
+        {
+          "id": "b",
+          "text": "`RESTORE TABLE main.sales.orders TO VERSION AS OF 12`"
+        },
+        {
+          "id": "c",
+          "text": "`SELECT * FROM main.sales.orders WHERE _version = 12`"
+        },
+        {
+          "id": "d",
+          "text": "`DESCRIBE HISTORY main.sales.orders VERSION AS OF 12`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Delta time travel reads an earlier version with VERSION AS OF (or TIMESTAMP AS OF) and leaves the table as it is. RESTORE would roll the table itself back, and DESCRIBE HISTORY lists operations rather than returning rows.",
+      "source": "https://docs.databricks.com/aws/en/delta/history",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "1.1-q7",
+      "type": "single",
+      "stem": "A job wrongly deleted most rows from a Delta table an hour ago. The data engineer wants the table itself back to the state before the delete. Which statement fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`SELECT * FROM orders VERSION AS OF` the version before the delete"
+        },
+        {
+          "id": "b",
+          "text": "`RESTORE TABLE orders TO VERSION AS OF` the version before the delete"
+        },
+        {
+          "id": "c",
+          "text": "`VACUUM orders RETAIN 1 HOURS` so the deleted files are restored"
+        },
+        {
+          "id": "d",
+          "text": "`REFRESH TABLE orders` so the deleted rows are read again from storage"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "RESTORE TABLE rolls a Delta table back to an earlier version or timestamp. A time travel SELECT only reads the old version, and VACUUM removes old data files, which makes restoring harder, not easier.",
+      "source": "https://docs.databricks.com/aws/en/delta/history",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "1.1-q8",
+      "type": "single",
+      "stem": "A Delta table's row count changed overnight. The data engineer needs to see which operation ran, who ran it and when. Which command shows this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`DESCRIBE DETAIL orders`, which lists each write with its operation, user and time"
+        },
+        {
+          "id": "b",
+          "text": "`SHOW TBLPROPERTIES orders`, which records the last operation and the user who ran it"
+        },
+        {
+          "id": "c",
+          "text": "`DESCRIBE HISTORY orders`, which lists each write with its operation, user and time"
+        },
+        {
+          "id": "d",
+          "text": "`SHOW PARTITIONS orders`, which lists the partitions each overnight write touched"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "DESCRIBE HISTORY returns the table's operations, user and timestamp for each write, newest first, read from the Delta transaction log.",
+      "source": "https://docs.databricks.com/aws/en/delta/history",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "1.1-q9",
+      "type": "single",
+      "stem": "A team ran `VACUUM` on a Delta table with the default retention. A week later an analyst cannot time travel to a version from three weeks ago. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Time travel only works for the most recent 3 versions of a table, whatever the retention settings are set to"
+        },
+        {
+          "id": "b",
+          "text": "VACUUM deleted the transaction log entries the old version needs; by default it removes log entries older than 7 days"
+        },
+        {
+          "id": "c",
+          "text": "Time travel needs the table to be external; managed tables keep only the current version"
+        },
+        {
+          "id": "d",
+          "text": "VACUUM deleted data files that the old version needs; by default it removes unreferenced files older than 7 days"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "To read an old version both its log entries and its data files must still exist. VACUUM removes data files no longer referenced once they pass deletedFileRetentionDuration (7 days by default), so older versions can no longer be read.",
+      "source": "https://docs.databricks.com/aws/en/delta/history",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "1.1-q10",
+      "type": "single",
+      "stem": "A notebook appends a DataFrame to a Delta table, but one column in the DataFrame has a different type than the table's column. What does Delta Lake do by default?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It rejects the write, because Delta Lake validates the schema on write"
+        },
+        {
+          "id": "b",
+          "text": "It writes the rows and casts the mismatched column to a string type"
+        },
+        {
+          "id": "c",
+          "text": "It writes the rows and silently sets the mismatched column to null"
+        },
+        {
+          "id": "d",
+          "text": "It writes the rows into a new table version with the column type changed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Delta Lake validates schema on write, so all data written to a table must match the table's requirements. A mismatched write fails instead of corrupting the table.",
+      "source": "https://docs.databricks.com/aws/en/delta/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "1.1-q11",
+      "type": "single",
+      "stem": "A data engineer drops two Unity Catalog tables: `sales_managed` (a managed table) and `sales_ext` (an external table). What is the key difference in what Unity Catalog manages for each?",
+      "options": [
+        {
+          "id": "a",
+          "text": "For the external table Unity Catalog manages governance and the storage lifecycle of the files; for the managed table, governance only"
+        },
+        {
+          "id": "b",
+          "text": "For the managed table Unity Catalog manages governance and the storage lifecycle of the files; for the external table, governance only"
+        },
+        {
+          "id": "c",
+          "text": "For both tables Unity Catalog manages governance only; the files always stay in cloud storage after a drop"
+        },
+        {
+          "id": "d",
+          "text": "For both tables Unity Catalog manages the storage lifecycle only; governance comes from the cloud provider"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "For managed tables and volumes Unity Catalog handles governance and the lifecycle of the underlying files. For external tables and volumes it handles governance only, and the files stay in the external location.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "1.1-q12",
+      "type": "single",
+      "stem": "A company has five Databricks workspaces in the same cloud region and wants them to share one set of governed catalogs. How does Unity Catalog support this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each workspace has its own metastore, kept in sync by a nightly replication job"
+        },
+        {
+          "id": "b",
+          "text": "Each catalog lives in one workspace and is copied to the others with Delta Sharing"
+        },
+        {
+          "id": "c",
+          "text": "All workspaces in a region share a single Unity Catalog metastore"
+        },
+        {
+          "id": "d",
+          "text": "Workspaces share catalogs only when they also share the same compute resource"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Unity Catalog uses one metastore per region, shared by all workspaces in that region. Sharing data across regions or clouds uses Databricks-to-Databricks sharing.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/best-practices",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "1.1-q13",
+      "type": "multiple",
+      "stem": "An analyst group already has `SELECT` on the table `main.sales.orders` but still gets a permission error when querying it. Which two privileges does the group also need? Each correct answer is part of the solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "`USE CATALOG` on the catalog `main`"
+        },
+        {
+          "id": "b",
+          "text": "`MODIFY` on the table `main.sales.orders`"
+        },
+        {
+          "id": "c",
+          "text": "`USE SCHEMA` on the schema `main.sales`"
+        },
+        {
+          "id": "d",
+          "text": "`CREATE TABLE` on the schema `main.sales`"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "USE CATALOG and USE SCHEMA are needed to reach objects inside a catalog and schema; they don't grant data access by themselves, which still needs SELECT on the table (or a parent).",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/best-practices",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "1.1-q14",
+      "type": "single",
+      "stem": "An auditor asks which upstream tables feed a gold table and who accessed it last month. Which Unity Catalog capabilities answer this without extra tooling?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Delta time travel on the gold table, and the table's DESCRIBE DETAIL output"
+        },
+        {
+          "id": "b",
+          "text": "Workspace bindings on the catalog, and the table's owner property"
+        },
+        {
+          "id": "c",
+          "text": "The Spark UI for the last job run, and the cluster's event log, which records each user who read the table"
+        },
+        {
+          "id": "d",
+          "text": "Automatic lineage tracking, and the audit log system table that records data access"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Unity Catalog automatically tracks lineage of how data assets flow and connect, and access is logged in the audit log system table.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "1.1-q15",
+      "type": "single",
+      "stem": "Two jobs on different clusters write to the same Delta table at the same moment and their changes conflict. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One write fails with a concurrent modification error, and the table is not corrupted"
+        },
+        {
+          "id": "b",
+          "text": "Both writes succeed and the later one silently overwrites the earlier rows"
+        },
+        {
+          "id": "c",
+          "text": "The table is locked and readers are blocked until both writes finish"
+        },
+        {
+          "id": "d",
+          "text": "Both writes are merged row by row, and conflicting rows are sent to a quarantine table"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Delta Lake uses optimistic concurrency control: a writer checks for conflicts before committing, and a conflicting write fails with a concurrent modification exception rather than corrupting data. There are no read or write locks.",
+      "source": "https://docs.databricks.com/aws/en/lakehouse/acid",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

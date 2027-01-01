@@ -1,0 +1,7 @@
+/// Sees every employee row, but not the Salary column. Object-level security hides the column and its name, and measures that use it.
+role 'HR Viewer'
+	modelPermission: read
+
+	tablePermission Employee
+		columnPermission Salary
+			metadataPermission: none

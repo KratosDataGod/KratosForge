@@ -302,6 +302,10 @@ def _exercise_problems(pack_id: str, folder: Path, ex: dict[str, Any], cert: dic
     if not isinstance(templates, list) or not all(isinstance(t, str) and _TEMPLATE.fullmatch(t) for t in templates) \
             or len(set(templates)) != len(templates):
         out.append(f"{eid}: templates lists template ids like T01, each once")
+    else:
+        shipped = registry.template_ids(root / pack_id)
+        out += [f"{eid}: template {t} isn't in the pack's templates/ or a Forge Blocks template"
+                for t in templates if t not in shipped and t not in registry.FORGE_TEMPLATES]
     objs = {o["id"]: o for o in registry.objectives(cert)}
     for oid in ex["objectives"]:
         if oid not in objs:

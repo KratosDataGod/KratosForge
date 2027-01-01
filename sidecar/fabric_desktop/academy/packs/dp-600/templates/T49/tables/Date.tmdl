@@ -1,0 +1,40 @@
+/// Date dimension in Dual mode. It acts as Import for queries the Sales Agg table answers and as DirectQuery for queries that go to Sales.
+table Date
+	lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000010
+
+	column Date
+		dataType: dateTime
+		isKey
+		formatString: Long Date
+		summarizeBy: none
+		sourceColumn: Date
+		lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000011
+
+	column Year
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: Year
+		lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000012
+
+	column 'Month Number'
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: MonthNumber
+		lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000013
+
+	column Month
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Month
+		sortByColumn: 'Month Number'
+		lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000014
+
+	partition Date = m
+		mode: dual
+		source =
+				let
+				    Dates = SqlSource{[Schema = "dbo", Item = "DimDate"]}[Data],
+				    Kept = Table.SelectColumns(Dates, {"Date", "Year", "MonthNumber", "Month"})
+				in
+				    Kept

@@ -1,0 +1,121 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E105",
+  "version": 1,
+  "status": "draft",
+  "title": "Retire a view on purpose: one approved drop in a warehouse project",
+  "objectives": [
+    "1.2.2"
+  ],
+  "objective_text": "Change a warehouse database project so its deploy drops exactly one retired view, the drop the team approved, adds the view that replaces it, and leaves every other object in place and building.",
+  "scenario": "dbo.vw_SalesLegacy still converts sales into a currency the company stopped using last year, and its owner has signed off on removing it. Reports should move to a new dbo.vw_SalesByCustomer. The deploy must drop the legacy view and nothing else.",
+  "prerequisites": [],
+  "minutes": 25,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "sqlproj_lab",
+  "engine_label": "The project's T-SQL read and built in DuckDB on this PC",
+  "lesson": "lesson.md",
+  "starter": "changes.sql",
+  "files": [
+    "customer.sql",
+    "orders.sql",
+    "vw_customerorders.sql",
+    "vw_saleslegacy.sql",
+    "seed.sql"
+  ],
+  "project": {
+    "dbo/Tables/Customer.sql": "customer.sql",
+    "dbo/Tables/Orders.sql": "orders.sql",
+    "dbo/Views/vw_CustomerOrders.sql": "vw_customerorders.sql",
+    "dbo/Views/vw_SalesLegacy.sql": "vw_saleslegacy.sql"
+  },
+  "seed": "seed.sql",
+  "verifies": [
+    "The project builds on this PC, the deploy drops only dbo.vw_SalesLegacy and rebuilds nothing, and the new view returns the right sales per customer on the sample rows."
+  ],
+  "does_not_verify": [
+    "A Fabric warehouse building or deploying the project, or the deploy's own drop warnings. DuckDB builds the tables and views on this PC.",
+    "Whether any report outside the project still reads the retired view. Fabric's lineage and impact analysis show that."
+  ],
+  "datasets": [],
+  "expected": {
+    "description": "Views left: vw_CustomerOrders and vw_SalesByCustomer. Sales: Alder 590.00, Birch 600.00, Cedar 25.00."
+  },
+  "validation": [
+    {
+      "kind": "project_builds",
+      "pass": "Every file defines one object in its place, and every table and view builds.",
+      "fail": "Some file doesn't define one object in its place, or a table or view doesn't build: does a view still read the one you deleted?"
+    },
+    {
+      "kind": "objects_present",
+      "pass": "The new view is there and the tables and vw_CustomerOrders are untouched.",
+      "fail": "The new view is missing, or an object that should stay is gone.",
+      "objects": [
+        {
+          "kind": "view",
+          "schema": "dbo",
+          "name": "vw_SalesByCustomer"
+        },
+        {
+          "kind": "view",
+          "schema": "dbo",
+          "name": "vw_CustomerOrders"
+        },
+        {
+          "kind": "table",
+          "schema": "dbo",
+          "name": "Customer",
+          "columns": [
+            "CustomerKey",
+            "Name"
+          ]
+        },
+        {
+          "kind": "table",
+          "schema": "dbo",
+          "name": "Orders",
+          "columns": [
+            "OrderKey",
+            "CustomerKey",
+            "Quantity",
+            "Amount"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "deploy_safe",
+      "allow_drop": [
+        "dbo.vw_SalesLegacy"
+      ],
+      "pass": "The deploy drops only the approved view and rebuilds no table.",
+      "fail": "The deploy would drop or rebuild something other than dbo.vw_SalesLegacy."
+    },
+    {
+      "kind": "result_matches",
+      "query": "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.VIEWS WHERE TABLE_SCHEMA = 'dbo'",
+      "pass": "The project's views are vw_CustomerOrders and vw_SalesByCustomer.",
+      "fail": "The project's views aren't right: vw_SalesLegacy should be gone, and the other two there."
+    },
+    {
+      "kind": "result_matches",
+      "query": "SELECT Name, Sales FROM dbo.vw_SalesByCustomer",
+      "pass": "vw_SalesByCustomer gives the right sales per customer.",
+      "fail": "vw_SalesByCustomer doesn't give the right sales per customer."
+    }
+  ],
+  "hints": [
+    "A delete section is one line: -- delete: dbo/Views/vw_SalesLegacy.sql",
+    "Read the new view from dbo.Orders and dbo.Customer. A view on vw_SalesLegacy stops building once it's deleted.",
+    "Delete only the legacy view. The other view, vw_CustomerOrders, still feeds a report."
+  ],
+  "explanation": "The new view sums Amount per customer straight from the tables, so it doesn't depend on the view being retired. Deleting vw_SalesLegacy's file makes the deploy drop it, and naming it as the one approved drop lets the check tell that drop apart from an accident. Keeping the legacy view leaves the old currency in use, deleting vw_CustomerOrders breaks a working report, building the new view on the legacy one makes the project fail to build, and summing Quantity counts items instead of money.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/data-warehouse/source-control",
+    "https://learn.microsoft.com/fabric/data-warehouse/develop-warehouse-project"
+  ],
+  "reset": "Reset puts the starter change set back. The project and its sample rows come from the exercise.",
+  "parity": null
+}

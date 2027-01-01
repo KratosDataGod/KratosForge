@@ -14,7 +14,7 @@ test("Home draws before a slow release check returns, then fills in", { skip }, 
   const page = app.page;
   await page.waitForSelector(".page.home[data-starting]");
   assert.match(await page.textContent(".home-head"), /Welcome to KratosForge/);
-  assert.match(await page.textContent(".page.home"), /Starting the local engine\.\.\./);
+  assert.match(await page.textContent(".page.home"), /Starting the local engine…/);
   // One live region speaks for the page, so a screen reader says it once; every placeholder spins.
   assert.strictEqual(await page.locator('.page.home [role="status"]').count(), 1);
   assert.match(await page.textContent('.page.home [role="status"]'), /Starting the local engine/);

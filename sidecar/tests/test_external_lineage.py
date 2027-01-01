@@ -35,7 +35,7 @@ def test_parse_object_checks_each_platform_s_names():
     assert xl.parse_object("databricks:main.sales.orders") == ("databricks", "main.sales.orders")
     assert xl.parse_object(" Snowflake:sales_db.public.orders ") == ("snowflake", "SALES_DB.PUBLIC.ORDERS")
     for bad in ("main.sales.orders", "bigquery:a.b.c", "databricks:sales.orders", "databricks:a.b.c.d",
-                "snowflake:A.B", 'snowflake:"a b".c.d', "snowflake:A.B.C;DROP", 7, None):
+                "snowflake:A.B", 'snowflake:"a b".c.d', "snowflake:A.B.C;DROP", "snowflake:A.B\n.C", 7, None):
         with pytest.raises(xl.ExternalLineageError):
             xl.parse_object(bad)
 

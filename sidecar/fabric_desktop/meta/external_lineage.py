@@ -28,15 +28,14 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import re
-import tempfile
 from collections import deque
 from collections.abc import Callable, Iterable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .. import jsonfile
 from ..engines.databricks_catalog import BadName, FullName, split_name
 from ..redact import describe
 
@@ -52,7 +51,7 @@ MAX_EDGES = 10_000     # edges kept in, or read back from, one snapshot
 MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024
 DAYS = 30
 MAX_DAYS = 365         # ACCESS_HISTORY keeps a year
-_SF_PART = re.compile(r"^[A-Za-z_][A-Za-z0-9_$]{0,254}$")  # an unquoted Snowflake identifier
+_SF_PART = re.compile(r"[A-Za-z_][A-Za-z0-9_$]{0,254}")  # an unquoted Snowflake identifier
 _NAME_MAX = 255
 
 
@@ -84,7 +83,7 @@ def parse_object(value: Any) -> tuple[str, str]:
             raise ExternalLineageError(f"mirrors names {name[:120]!r}, which isn't a Unity Catalog table name. "
                                        f"Write it as catalog.schema.table. {describe(exc)}".rstrip()) from None
     parts = name.split(".")
-    if len(parts) != 3 or not all(_SF_PART.match(p) for p in parts):
+    if len(parts) != 3 or not all(_SF_PART.fullmatch(p) for p in parts):
         raise ExternalLineageError(f"mirrors names {name[:120]!r}, which isn't a Snowflake table name KratosForge can read. "
                                    "Write it as DATABASE.SCHEMA.TABLE, with plain (unquoted) names.")
     return platform, ".".join(p.upper() for p in parts)
@@ -256,15 +255,7 @@ def save_snapshot(project: Any, platform: str, read: dict[str, Any], *, now: dat
     body = {"version": SNAPSHOT_VERSION, "platform": platform,
             "read_at": (now or datetime.now(timezone.utc)).replace(microsecond=0).isoformat(),
             "cut": bool(read.get("cut")), "edges": edges}
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{platform}.", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(body, f, indent=1)
-        os.replace(tmp, path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    jsonfile.write_text(path, json.dumps(body, indent=1))
     return path
 
 

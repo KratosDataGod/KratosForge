@@ -43,6 +43,7 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.server import streamable_http_manager
 
+from fabric_desktop import audit_chain, sqlitefile
 from fabric_desktop.integrations import http_server as local_api
 from fabric_desktop.integrations.audit import IntegrationAudit
 from fabric_desktop.integrations.core import IntegrationError
@@ -735,10 +736,16 @@ def test_thousands_of_audited_calls_keep_the_store_usable_and_the_chain_whole(ap
     # included; a hang-up while the call runs is recorded as cancelled) and stdio's tools/call and
     # resources/read; slow-body 408s are refused before that, by the Guard, and audited by it.
     audit = IntegrationAudit(store)
-    rows = store._rows("select count(*) as n from audit")[0]["n"]
+    # The phase's calls can still be writing lines: a hang-up the server doesn't notice runs its call out
+    # (up to 5 s) and records it after the clients are done. A line goes to the file under the chain's lock
+    # and to the store in a transaction that commits after that lock is let go, so the rows and the file are
+    # counted together holding the store's writer lock and then the chain's, in the order record() takes
+    # them: no line is written, and none is half written, between the two counts.
+    with sqlitefile.writer_lock(store.path), audit_chain.locked(audit.folder):
+        rows = store._rows("select count(*) as n from audit")[0]["n"]
+        result = audit.verify()
     stdio_audited = sum(STDIO_MIX[i % len(STDIO_MIX)][0] != "resources/list" for i in range(stdio_sent))
     assert rows >= rest_counts[0] + stdio_audited, (rows, rest_counts, stdio_audited)
-    result = audit.verify()
     assert result["ok"] and result["lines"] == rows, result
     # The store is still usable: reads, and a write.
     assert len(audit.recent(1000)) == 1000

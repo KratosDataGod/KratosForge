@@ -93,17 +93,20 @@ def test_nothing_is_sold_as_ready_yet():
     assert not [f.id for f in cat.load().features if f.readiness in sellable]
 
 
-def test_academy_plus_is_planned_as_certificates_and_coaching():
+def test_academy_plus_is_certificates_and_coaching():
+    """Chris, 2026-12-11. Certificates are built as Experimental (WR-1242); coaching is still a concept."""
     catalog = cat.load()
-    own = {f.id for f in catalog.features if "academy_plus" in f.planned_editions and "community" not in f.planned_editions}
-    assert own == {"academy.certificates.completion", "academy.coaching.sessions"}
+    own = {f.id for f in catalog.features if "academy_plus" in f.editions and "community" not in f.editions}
+    planned = {f.id for f in catalog.features if "academy_plus" in f.planned_editions and "community" not in f.planned_editions}
+    assert own == {"academy.certificates.completion"} and planned == {"academy.coaching.sessions"}
+    assert catalog.feature("academy.certificates.completion").readiness == "experimental"
 
 
 # PF-23 (persona audit 2026-12-27): before any paid edition is shown, no edition may offer a capability that
 # isn't at least Preview-built, and each paid edition needs at least one built reason to buy it.
 PAID_LADDER = ["community", "academy_plus", "professional", "team", "enterprise"]
-# Academy Plus has nothing built of its own yet: its certificates and coaching are concepts. It stays a
-# known gap until one is built, or Chris decides how Academy Plus is shown before then.
+# Academy Plus has nothing out of Experimental of its own yet: certificates are Experimental until their
+# service is set up, and coaching is a concept. It stays a known gap until then.
 NO_BUILT_REASON_YET = {"academy_plus"}
 
 

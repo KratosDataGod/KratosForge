@@ -233,9 +233,10 @@ class PipelineRun:
         """Why this run can't start; empty when it can. Nothing runs."""
         problems = [_problem(d.code, d.message, d.activity, d.path) for d in validate(self.imp) if d.severity == "error"]
         problems += self._parameters()
-        names = {a.name for a in self.pipeline.all_activities()}
         # A child run gets the whole run's mocks (they name activities across the run), so one naming the
-        # parent's activity isn't a mistake there: only the top-level run says a mock names nothing (WR-1291).
+        # parent's activity isn't a mistake there: only the top-level run says a mock names nothing (WR-1291),
+        # and it counts the activities of every child pipeline it can reach, so a child's step can be mocked (WR-1292).
+        names = self._reachable_names() if self.mocks and self.depth == 0 else set()
         for name in self.mocks if self.depth == 0 else ():
             if name not in names:
                 problems.append(_problem("unknown_mock", f"There is no activity {name!r} to mock."))
@@ -285,6 +286,29 @@ class PipelineRun:
         visit(self.pipeline.activities)
         self.problems = problems
         return problems
+
+    def _reachable_names(self) -> set[str]:
+        """The names of this pipeline's activities and of every child pipeline's it can reach through the
+        child definitions it was given, as deep as a run may nest. A definition that's missing or can't be
+        read adds nothing here; check says so on its own."""
+        names: set[str] = set()
+        seen: set[str] = set()
+        todo = [(self.pipeline, self.depth)]
+        while todo:
+            pipeline, depth = todo.pop()
+            for a in pipeline.all_activities():
+                names.add(a.name)
+                key = child_key(a) if a.type in CHILD_TYPES else None
+                if not key or key in seen or depth + 1 >= MAX_DEPTH:
+                    continue
+                seen.add(key)
+                try:
+                    child = self._child_definition(key)
+                except DefinitionError:
+                    child = None
+                if child is not None:
+                    todo.append((child.pipeline, depth + 1))
+        return names
 
     def _child_definition(self, key: str) -> ImportedPipeline | None:
         found = self.children.get(key)

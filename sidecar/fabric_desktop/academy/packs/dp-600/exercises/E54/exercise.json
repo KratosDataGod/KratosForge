@@ -1,0 +1,47 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "knowledge_only",
+  "adapter": "quiz",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "mode": "guided",
+  "engine_label": "Knowledge check: questions checked on this PC; nothing runs",
+  "prerequisites": [],
+  "id": "E54",
+  "title": "When not to denormalize",
+  "objectives": [
+    "2.2.4"
+  ],
+  "objective_text": "Decide when flattening related tables into one makes analysis simpler and faster, and when it doesn't: dimension attributes copied into facts, mixed grains, many-to-many links, rapidly changing values and order numbers.",
+  "scenario": "Harrow Supply's analyst flattened everything into one wide sales table because 'one table is always faster'. Some reports are now wrong and the model keeps growing. The data lead asks which flattening steps to keep and which to undo before the next release.",
+  "minutes": 12,
+  "verifies": [
+    "KNOWLEDGE ONLY: you can say for each scenario whether to flatten tables or keep them apart, with the reason and source page shown afterwards."
+  ],
+  "does_not_verify": [
+    "That you can reshape the tables: nothing is loaded, merged or run here. This is knowledge only.",
+    "Measuring the size or speed of a real model before and after the change."
+  ],
+  "expected": {
+    "description": "All 6 questions answered correctly."
+  },
+  "validation": [
+    {
+      "kind": "quiz_score",
+      "pass": "All right.",
+      "fail": "Not all right yet: reread the lesson's notes and try again."
+    }
+  ],
+  "explanation": "Each question's answer, reason and source page are shown after a pass or on request.",
+  "remediation": [
+    "https://learn.microsoft.com/en-us/power-bi/guidance/star-schema",
+    "https://learn.microsoft.com/en-us/power-bi/guidance/relationships-many-to-many"
+  ],
+  "reset": "Reset clears your answers.",
+  "review_notes": [
+    "Every claim was re-read on its source page on Learn 2026-12-19 with the Microsoft Learn fetch tool: Understand star schema and the importance for Power BI, Many-to-many relationship guidance."
+  ]
+}

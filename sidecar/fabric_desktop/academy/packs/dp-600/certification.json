@@ -524,7 +524,8 @@
               "fabric_required": false,
               "best_local": "local_verified",
               "exercises": [
-                "E53"
+                "E53",
+                "E54"
               ],
               "capstones": [],
               "lessons": [],
@@ -711,7 +712,10 @@
               "competency": "Answer questions over event data with KQL.",
               "fabric_required": true,
               "best_local": "knowledge_only",
-              "exercises": [],
+              "exercises": [
+                "E74",
+                "E75"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,

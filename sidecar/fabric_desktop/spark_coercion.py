@@ -396,10 +396,80 @@ def _spark_type(node: exp.Expr) -> Type | None:
         common = _common(cast(list[Type], found), _wider)
         return ("array", common) if common is not None else None
     if isinstance(node, (exp.Column, exp.Dot)):
+        if isinstance(node, exp.Column) and isinstance(node.type, exp.DataType) and node.type.this == _T.INTERVAL:
+            sourced = _source_interval(node)
+            if sourced is not None:
+                return sourced
         return _from_datatype(node.type)
     if isinstance(node, (exp.Predicate, exp.Connector, exp.Not)):
         return ("bool",)
+    return _branch_interval(node)
+
+
+# The last typed copy walked, its columns' scopes by id, and each source projection's type once worked out, as one
+# tuple so a thread reads a matching set; holding the copy keeps its nodes, so their ids aren't reused while
+# they're looked up. The memo keeps it linear: coalesce(d, d) AS d stacked n deep reads each projection once.
+_SCOPES: tuple[Any, dict[int, Any], dict[int, Type | None]] = (None, {}, {})
+
+
+def _source_interval(column: exp.Column) -> Type | None:
+    """An interval column of a subquery or CTE in the query: the family of what its SELECT wrote there, which
+    sqlglot types only as INTERVAL (WR-1225: coalesce(d, y) FROM (SELECT INTERVAL '1' DAY AS d, INTERVAL '1' YEAR
+    AS y) answered 1 day). None for a table's or view's column: DuckDB keeps one interval type, so its family
+    isn't known here."""
+    from sqlglot.optimizer.scope import Scope, traverse_scope
+    global _SCOPES
+    root = column.root()
+    held, scopes, memo = _SCOPES
+    if held is not root:
+        try:
+            scopes = {id(c): scope for scope in traverse_scope(root) for c in scope.columns}
+        except Exception:  # noqa: BLE001 - a shape scope can't walk: the column stays INTERVAL, as before
+            scopes = {}
+        memo = {}
+        _SCOPES = (root, scopes, memo)
+    scope = scopes.get(id(column))
+    source = scope.sources.get(column.table) if scope is not None else None
+    if not isinstance(source, Scope) or not isinstance(source.expression, exp.Select):
+        return None
+    for projection in source.expression.selects:
+        if projection.alias_or_name == column.name:
+            if id(projection) not in memo:
+                memo[id(projection)] = None  # while it's worked out: a column reading itself stays unknown
+                typed = _spark_type(projection.unalias())
+                memo[id(projection)] = typed if typed is not None and typed[0] == "interval" else None
+            return memo[id(projection)]
     return None
+
+
+def _branch_interval(node: exp.Expr) -> Type | None:
+    """coalesce, nvl, greatest, least, if or CASE whose values are all intervals of one family (or NULL): that
+    family's wider interval, so the call is typed where it sits inside another one and a day-time beside a
+    year-month one there stops as Spark does (WR-1225: coalesce(coalesce(INTERVAL '1' DAY, INTERVAL '1' HOUR),
+    INTERVAL '1' YEAR) answered 1 day). Anything else stays unknown, as before."""
+    if isinstance(node, (exp.Coalesce, exp.Greatest, exp.Least)):
+        values = [node.this, *node.expressions]
+    elif isinstance(node, exp.If):
+        values = [node.args.get("true"), node.args.get("false")]
+    elif isinstance(node, exp.Case) and node.this is None:
+        values = [w.args.get("true") for w in node.args.get("ifs") or []] + [node.args.get("default")]
+    else:
+        return None
+    found = [_spark_type(v) if v is not None else ("null",) for v in values]
+    if any(t is None or t[0] not in ("interval", "null") for t in found):
+        return None
+    known = cast(list[Type], found)
+    if all(t[0] == "null" for t in known):
+        return None
+    return _common(known, _wider_interval_or_null)
+
+
+def _wider_interval_or_null(a: Type, b: Type) -> Type | None:
+    if a[0] == "null":
+        return b
+    if b[0] == "null":
+        return a
+    return _wider_interval(a, b)
 
 
 def _has_string(t: Type) -> bool:

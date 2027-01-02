@@ -597,7 +597,7 @@ async function renderAccess() {
       reads: "Each workspace's roles and each lakehouse's OneLake data access roles, as you, from Fabric, when you refresh. You only see workspaces you can open in Fabric.",
       changes: "Refresh changes adds rows to the access cache in the central lakehouse, only for what changed since the last refresh. Nothing in the workspaces it reads changes. The first refresh asks before adding the cache's tables. Who may read it asks before it changes the central lakehouse's OneLake security roles.",
       results: "One row per workspace with its people, groups, apps and guests, and what's worth a look. A workspace whose roles couldn't be read keeps its last known list, marked out of date. Fixes open Environments or Table access, which ask before changing anything in Fabric.",
-      anchor: "access-preview",
+      anchor: "access",
     })) : body));
   if (view === "platforms") { drawPlatformGrants(grantsSlot); return; }
   if (!state.user) return;

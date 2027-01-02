@@ -1,11 +1,11 @@
-# Semantic model best practices (Preview)
+# Semantic model best practices
 
 KratosForge checks a Data mesh semantic model (`SM_<Layer>`) against Best Practice Analyzer (BPA) rules by
 running [semantic-link-labs](https://github.com/microsoft/semantic-link-labs) in Fabric. semantic-link-labs
 is MIT licensed. It needs Microsoft's semantic-link library, which runs only inside Fabric, so the check runs
 there and not on this PC.
 
-**Data mesh > Deploy > Semantic model** has a **Best practices check** card (Preview). It shows the model's
+**Data mesh > Deploy > Semantic model** has a **Best practices check** card. It shows the model's
 last findings, worst first, with a count per severity. **Show** picks a category, and **Errors and warnings only** (ticked at first) hides Info findings. While a check runs, the card says so and looks again
 every 30 seconds. When a check fails in Fabric, the card shows the error the notebook saved, with its
 traceback and pip's output. **Check in Fabric** runs the risk check first, then asks before it publishes or

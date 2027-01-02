@@ -141,7 +141,7 @@ async function drawPlatformNotices(box) {
       reads: "The request and shortcut events governance hands to this PC. It doesn't poll your tenant.",
       changes: "Your app settings (routes, quiet hours, the mail server) and a notice outbox and record in this app's folder. The mail server's password goes in Windows Credential Manager. Test sends one message to that route.",
       results: "The Teams channels, flows and email addresses you name. Webhook and flow addresses work like passwords: shown only as a host, never logged or backed up. Email goes only through your company mail server, always encrypted. Each notice is sent once; a fixed shortcut or a decided request sends once more to close it.",
-      anchor: "platform-notices-preview",
+      anchor: "platform-notices",
     }));
 }
 

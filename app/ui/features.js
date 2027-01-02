@@ -534,7 +534,7 @@ function paletteFoot(redraw) {
       : "Tables show here once you've opened them in the OneLake catalog, Unity Catalog or Snowflake under Workspaces."),
     ...shown,
     again ? btn(findLists.reading ? "Reading…" : "Read lists again", null, () => findReadAgain(redraw), "tool outline small",
-      { disabled: findLists.reading || null, title: "Reads the Databricks and Snowflake lists again, as their pages do. No cluster or warehouse starts." }) : null);
+      { disabled: findLists.reading || null, title: "Reads the Unity Catalog and Snowflake lists again, as their pages do. No cluster or warehouse starts." }) : null);
 }
 
 // A modal dialog: focus moves in, Tab stays in, Escape closes it and focus goes back to where it was.

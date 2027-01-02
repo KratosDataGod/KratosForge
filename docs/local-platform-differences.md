@@ -86,22 +86,22 @@ More: [Delta reader matrix](delta-reader-matrix.md), [Local data: Delta tables](
 - **Errors.** When more than one row would stop a query, it stops here too. The error named can differ, because DuckDB checks a batch of rows at a time.
 - **Tables.** A table a Databricks SQL cell makes on this PC is a DuckDB table, not a Delta table. Commands that only a Delta table can run are refused by name, for example `OPTIMIZE`, `VACUUM`, `CACHE TABLE`, `TBLPROPERTIES`, `LOCATION`, `INSERT OVERWRITE`, `REPLACE WHERE`, `MERGE WITH SCHEMA EVOLUTION` and session variables. `PARTITIONED BY` and `CLUSTER BY` are left out, since they don't change what a query reads. Identity columns here never skip numbers, where Databricks' may ([Databricks SQL table statements on this PC](engines.md#databricks-sql-table-statements-on-this-pc)).
 - **No Photon here.** This PC has no Photon, no SQL warehouse and no Databricks Runtime. **Plan** shows DuckDB's plan. A time measured here says nothing about Photon or a warehouse. A pass in the Databricks Academy says it ran on this PC, not on Databricks Runtime or Photon ([verification](academy/databricks/verification.md)).
-- **Running on Databricks.** The Databricks SQL warehouse engine and Databricks Connect run cells on your workspace (Preview). They're tested against fakes of Databricks' APIs, and no live run is recorded yet ([Platform experience parity](parity.md)).
+- **Running on Databricks.** The Databricks SQL warehouse engine and Databricks Connect run cells on your workspace. They're tested against fakes of Databricks' APIs, and no live run is recorded yet ([Platform experience parity](parity.md)).
 
-More: [Databricks SQL functions](databricks-functions.md), [Databricks notebook helpers](databricks-notebook-helpers.md), [Engines](engines.md#databricks-sql-warehouse-preview).
+More: [Databricks SQL functions](databricks-functions.md), [Databricks notebook helpers](databricks-notebook-helpers.md), [Engines](engines.md#databricks-sql-warehouse).
 
 ### Unity Catalog
 
 - **There is no Unity Catalog on this PC.** In a notebook, tables are the attached lakehouse's. `catalog.schema.table`, `USE CATALOG`, `USE SCHEMA` and backticked names read or write the table they name there, or are refused by name. None resolves to another table ([Platform experience parity](parity.md)).
 - **Databricks SQL on the DuckDB engine.** The local session is the catalog `main` (`workspace`, `hive_metastore` and `spark_catalog` name it too), with the schema `default`. A name in any other catalog is refused by name.
-- **Volumes.** Managed volumes are folders in the app's data folder on this PC. Nothing in them is uploaded to Databricks ([Unity Catalog volumes on this PC](engines.md#unity-catalog-volumes-on-this-pc-preview)).
+- **Volumes.** Managed volumes are folders in the app's data folder on this PC. Nothing in them is uploaded to Databricks ([Unity Catalog volumes on this PC](engines.md#unity-catalog-volumes-on-this-pc)).
 - **Not listed.** Unity Catalog, AI, geospatial, file, stream and secret functions aren't on the functions page, because they need Databricks' own services.
 
 ### Lakeflow pipelines
 
 - **Nothing runs on this PC.** An imported notebook keeps `import dlt`, `@dlt.` decorators, `CREATE STREAMING TABLE`, `CREATE OR REFRESH`, `APPLY CHANGES INTO` and `EXPECT` constraints, but only a Databricks pipeline runs them ([Notebook import and export](notebook-import-export.md)).
 - **Source files are read.** A bundle check finds the datasets and flows a pipeline's source files define, and what they read. It parses Python and scans SQL, and runs or sends nothing (`engines/databricks_pipeline_sources.py`).
-- **On Databricks.** Monitor reads job runs and pipeline updates with GET requests only. The engine can start a pipeline update behind a confirm, but no screen offers that yet. Both are tested against fakes ([Databricks jobs and Lakeflow in Monitor](engines.md#databricks-jobs-and-lakeflow-in-monitor-preview)).
+- **On Databricks.** Monitor reads job runs and pipeline updates with GET requests only. The engine can start a pipeline update behind a confirm, but no screen offers that yet. Both are tested against fakes ([Databricks jobs and Lakeflow in Monitor](engines.md#databricks-jobs-and-lakeflow-in-monitor)).
 
 ## Snowflake
 
@@ -115,17 +115,17 @@ More: [Databricks SQL functions](databricks-functions.md), [Databricks notebook 
 
 ### SQL dialect
 
-- **DuckDB is not Snowflake.** Nothing here has been compared with a Snowflake account. Every statement gets a label: **Translated** (no known difference applies), **Runs, with a difference** (the note says what differs) or **Runs only in Snowflake**. If any statement in a cell runs only in Snowflake, nothing in the cell runs ([Snowflake SQL on this PC](engines.md#snowflake-sql-on-this-pc-preview)).
+- **DuckDB is not Snowflake.** Nothing here has been compared with a Snowflake account. Every statement gets a label: **Translated** (no known difference applies), **Runs, with a difference** (the note says what differs) or **Runs only in Snowflake**. If any statement in a cell runs only in Snowflake, nothing in the cell runs ([Snowflake SQL on this PC](engines.md#snowflake-sql-on-this-pc)).
 - **Function status.** Of 509 Snowflake functions, operators and statements, 415 give the value Snowflake documents, 5 run with a known difference, 88 are refused by name and 1 runs with no value check. None fails with DuckDB's own error. The page is generated, and CI runs every check again ([Snowflake functions on this PC](snowflake-functions.md)).
 - **Known differences.** Of 737 value checks on commonly used functions, 720 answer as Snowflake documents. The others include `APPROX_PERCENTILE` and `DATASKETCHES_HLL` estimates, the last digits of `SKEW` and `STDDEV_POP`, and the offset a `TIMESTAMP_TZ` value keeps.
-- **Runs only in Snowflake.** Streams, tasks, dynamic tables, Snowflake Scripting and stages. `CREATE TASK`, `CREATE STREAM`, `CREATE DYNAMIC TABLE`, `CREATE STAGE`, `CREATE FILE FORMAT` and `COPY INTO` are checked against Snowflake's documented syntax, but nothing runs, loads or refreshes here ([Engines](engines.md#snowflake-tasks-streams-and-dynamic-tables-preview)).
+- **Runs only in Snowflake.** Streams, tasks, dynamic tables, Snowflake Scripting and stages. `CREATE TASK`, `CREATE STREAM`, `CREATE DYNAMIC TABLE`, `CREATE STAGE`, `CREATE FILE FORMAT` and `COPY INTO` are checked against Snowflake's documented syntax, but nothing runs, loads or refreshes here ([Engines](engines.md#snowflake-tasks-streams-and-dynamic-tables)).
 - **Plan** shows DuckDB's plan for the translated SQL, not Snowflake's.
 
 ### Snowpark
 
-- **Snowflake's local testing framework, not Snowflake.** Python cells that use Snowpark run in `snowflake-snowpark-python[localtest]` 1.58. It's installed from a hash-pinned lock file into its own folder and runs as a separate process. The process refuses every network connection, and Snowpark's telemetry is off. Tables live in the session's memory, and no result has been compared with Snowflake ([Snowpark on this PC](engines.md#snowpark-on-this-pc-preview)).
+- **Snowflake's local testing framework, not Snowflake.** Python cells that use Snowpark run in `snowflake-snowpark-python[localtest]` 1.58. It's installed from a hash-pinned lock file into its own folder and runs as a separate process. The process refuses every network connection, and Snowpark's telemetry is off. Tables live in the session's memory, and no result has been compared with Snowflake ([Snowpark on this PC](engines.md#snowpark-on-this-pc)).
 - **Refused.** `session.sql` is refused, because the local testing framework can't run SQL. Any call that the framework doesn't implement comes back as **Refused**, and nothing is sent to Snowflake.
-- **Before you run it.** The [Snowpark API compatibility check](engines.md#snowpark-api-compatibility-check-preview) reads a cell's calls against Snowpark 1.58's signatures. It flags Cortex, external access, stages and pandas on Snowflake.
+- **Before you run it.** The [Snowpark API compatibility check](engines.md#snowpark-api-compatibility-check) reads a cell's calls against Snowpark 1.58's signatures. It flags Cortex, external access, stages and pandas on Snowflake.
 
 ### Time travel and clones
 

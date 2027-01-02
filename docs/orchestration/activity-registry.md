@@ -1,4 +1,4 @@
-# Pipeline activity compatibility (Preview)
+# Pipeline activity compatibility
 
 KratosForge keeps a versioned registry of Fabric Data Factory pipeline activity types. For each type it says what this version can do with it on your PC, what is only planned, which properties it can't use, what running it needs and changes, and whether it can only ever run in Fabric. Fabric meters every activity run, control flow included, so any activity that can't run on your PC uses capacity when the pipeline runs in Fabric. A compatibility report applies the registry to one pipeline. Producing the registry or a report reads the definition only: nothing runs, no Fabric call is made and no capacity is used.
 
@@ -269,7 +269,7 @@ fabric-desktop pipeline activities Copy                               # one entr
 
 From your own AI tool, through MCP or the local API ([connect your AI tool](../ai/README.md)): `fabric_desktop_check_pipeline_compatibility` takes a definition as text (up to 1 MB), and `fabric_desktop_get_activity_registry` takes an optional activity type. Both need only the read metadata permission. In the engine they are `pipeline_compatibility` and `pipeline_activity_registry`.
 
-In the app, the **Pipelines** page (Preview) shows the report on its **Compatibility** tab.
+In the app, the **Pipelines** page shows the report on its **Compatibility** tab.
 
 ## For contributors
 

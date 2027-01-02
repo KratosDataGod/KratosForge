@@ -152,7 +152,7 @@ test("a Unity Catalog and a Snowflake list read on their pages are found, labell
   const dbx = all.filter((r) => r.endsWith("Databricks"));
   assert.match(dbx[0], /^main\.sales\.orders/);
   assert.match(await page().locator("#palette .palette-foot").textContent(),
-    /Searches the lists this PC already read\. Nothing is sent as you type\..*Databricks: just now.*Snowflake: just now.*Read lists again/);
+    /Searches the lists this PC already read\. Nothing is sent as you type\..*Unity Catalog: just now.*Snowflake: just now.*Read lists again/);
   const sent = app.calls.map((c) => c.method).filter((m) => !["list_notebooks", "app_settings", "readiness_check"].includes(m));
   assert.deepStrictEqual(sent, [], `typing sent ${sent.join(", ")}`);
   await shot("pb149-find-all.png");

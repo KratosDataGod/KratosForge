@@ -70,7 +70,7 @@ function renderNotebookReport() {
   };
   setView(h("div", { class: "page nb-report" },
     h("div", { class: "nb-report-bar row wrap" },
-      h("span", { class: "muted-text" }, "Report, read only"), previewTag(), learnMore("notebook-as-a-read-only-report-preview"), h("span", { class: "spacer" }),
+      h("span", { class: "muted-text" }, "Report, read only"), previewTag(), learnMore("notebook-as-a-read-only-report"), h("span", { class: "spacer" }),
       btn("Export as HTML", "arrowDownload", exportHtml, "tool outline", { title: "Save this page as a new .html file in Downloads" }),
       btn("Export as PDF", "arrowDownload", () => nbfPrintHtml(r.html), "tool outline", { title: "Print this page; pick Save as PDF as the printer" }),
       btn("Open the notebook", "notebook", () => attempt(() => invoke("pop_out_close", { section: "report" }), "Could not close the report"), "tool",

@@ -72,7 +72,7 @@ async function renderProfile() {
       h("div", {}, hero ? h("h2", { class: "profile-name" }, who.display_name || "Your profile")
         : previewMarked("profile", h("h1", {}, who.display_name || "Your profile")),
         h("p", { class: "sub" }, [who.role, who.technologies, state.user ? `Signed in as ${state.user}` : "Not signed in: this profile is kept for this PC"]
-          .filter(Boolean).join(" · "), " ", learnMore("profile-preview")))),
+          .filter(Boolean).join(" · "), " ", learnMore("profile")))),
     hero ? null : edit);
   // Journey and Achievements are progression: with it off they aren't shown.
   if (!p.settings.progression && ["journey", "ranks", "trees", "achievements"].includes(profilePage.tab)) profilePage.tab = "overview";

@@ -23,7 +23,7 @@ fabric-desktop agent enqueue ─┼─> durable queue (SQLite) ─> worker ─> 
 - **Safe concurrent writes.** The engine writes a table by reading it, merging new rows and committing the result. Before it starts an entity, the agent takes a **write lease** on that table: a small file in the environment's `LH_Meta` lakehouse under `Files/_fabric_desktop/leases/`, created with `If-None-Match: *`, renewed with `If-Match`, and deleted when done. A second writer waits for it (up to `table_lease_seconds`), then retries later. An abandoned lease expires after `table_lease_seconds`. The desktop app takes the same lease when you run a metadata entity on this PC or replay quarantined rows. Every OneLake table write, from those runs, the agent, a notebook's `write_table` or a job's publish, also holds a second lease in the table's own lakehouse (`Files/_fabric_desktop/leases/<schema>.<table>.json`), so a notebook and a metadata run writing the same table wait for each other; a notebook or job waits up to 90 seconds (a metadata run `table_lease_seconds`), then stops with "<table> is being written by <holder> on <machine>". A notebook killed mid-write leaves its lease for at most a minute, so the next write waits it out and goes ahead. Whether OneLake honours these conditional requests between two machines is not yet verified on a live tenant. For a local environment the lease files are in its `.local` folder, and taking one over is a single step across every process on the PC, so two writers never both win an expired lease. A worker that can't renew its lease for a whole `table_lease_seconds` (OneLake unreachable, say) treats it as lost and reports the run that way. Before each write starts, the writer also checks its leases: if one was taken over, or hasn't been renewed for two thirds of its length, it stops with nothing written ("Nothing was written; run it again"). A Delta write or MERGE uploads its files first and commits at the end, so a lease lost during the upload is still reported afterwards, as before. The check covers every table write made while the lease is held, so quarantine and business-key writes made during an entity's run also stop if that entity's lease lapses. Every write, from the agent, the desktop app or a run in Fabric, also commits against the Delta version it read: if anyone committed to the table since, Delta refuses the commit and the engine re-reads the table and merges again (up to 3 times), so no writer's rows are lost even without a lease.
 - **Schedules.** `[[schedule]]` entries fire in the machine's local time: every N minutes (counted from local midnight, so `every_minutes = 60` runs on the hour and a restart doesn't move it), daily at set times, or weekly. A schedule that comes due while its last run is still queued or running doesn't add a second job. A schedule missed while the agent was down runs once when it starts. The agent reads agent.toml when it starts, so edit schedules and then restart it. At that start, a schedule whose time changed is worked out again from now and doesn't run once more at its old time. A run still waiting from before takes a schedule's new environment, tables and backfill, so it runs once as configured now; a retry keeps the tables it still has to finish. A removed schedule's waiting run is cancelled with the reason `its schedule was removed from agent.toml`, and if the schedule is added back later it starts afresh instead of catching up. A run already going is never stopped.
 - **Fabric pipelines can ask for runs.** With `[pipeline]` turned on, a pipeline writes a run request to the environment's `LH_Meta` and waits for the agent's answer next to it. See [Run from a Fabric pipeline](#run-from-a-fabric-pipeline).
-- **Shortcut health on a schedule (Preview).** With `[shortcut_health]` turned on, the agent checks the environments' shortcuts and posts each new break to Teams once. It only reads. See [Shortcut health](#shortcut-health).
+- **Shortcut health on a schedule.** With `[shortcut_health]` turned on, the agent checks the environments' shortcuts and posts each new break to Teams once. It only reads. See [Shortcut health](#shortcut-health).
 - **Guard rails.** The agent runs only the environments listed in `agent.environments`, writes only to the workspaces in `agent.workspaces` when you set it, and never creates lakehouses: an environment is set up by promoting to it from the app.
 - **Logs.** One JSON object per line on stdout (journald, `docker logs`) and in `<home>/logs/agent.log` (20 MB a file, with 10 older files kept). Every line has the worker and host; job lines add `job_id`, `env`, `attempt` and `source`. Every `run_log` row the agent writes has `worker`, `host`, `attempt` and `job_id`.
 
@@ -75,7 +75,7 @@ Secrets never go in `agent.toml`, and the agent refuses to start if one does. A 
 | `agent.project` | required | The metadata project folder |
 | `agent.environments` | required | The environments this agent may run |
 | `agent.workspaces` | any | Workspace ids this agent may write to |
-| `agent.lineage_hosts` | none | (Preview) Catalog host names, like `["lineage.contoso.com"]`, that runs may send lineage to when the project sets an `openlineage_url` ([Send lineage to a catalog](metadata-guide.md#send-lineage-to-a-catalog-preview)). When the organization's policy sets `lineage_hosts`, the agent sends only to a host on both lists, and nothing while Group Policy's list can't be read |
+| `agent.lineage_hosts` | none | Catalog host names, like `["lineage.contoso.com"]`, that runs may send lineage to when the project sets an `openlineage_url` ([Send lineage to a catalog](metadata-guide.md#send-lineage-to-a-catalog)). When the organization's policy sets `lineage_hosts`, the agent sends only to a host on both lists, and nothing while Group Policy's list can't be read |
 | `agent.concurrency` | 1 | Jobs at once |
 | `agent.poll_seconds` | 5 | How often the loop looks for work |
 | `agent.job_lease_seconds` | 300 | How long a silent worker keeps a job before it runs again. The worker renews it every third of that, and a renewal that fails (the queue file busy) is tried again at the next one. A run whose lease ran out anyway stops before its next table, its audit log says `lease_lost`, and it can't renew or finish the job's next attempt |
@@ -93,11 +93,11 @@ Secrets never go in `agent.toml`, and the agent refuses to start if one does. A 
 | `pipeline.allow_backfill` | false | Let pipelines ask for full rebuilds and cascades |
 | `pipeline.poll_seconds` | 30 | How often to look for new requests |
 | `pipeline.retention_days` | 14 | When finished requests are removed |
-| `pipeline.claim` | `"always"` | `"when_free"` (Preview): take a new request only while a worker is free, so a busy agent leaves it for one that isn't. See [Shared schedules](#shared-schedules-preview) |
-| `pipeline.take_over` | false | (Preview) Take over requests held by an agent that stopped reporting. See [Taking over from a lost agent](#taking-over-from-a-lost-agent-preview) |
-| `pipeline.require_run` | false | (Preview) Only take requests whose `pipeline_run` checks out in Fabric. See [Which pipeline asked](#which-pipeline-asked-preview). Can't be used with shared schedules |
-| `schedule.shared` | false | (Preview) Share this schedule with other agents through the mailbox, so each due time runs once. See [Shared schedules](#shared-schedules-preview) |
-| `incidents.enabled` | false | Keep each environment's [incidents](#incidents-preview) (Preview) |
+| `pipeline.claim` | `"always"` | `"when_free"`: take a new request only while a worker is free, so a busy agent leaves it for one that isn't. See [Shared schedules](#shared-schedules) |
+| `pipeline.take_over` | false | Take over requests held by an agent that stopped reporting. See [Taking over from a lost agent](#taking-over-from-a-lost-agent) |
+| `pipeline.require_run` | false | Only take requests whose `pipeline_run` checks out in Fabric. See [Which pipeline asked](#which-pipeline-asked). Can't be used with shared schedules |
+| `schedule.shared` | false | Share this schedule with other agents through the mailbox, so each due time runs once. See [Shared schedules](#shared-schedules) |
+| `incidents.enabled` | false | Keep each environment's [incidents](#incidents) |
 | `incidents.seconds` | 300 | How often to evaluate (at least 30) |
 | `incidents.digest_over` | 5 | More changes than this in one evaluation go to Teams as one digest |
 | `incidents.quiet_hours` | none | `"22:00-06:00"` on this machine's clock: messages wait until the hours end |
@@ -105,10 +105,10 @@ Secrets never go in `agent.toml`, and the agent refuses to start if one does. A 
 | `incidents.escalate_after_minutes` | 0 (never) | Post incidents still open and unacknowledged after this long to `escalate_to` |
 | `incidents.escalate_to` | none | The name of the route escalations go to; required with `escalate_after_minutes` |
 | `[[incidents.route]]` | none | A Teams channel for some incidents: `name`, `webhook_env`, and filters (see below) |
-| `shortcut_health.enabled` | false | (Preview) Check the environments' [shortcuts](#shortcut-health) on a schedule and post each break to Teams once |
-| `shortcut_health.minutes` | 60 | (Preview) How often to check (at least 15) |
-| `shortcut_health.environments` | `agent.environments` | (Preview) Whose workspaces' shortcuts to check |
-| `shortcut_health.webhook_env` | `alerts.teams_webhook_env` | (Preview) Variable holding the Teams webhook breaks go to; one of the two is required when it's on |
+| `shortcut_health.enabled` | false | Check the environments' [shortcuts](#shortcut-health) on a schedule and post each break to Teams once |
+| `shortcut_health.minutes` | 60 | How often to check (at least 15) |
+| `shortcut_health.environments` | `agent.environments` | Whose workspaces' shortcuts to check |
+| `shortcut_health.webhook_env` | `alerts.teams_webhook_env` | Variable holding the Teams webhook breaks go to; one of the two is required when it's on |
 
 Then check it. This validates the file and the project and gets a token for Fabric and for OneLake:
 
@@ -214,7 +214,7 @@ fabric-desktop audit --agent-home D:\agent --verify-export E:\handover\agent-aud
 
 ### Status records
 
-Every `agent.status_seconds`, the agent writes `agents/<name>.json` to each environment it runs, in `LH_Meta/Files/_fabric_desktop/` (a local environment keeps it in its `.local/<env>/_control` folder). Anyone who can read the environment's `LH_Meta` can see which agents serve it, whether they are alive and what they are doing, without access to the agent's machine. A record describes only that environment's jobs. KratosForge's workload views and Monitor > KratosForge > Operations > Agents ([user guide](user-guide.md#agents-preview)) read these files.
+Every `agent.status_seconds`, the agent writes `agents/<name>.json` to each environment it runs, in `LH_Meta/Files/_fabric_desktop/` (a local environment keeps it in its `.local/<env>/_control` folder). Anyone who can read the environment's `LH_Meta` can see which agents serve it, whether they are alive and what they are doing, without access to the agent's machine. A record describes only that environment's jobs. KratosForge's workload views and Monitor > KratosForge > Operations > Agents ([user guide](user-guide.md#agents)) read these files.
 
 | Field | Meaning |
 | --- | --- |
@@ -227,7 +227,7 @@ Every `agent.status_seconds`, the agent writes `agents/<name>.json` to each envi
 | `started_at`, `heartbeat_at`, `stale_after` | UTC times. Treat an agent as **offline** once `stale_after` (three beats after `heartbeat_at`) has passed without a newer record |
 | `status_seconds`, `concurrency` | Its settings |
 | `pipeline` | Whether it takes pipeline requests here, its entity allowlist, and whether it allows backfills |
-| `incidents` | Whether it checks [incidents](#incidents-preview) and how often, its quiet hours, escalation, and each route's name and filters. Webhook addresses and the variables holding them are never included |
+| `incidents` | Whether it checks [incidents](#incidents) and how often, its quiet hours, escalation, and each route's name and filters. Webhook addresses and the variables holding them are never included |
 | `shortcut_health` | `enabled` (whether it checks this environment's [shortcuts](#shortcut-health)) and `minutes`. Other agents read it so that one of them posts each break. No webhook |
 | `counts` | This environment's jobs in each state: `queued`, `running`, `succeeded`, `failed`, `dead`, `cancelled` |
 | `max_queued`, `schedules_deferred` | `agent.max_queued`, and how many schedule due times waited for room in a full queue since this start (each ran once there was room). The same numbers in each environment's record |
@@ -241,7 +241,7 @@ Every `agent.status_seconds`, the agent writes `agents/<name>.json` to each envi
 
 Fields may be added within contract 1; readers should ignore fields they don't know. Agents built before these fields were added leave out `owner`, `identity`, `credential` and each schedule's `entities` and `when`; read a missing field as unknown, never as "all" or "none". A record that can't be written (OneLake unreachable, `LH_Meta` missing) is logged and tried again at the next beat; it never stops the agent.
 
-### Incidents (Preview)
+### Incidents
 
 With `[incidents] enabled = true`, every `incidents.seconds` the agent reads each environment's run log (the last 2,000 runs) and its entity files, and keeps one incident per problem in `incidents/incidents.json` in the same control area as the status records. The desktop app evaluates the same way when someone asks it to and writes to the same file, so the app and any number of agents never open two incidents for one problem: every change is a conditional write that only lands if nobody wrote in between, and is redone otherwise.
 
@@ -250,7 +250,7 @@ With `[incidents] enabled = true`, every `incidents.seconds` the agent reads eac
 | Run failed | A table's newest finished run failed | Its newest finished run succeeded |
 | Needs a decision | A table's newest finished run stopped for schema drift or quarantined rows | Its newest finished run went through |
 | Late | Its [freshness promise](metadata-guide.md#freshness-promises) is missed in this environment | A successful run is recent enough |
-| Objective missed | Fewer of its recent runs succeeded than its [objective](metadata-guide.md#reliability-objectives-preview) asks | The rate is back up |
+| Objective missed | Fewer of its recent runs succeeded than its [objective](metadata-guide.md#reliability-objectives) asks | The rate is back up |
 | Agent offline | Another agent's status record (`agents/<name>.json`) went past its `stale_after` without saying it stopped | It reports again, or says it stopped |
 | Can't evaluate | The run log couldn't be read (offline, no access, `LH_Meta` missing) | It can be read again |
 
@@ -378,7 +378,7 @@ The agent answers in **`status/<id>.json`**:
 
 A final status never changes again. Fields may be added within version 1; readers should ignore fields they don't know.
 
-### Which pipeline asked (Preview)
+### Which pipeline asked
 
 Anyone who can write the environment's `LH_Meta` can write a request, and OneLake doesn't say who wrote a file: its owner is always `$superuser` ([OneLake API parity](https://learn.microsoft.com/fabric/onelake/onelake-api-parity)). So `submitted_by` is only what the pipeline says.
 
@@ -396,7 +396,7 @@ This proves that a real pipeline run in the workspace is behind the request id. 
 - **Deadlines.** A request not started by its `deadline`, including one waiting for a retry, is `expired` and its job is cancelled.
 - **Housekeeping.** Finished requests and their status and cancel files are removed after `pipeline.retention_days`.
 
-### Shared schedules (Preview)
+### Shared schedules
 
 Give the same schedule to several agents and set `shared = true` on it. Each due time then runs once, on whichever agent claims it, rather than once per agent. If one agent is down, the others still run the schedule. The design, and what is still to come, is in [Multiple workers](workloads/multi-worker.md). Sharing is a setting in the agents' schedules, not a screen, so **Settings > Preview features** doesn't turn it off.
 
@@ -420,7 +420,7 @@ shared = true
 - **Requirements.** A shared schedule needs `[pipeline] enabled = true` for its environment, its id is at most 40 characters, and an every-N-minutes shared schedule uses whole minutes, at least 1. With `pipeline.entities`, it must name entities the allowlist takes. A shared backfill needs `pipeline.allow_backfill`.
 - **Not yet.** A request claimed by an agent that then stops reporting waits for that agent, unless the others have `take_over = true` (below). Monitor > KratosForge > Operations > Agents tags a shared schedule **Shared** and doesn't warn about it. It doesn't check that every agent's copy of it matches. A late or expired shared due time doesn't open an incident yet.
 
-### Taking over from a lost agent (Preview)
+### Taking over from a lost agent
 
 With `[pipeline] take_over = true`, an agent takes over a pipeline request (a shared schedule's, or any other) that another agent accepted and then stopped reporting on. That agent counts as lost once its status record in `agents/<name>.json` is past its `stale_after`, plus a minute for clock differences. In OneLake this is judged on OneLake's clock: the record counts as stale once OneLake last saw it written longer ago than its `stale_after` less its `heartbeat_at`, so a PC whose clock is minutes off neither takes over from a live agent nor waits on a lost one.
 
@@ -442,8 +442,8 @@ Nothing here has run against a live Fabric tenant yet. Before Prod, check these 
 6. Pipeline requests: with `[pipeline] enabled = true`, run a pipeline whose Notebook activity runs `run_on_agent.ipynb` with `entities` set to one bronze entity. The activity succeeds, `status/<RunId>.json` in `LH_Meta/Files/_fabric_desktop/` ends `succeeded` with the agent's `job_id`, and the Monitor shows the run. Then run it with a pipeline identity that can't write `LH_Meta` and check the activity fails to write the request. Then write `cancel/<id>.json` before the agent's next poll and check the status ends `cancelled`. Then pass `pipeline_id` and `pipeline_run_id` to the notebook and check the status's `pipeline_run` says `verified: true`. The live test's `pipeline.mailbox` check covers the OneLake part of this without a pipeline (see [Live testing](live-testing.md)).
 
 7. Incidents: with `[incidents] enabled = true` and a table that fails in Dev, `LH_Meta/Files/_fabric_desktop/incidents/incidents.json` appears within `incidents.seconds` with one open incident, Teams gets one message, and a second agent (or the app) evaluating at the same time doesn't add another. After a good run the incident is resolved as recovered. Turn the network off for one evaluation and check Teams gets the messages marked Delayed afterwards. Stop a second agent with Task Manager (not cleanly) and check the first opens "Agent … stopped reporting" after its `stale_after`, and recovers it when the second is back. With a route and `quiet_hours` covering now, check a non-critical failure waits and a critical one doesn't.
-8. Shared schedules (Preview): give two agents the same `shared = true` schedule every 15 minutes. Over an hour, `requests/` gets one `sched-…` file per quarter hour, and each runs once, on one agent. Stop one agent and check the other runs every slot.
-9. Takeover (Preview): with `take_over = true` on two agents, end one agent's process with Task Manager or `kill -9` while it runs a pipeline request. After its `stale_after` and one poll, the other agent's name is in `status/<id>.json`, `agents` lists both, and the run ends `succeeded`. Start the first agent again and check its log says the request was taken over and it writes nothing for it. This is the first time `If-Match` replace on OneLake is used for takeover.
+8. Shared schedules: give two agents the same `shared = true` schedule every 15 minutes. Over an hour, `requests/` gets one `sched-…` file per quarter hour, and each runs once, on one agent. Stop one agent and check the other runs every slot.
+9. Takeover: with `take_over = true` on two agents, end one agent's process with Task Manager or `kill -9` while it runs a pipeline request. After its `stale_after` and one poll, the other agent's name is in `status/<id>.json`, `agents` lists both, and the run ends `succeeded`. Start the first agent again and check its log says the request was taken over and it writes nothing for it. This is the first time `If-Match` replace on OneLake is used for takeover.
 10. Shortcut health: with `[shortcut_health] enabled = true` and `minutes = 15` on a Test agent, make a shortcut in a Test lakehouse and remove its target. Within 15 minutes Teams gets one **Shortcut broken** message, and no second one 15 minutes later or after restarting the agent. Put the target back: one **Shortcut fixed**. Remove it again: one new **Shortcut broken**. With a second agent checking Test, still one message per break. Check the Fabric capacity metrics show no job from the agent.
 
 ## Job files
@@ -461,21 +461,21 @@ lakehouse = "Sales"          # created as a schema-enabled lakehouse if missing
 schema = "dbo"
 table = "sales_by_region"
 mode = "overwrite"           # or "append"
-v_order = false              # true: V-Order the table in Fabric after each run (Preview)
+v_order = false              # true: V-Order the table in Fabric after each run (uses capacity)
 ```
 
 Relative paths in a job resolve from the job file's folder.
 
-**V-Order (Preview).** Only Fabric writes V-Order, which Direct Lake and the SQL analytics endpoint read fastest, so a table written from this PC has none. With `v_order = true`, once the write has committed, the run queues Fabric's table maintenance job for the table. That job runs OPTIMIZE with V-Order and no VACUUM, so it removes no version a reader may still need. It uses the workspace's capacity, so the run checks the capacity first, as every Optimize does. A job runs unattended and can't accept a warning, so V-Order starts only when the capacity is known and fine. When the check is Blocked, has a warning, or the capacity isn't known (never read, unreadable or stale), no V-Order starts, and `v_order_error` says why. Then run Optimize on the table from X-ray, which shows the capacity and asks first. The run's history has the job's id as `v_order_job`. If the job can't be queued (for example, the capacity is paused), the run still succeeds, because the rows are written, and `v_order_error` says why. The Monitor page shows it beside the run. Metadata projects have the same step for every table an environment's run writes: **Optimize every table a run writes, right after the run** on the project's Health page. That step also runs VACUUM. This hasn't been run against a live tenant yet.
+**V-Order.** Only Fabric writes V-Order, which Direct Lake and the SQL analytics endpoint read fastest, so a table written from this PC has none. With `v_order = true`, once the write has committed, the run queues Fabric's table maintenance job for the table. That job runs OPTIMIZE with V-Order and no VACUUM, so it removes no version a reader may still need. It uses the workspace's capacity, so the run checks the capacity first, as every Optimize does. A job runs unattended and can't accept a warning, so V-Order starts only when the capacity is known and fine. When the check is Blocked, has a warning, or the capacity isn't known (never read, unreadable or stale), no V-Order starts, and `v_order_error` says why. Then run Optimize on the table from X-ray, which shows the capacity and asks first. The run's history has the job's id as `v_order_job`. If the job can't be queued (for example, the capacity is paused), the run still succeeds, because the rows are written, and `v_order_error` says why. The Monitor page shows it beside the run. Metadata projects have the same step for every table an environment's run writes: **Optimize every table a run writes, right after the run** on the project's Health page. That step also runs VACUUM. This hasn't been run against a live tenant yet.
 
 ## Limits in this version
 
-- OneLake doesn't report who wrote a request file, so the agent can't record the writer. It can check the pipeline run a request names ([Which pipeline asked](#which-pipeline-asked-preview)). That `@pipeline().Pipeline` and `@pipeline().RunId` are the item id and job instance id the Fabric API takes is still to confirm on a tenant.
-- One agent per queue. Two agents on different machines each keep their own queue. Table leases still stop them writing the same table at once, but nothing stops both from running the same schedule, unless it is a [shared schedule](#shared-schedules-preview) (Preview, untested on a tenant). Otherwise, give each environment's schedules to one agent. A local environment's control folder takes one running agent: a second agent pointed at it is refused at start and names the one holding it ([runbook](agent-runbook.md#another-agent-is-using-the-control-folder)).
+- OneLake doesn't report who wrote a request file, so the agent can't record the writer. It can check the pipeline run a request names ([Which pipeline asked](#which-pipeline-asked)). That `@pipeline().Pipeline` and `@pipeline().RunId` are the item id and job instance id the Fabric API takes is still to confirm on a tenant.
+- One agent per queue. Two agents on different machines each keep their own queue. Table leases still stop them writing the same table at once, but nothing stops both from running the same schedule, unless it is a [shared schedule](#shared-schedules) (Preview, untested on a tenant). Otherwise, give each environment's schedules to one agent. A local environment's control folder takes one running agent: a second agent pointed at it is refused at start and names the one holding it ([runbook](agent-runbook.md#another-agent-is-using-the-control-folder)).
 - Runs in Fabric don't take write leases. Their writes are still safe (each commits against the version it read and merges again on a conflict), but a busy table means retries instead of waiting in turn. The desktop app's metadata runs, notebook writes and job publishes do take them (see Safe concurrent writes).
 - An agent older than the desktop app's table leases takes only its `LH_Meta` lease, so it doesn't wait for a notebook writing the same table. Update agents with the app.
 - Notebooks and job files don't run in the agent yet; it runs metadata environments.
 - Agent environments run on the machine, whatever their **Runs on** setting in the app.
 - Lease expiry uses the holder's clock. Keep agent and PC clocks in sync (NTP; Windows does it by default). A notebook's or job's table lease lasts 60 seconds and is renewed every 20, so two machines whose clocks differ by more than about 40 seconds can take over each other's live lease. Each lease request gives up after a ninth of the lease's length, so a hung renewal is retried, or reported lost, before the lease runs out.
-- Incidents (Preview) cover metadata tables and agents only. The app shows them in Monitor > KratosForge > Operations > Incidents ([user guide](user-guide.md#incidents-preview)). The app leaves an environment to the agent while a running agent checks its incidents; when no agent does, the app checks it while open and posts to its own webhook. Quiet hours use the agent machine's clock, and routes are set per agent: two agents with different routes post the same incident to different channels.
+- Incidents cover metadata tables and agents only. The app shows them in Monitor > KratosForge > Operations > Incidents ([user guide](user-guide.md#incidents)). The app leaves an environment to the agent while a running agent checks its incidents; when no agent does, the app checks it while open and posts to its own webhook. Quiet hours use the agent machine's clock, and routes are set per agent: two agents with different routes post the same incident to different channels.
 - The agent doesn't update itself. Install a new version with `pip install` and restart the service.

@@ -2843,10 +2843,10 @@ test("a refused choice says why under the select and links the reader matrix", a
   assert.strictEqual(d.text(note.kids[0]), refusal);
   const link = d.find(note, (n) => n.tag === "a");
   assert.strictEqual(link.kids[0], "See the reader matrix");
-  assert.strictEqual(link.attrs.href, "delta-reader-matrix.md#each-tables-own-choice-preview");
+  assert.strictEqual(link.attrs.href, "delta-reader-matrix.md#each-tables-own-choice");
   assert.strictEqual(d.select.value, "", "the select goes back to what is saved");
   const doc = fs.readFileSync(path.join(__dirname, "..", "..", "docs", "delta-reader-matrix.md"), "utf8");
-  assert.match(doc, /\n## Each table's own choice \(Preview\)\n/, "the link's section exists");
+  assert.match(doc, /\n## Each table's own choice\n/, "the link's section exists");
 });
 
 test("a dialog's onClose runs exactly once, also when another dialog replaces it", () => {
@@ -3610,13 +3610,13 @@ test("the notebook editor wires breakpoints and the debugger through debugging.j
 // Workloads and Agents, linked to their own section of the guide.
 test("Queue, Incidents and Run as say how they work beside the list", () => {
   const guide = fs.readFileSync(path.join(ui, "..", "..", "docs", "user-guide.md"), "utf8");
-  for (const [file, fn, id, anchor] of [["queue.js", "queuePanel", "monitor.queue", "queue-preview"],
-    ["incidents.js", "incidentsPanel", "monitor.incidents", "incidents-preview"], ["runas.js", "runAsPanel", "monitor.runas", "run-as-preview"]]) {
+  for (const [file, fn, id, anchor] of [["queue.js", "queuePanel", "monitor.queue", "queue"],
+    ["incidents.js", "incidentsPanel", "monitor.incidents", "incidents"], ["runas.js", "runAsPanel", "monitor.runas", "run-as"]]) {
     const src = fs.readFileSync(path.join(ui, file), "utf8");
     const body = new RegExp(`function ${fn}\\(\\) \\{[\\s\\S]*?\\n\\}\\n`).exec(src)[0];
     assert.match(body, new RegExp(`withHowItWorks\\(box, howItWorks\\("${id.replace(".", "\\.")}"`), file);
     for (const part of ["reads:", "changes:", "results:", `anchor: "${anchor}"`]) assert.ok(body.includes(part), `${file} ${part}`);
-    const heading = { "queue-preview": "### Queue (Preview)", "incidents-preview": "### Incidents (Preview)", "run-as-preview": "### Run as (Preview)" }[anchor];
+    const heading = { "queue": "### Queue", "incidents": "### Incidents", "run-as": "### Run as" }[anchor];
     assert.ok(guide.includes(heading), heading);
   }
   const inc = fs.readFileSync(path.join(ui, "incidents.js"), "utf8");
@@ -5012,7 +5012,7 @@ test("the notebook Runs panel labels each run and offers Refresh status only for
   assert.match(audit, /\bnotebook_runs\b/);
   // How this works names the one write, and no other panel stays open beside it.
   assert.match(src, /saves the answer in fabric_runs\.jsonl on this PC/);
-  assert.match(src, /anchor: "notebook-runs-preview"/);
+  assert.match(src, /anchor: "notebook-runs"/);
   for (const f of ["prove.js", "validate.js"]) assert.match(fs.readFileSync(path.join(ui, f), "utf8"), /if \(nb\.runs\?\.open\) nb\.runs\.open = false;/);
 });
 
@@ -5505,7 +5505,7 @@ test("Python cells get go to definition, find references and rename", () => {
 // Notebook utilities: notebookutils.lakehouse reads on this PC; changes stay in Fabric.
 test("notebookutils.lakehouse and isValidToken are documented", () => {
   const docs = fs.readFileSync(path.join(ui, "..", "..", "docs", "notebooks.md"), "utf8");
-  assert.match(docs, /\| `lakehouse` \(Preview\) \| `get`, `getWithProperties`, `list` and `listTables`, read from Fabric as you/);
+  assert.match(docs, /\| `lakehouse` \| `get`, `getWithProperties`, `list` and `listTables`, read from Fabric as you/);
   assert.match(docs, /`create`, `update` and `delete` run in Fabric only/);
   assert.match(docs, /`loadTable` loads a CSV or Parquet file, or a folder of them/);
   assert.match(docs, /`isValidToken` says whether a token hasn't expired yet/);
@@ -5514,14 +5514,14 @@ test("notebookutils.lakehouse and isValidToken are documented", () => {
 // Notebook utilities: notebookutils.notebook reads Fabric notebook items; changes go through Publish.
 test("notebookutils.notebook item reads are documented", () => {
   const docs = fs.readFileSync(path.join(ui, "..", "..", "docs", "notebooks.md"), "utf8");
-  assert.match(docs, /\| `notebook` items \(Preview\) \| `get`, `list` and `getDefinition` read Fabric notebook items as you/);
+  assert.match(docs, /\| `notebook` items \| `get`, `list` and `getDefinition` read Fabric notebook items as you/);
   assert.match(docs, /use \*\*Publish to Fabric\*\*, which shows what it replaces first/);
 });
 
-// notebookutils rows that read Fabric live are marked Preview until they run on a tenant.
-test("notebookutils docs mark the live Fabric reads Preview", () => {
+// notebookutils rows that read Fabric live say so until they run on a tenant.
+test("notebookutils docs name the live Fabric reads", () => {
   const docs = fs.readFileSync(path.join(__dirname, "..", "..", "docs", "notebooks.md"), "utf8");
-  assert.match(docs, /Rows marked Preview read Fabric live as you and haven't been run on a tenant yet\./);
+  assert.match(docs, /The `lakehouse`, `notebook` items and `udf` rows read Fabric live as you and haven't been run on a tenant yet\./);
 });
 
 // notebookutils.variableLibrary reads any library from the attached lakehouse's workspace, read only.
@@ -5607,7 +5607,7 @@ test("variables filter on name or type and sort by name, type or memory with unk
 test("the magics page documents %pip installing into the notebook's environment", () => {
   const doc = fs.readFileSync(path.join(__dirname, "..", "..", "docs", "notebook-magics.md"), "utf8");
   assert.match(doc, /## Installing packages with %pip/);
-  assert.match(doc, /\(notebooks\.md#notebook-environments-preview\)/);
+  assert.match(doc, /\(notebooks\.md#notebook-environments\)/);
 });
 
 // Notebook %autoreload: the magics page documents autoreload and %aimport.
@@ -5720,9 +5720,9 @@ test("a widget after a restart asks for its cell again, and a busy kernel's refu
 });
 
 // notebookutils.udf.getFunctions lists a User data functions item; calls run in Fabric.
-test("notebook docs describe udf.getFunctions as read only, Preview", () => {
+test("notebook docs describe udf.getFunctions as read only", () => {
   const doc = fs.readFileSync(path.join(__dirname, "..", "..", "docs", "notebooks.md"), "utf8");
-  assert.match(doc, /\| `udf` \(Preview\) \| `getFunctions\(name, workspaceId\)` reads a User data functions item as you/);
+  assert.match(doc, /\| `udf` \| `getFunctions\(name, workspaceId\)` reads a User data functions item as you/);
   assert.match(doc, /Calling a function runs it in Fabric on its workspace's capacity, so on this PC the call says so instead/);
 });
 

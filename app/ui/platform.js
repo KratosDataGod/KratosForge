@@ -1285,7 +1285,7 @@ async function renderDataProducts() {
       reads: "Every team's published data products, their ports and readers, and the semantic models and reports grouped under each (catalog.product_item, with the endorsement the last tenant scan read in catalog.endorsement), from the platform's catalog (SQL_Platform in Fabric, or the file on this PC), each product's status in each environment as its own team last reported it (catalog.product_status), and, for the products you own, which grants are due for their access review. It reads when the tab opens and when you press Refresh.",
       changes: "Link writes a link file in your open metadata project on this PC and records your project as a reader in the platform's catalog. Request access adds a request to the platform's catalog for the product's owner, and Ask for data adds one for the domain's or product's owners. None of them touches the product's tables in OneLake, and nothing else here writes.",
       results: "The product's owner sees your request on Data mesh > Requests and decides it, and sees your project among the product's readers. A link shows on Project > Products and links > Links.",
-      anchor: "data-products-preview",
+      anchor: "data-products",
     }))));
   const [out, reviews] = await Promise.all([platformCall("platform_products", {}, "Could not read the catalog"),
     previewShown() ? rpc("platform_access_reviews", {}).catch(() => null) : null]);
@@ -1466,7 +1466,7 @@ async function renderProductTrust(p) {
       reads: "The product's promise to readers as the catalog keeps it and, for your open project's own product, its open incidents in Monitor > Incidents. The product's endorsement as the last tenant scan read it, and its semantic models and reports (catalog.product_item), from the platform's catalog; its tables are its ports. Add a model and Add a report list your workspaces and their items from Fabric, read only. Scan now reads Fabric's admin tenant scan (Power BI) of the workspaces the platform's published products live in, as you: only a Fabric administrator can.",
       changes: "Scan now writes what the scan read to catalog.endorsement in the platform's catalog. Take access away deletes that project's row in catalog.grant; links it already made stay. Ask for a change adds a request to catalog.request for the product's owner. Still needed records your confirmation in catalog.grant_review. Follow adds you to catalog.follow (Following takes you off). Add a model or Add a report writes one row to catalog.product_item (the item's id, type, workspace id and display name) and an add product item entry to catalog.audit; Remove deletes that row and logs remove product item there. Nothing changes in Fabric: KratosForge can't set endorsement.",
       results: "Everyone who opens this product sees the last scan's badge and when it was read. Each scan, model or report added or removed, and access taken away is in the platform's audit log. The product's badge here and on the products list is its semantic model's endorsement when it has one. When a promote to Prod deprecates the product, changes its version or changes a port's columns, its followers and the people who linked a project to it are named in a Teams notice that says what changed.",
-      anchor: "endorsement-preview",
+      anchor: "endorsement",
     }))));
   const here = () => productsHere() && pp.open === p;
   // The product's badge is its semantic model's endorsement when it has one; otherwise its lakehouses'.

@@ -169,7 +169,7 @@ function whMonitorView(ref, actions) {
   const s = m.status;
   const head = h("div", { class: "wh-mon-head" }, h("b", {}, "Monitoring"), previewTag(), h("span", { class: "spacer" }),
     btn("Refresh", "sync", () => { m.status = null; whMonitorLoad(ref); }, "tool outline small", { disabled: m.loading || null }),
-    learnMore("warehouse-monitoring-preview"));
+    learnMore("warehouse-monitoring"));
   // Running now reads the warehouse itself (PB-150), so it works with or without workspace monitoring.
   if (m.view === "running") return h("div", { class: "wh-mon" }, head, whRunViews(ref), whRunPanel(ref, actions));
   if (m.loading && !s) return h("div", { class: "wh-mon" }, head, h("p", { class: "muted-text wh-note" }, "Looking for workspace monitoring…"));

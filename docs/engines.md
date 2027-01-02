@@ -1,9 +1,9 @@
-# Engines and connection profiles (Preview)
+# Engines and connection profiles
 
 KratosForge is growing from "this PC or Fabric" into one place to develop for Microsoft Fabric,
 Azure Databricks and Snowflake, alone or together. This page describes the two foundations that work is built on, what
 they can do today, and what is planned. With Preview features shown, a notebook picks its engine
-from the [engine picker](#engine-picker-preview); connection profiles have no screen of their own
+from the [engine picker](#engine-picker); connection profiles have no screen of their own
 yet, and a Databricks connection comes from a saved profile or the Databricks CLI.
 
 - An **engine** is what runs a notebook cell: Python on this PC, DuckDB, SQLite and Polars, and,
@@ -83,7 +83,7 @@ for each item in that list and fails when the list and the code differ (#1666). 
 function, with common operators and statements, and whether each runs, differs, is refused or fails
 here, kept current by CI.
 
-## Snowflake SQL on this PC (Preview)
+## Snowflake SQL on this PC
 
 The DuckDB engine runs Snowflake SQL translated, so Snowflake queries can be tried on this PC without
 a Snowflake account or a running warehouse. No screen can pick Snowflake SQL yet: this is the engine
@@ -307,7 +307,7 @@ Of 737 checks on commonly used Snowflake functions, against the values Snowflake
 
 These 720 checks answer as Snowflake documents: `IFF`, `NVL`, `NVL2 (NULL)`, `NVL2 (value)`, `IFNULL`, `NULLIF`, `ZEROIFNULL`, `NULLIFZERO`, `DIV0`, `DIV0NULL`, `DECODE`, `DECODE (NULL matches NULL)`, `EQUAL_NULL`, `COALESCE`, `GREATEST`, `GREATEST (any NULL)`, `LEAST (any NULL)`, `CONCAT (any NULL)`, `|| (NULL)`, `CONCAT_WS (any NULL)`, `SPLIT_PART`, `SPLIT_PART (negative part)`, `SPLIT_PART (part 0)`, `SPLIT`, `STRTOK`, `REGEXP_SUBSTR`, `REGEXP_COUNT`, `REGEXP_REPLACE (every match)`, `REGEXP_LIKE (whole string)`, `RLIKE (whole string)`, `LEFT`, `RIGHT`, `LENGTH`, `LEN`, `UPPER`, `INITCAP`, `TRIM`, `LTRIM (characters)`, `LPAD`, `REPLACE`, `REVERSE`, `REPEAT`, `SPACE`, `INSERT`, `CONTAINS`, `STARTSWITH`, `ENDSWITH`, `POSITION`, `CHARINDEX`, `SUBSTR`, `TRANSLATE`, `ASCII`, `CHR`, `EDITDISTANCE`, `SOUNDEX`, `SOUNDEX (same code for similar names)`, `SOUNDEX (adjacent same codes)`, `SOUNDEX (first letter's code)`, `SOUNDEX (H between same codes)`, `SOUNDEX (padded with zeros)`, `TIME`, `TIME (fraction)`, `TIMESTAMPADD (years)`, `TIMESTAMPADD (hours on a date)`, `TIMESTAMPADD (month end)`, `TIMESTAMPADD (hours on a time)`, `SOUNDEX_P123 (docs example)`, `SOUNDEX_P123 (same first two codes)`, `OCTET_LENGTH`, `OCTET_LENGTH (two-byte letter)`, `OCTET_LENGTH (binary)`, `TRY_BASE64_DECODE_STRING`, `TRY_BASE64_DECODE_STRING (garbage)`, `TRY_BASE64_DECODE_BINARY`, `TRY_HEX_DECODE_STRING`, `TRY_HEX_DECODE_STRING (garbage)`, `TRY_HEX_DECODE_BINARY`, `MD5_NUMBER_LOWER64`, `MD5_NUMBER_UPPER64`, `WIDTH_BUCKET (docs example)`, `WIDTH_BUCKET (below min)`, `WIDTH_BUCKET (at max)`, `WIDTH_BUCKET (NULL)`, `MD5`, `SHA2 (256 by default)`, `ABS`, `CEIL`, `FLOOR`, `ROUND (half away from zero)`, `ROUND (negative half)`, `TRUNC`, `MOD (negative dividend)`, `% (modulo)`, `SQUARE`, `SQRT`, `POWER`, `SIGN`, `BITAND`, `/ (by zero)`, `/ (by a zero column)`, `TO_NUMBER (scale 0)`, `TRY_TO_NUMBER`, `TRY_CAST`, `TO_VARCHAR`, `TO_BOOLEAN`, `TO_DATE`, `TO_DATE (format)`, `TO_TIME`, `DATE_FROM_PARTS`, `DATE_TRUNC (DATE)`, `DATEADD (DATE, month end)`, `ADD_MONTHS (month end)`, `LAST_DAY`, `DATEDIFF (day)`, `DATEDIFF (month boundary)`, `TIMESTAMPDIFF (hour)`, `TIMEADD`, `TIME_SLICE`, `DAYOFWEEK (Sunday is 0)`, `YEAR`, `HOUR`, `DATE_PART`, `MONTHNAME`, `DAYNAME`, `PARSE_JSON path`, `PARSE_JSON path (cast to a string)`, `PARSE_JSON path (a number cast to a string)`, `TO_VARCHAR (a JSON string)`, `PARSE_JSON path (brackets cast to a string)`, `TO_VARCHAR (a JSON null)`, `PARSE_JSON path ([1] on a stored array)`, `ARRAY_CONSTRUCT ([i] with an index column)`, `ARRAY_SIZE`, `ARRAY_CONTAINS`, `ARRAY_TO_STRING`, `ARRAY_SLICE`, `ARRAY_CAT`, `OBJECT_KEYS`, `OBJECT_CONSTRUCT (constant)`, `OBJECT_DELETE`, `OBJECT_DELETE (nested path)`, `OBJECT_PICK`, `OBJECT_PICK (array of keys)`, `OBJECT_INSERT (docs example)`, `OBJECT_INSERT (update)`, `OBJECT_INSERT (existing key)`, `OBJECT_AGG (docs example)`, `TO_OBJECT`, `TO_OBJECT (JSON null)`, `ARRAYS_TO_OBJECT`, `ARRAYS_TO_OBJECT (NULL key)`, `ARRAYS_TO_OBJECT (NULL value)`, `ARRAY_EXCEPT`, `ARRAY_EXCEPT (copies)`, `ARRAY_EXCEPT (NULLs)`, `ARRAY_EXCEPT (NULL argument)`, `ARRAY_INTERSECTION`, `ARRAY_INTERSECTION (NULLs)`, `ARRAY_INTERSECTION (objects in another order)`, `FILTER`, `FILTER (objects)`, `REDUCE`, `REDUCE (plus 10)`, `REDUCE (squares)`, `REDUCE (skip NULL)`, `REDUCE (text)`, `REDUCE (IFF)`, `REDUCE (column)`, `REDUCE (empty)`, `REDUCE (NULL)`, `TRANSFORM`, `TRANSFORM (objects)`, `MAP_CAT`, `MAP_CAT (the second map wins)`, `IS_NULL_VALUE`, `IS_NULL_VALUE (vartab)`, `IS_BOOLEAN (vartab)`, `IS_INTEGER (vartab)`, `IS_DOUBLE (vartab)`, `IS_REAL (vartab)`, `IS_VARCHAR (vartab)`, `IS_CHAR (vartab)`, `IS_ARRAY (vartab)`, `IS_OBJECT (vartab)`, `IS_DECIMAL (PARSE_JSON with an exponent)`, `IS_DECIMAL (PARSE_JSON with a fraction)`, `IS_DECIMAL`, `IS_DECIMAL (a DOUBLE)`, `IS_DECIMAL (an integer)`, `IS_INTEGER (a DECIMAL)`, `IS_INTEGER (a DOUBLE)`, `IS_DOUBLE (a BOOLEAN)`, `IS_DOUBLE (a DECIMAL)`, `IS_REAL`, `IS_DATE`, `IS_DATE_VALUE`, `IS_TIME`, `IS_TIMESTAMP_NTZ`, `IS_BINARY`, `AS_REAL (vartab)`, `AS_DOUBLE`, `AS_ARRAY`, `AS_BOOLEAN`, `AS_CHAR`, `AS_VARCHAR`, `AS_VARCHAR (not a string)`, `AS_DECIMAL`, `AS_NUMBER`, `AS_DECIMAL (a DOUBLE)`, `AS_INTEGER`, `AS_INTEGER (a DECIMAL)`, `AS_OBJECT`, `AS_OBJECT (an array)`, `AS_INTEGER (of an AS_OBJECT path)`, `IS_INTEGER (of AS_INTEGER)`, `AS_DATE`, `AS_TIME`, `AS_TIMESTAMP_NTZ`, `AS_BINARY`, `TYPEOF`, `TYPEOF (JSON null)`, `TYPEOF (SQL NULL)`, `TYPEOF (BOOLEAN)`, `TYPEOF (INTEGER)`, `TYPEOF (DECIMAL)`, `TYPEOF (DOUBLE)`, `TYPEOF (VARCHAR)`, `TYPEOF (ARRAY)`, `TYPEOF (OBJECT)`, `TYPEOF (VARCHAR cast to VARIANT)`, `TYPEOF (TIMESTAMP cast to VARIANT)`, `TYPEOF (path to an exponent)`, `TYPEOF (path to a fraction)`, `TYPEOF (TIMESTAMP_TZ)`, `TYPEOF (TIMESTAMP_LTZ)`, `TYPEOF (TIMESTAMP_NTZ)`, `TYPEOF (DATE)`, `LISTAGG`, `ARRAY_AGG`, `COUNT_IF`, `MEDIAN`, `BOOLOR_AGG`, `ANY_VALUE`, `GROUPING (grouping sets, docs example)`, `GROUPING (rollup, docs example)`, `GROUPING_ID (docs example)`, `APPROX_COUNT_DISTINCT`, `HLL`, `HLL (DISTINCT has no effect)`, `BITMAP_BUCKET_NUMBER`, `BITMAP_BUCKET_NUMBER (last of bucket 1)`, `BITMAP_BUCKET_NUMBER (first of bucket 2)`, `BITMAP_BIT_POSITION`, `BITMAP_BIT_POSITION (last of bucket 1)`, `BITMAP_BIT_POSITION (first of bucket 2)`, `STDDEV_SAMP`, `RATIO_TO_REPORT`, `RATIO_TO_REPORT (docs example)`, `RATIO_TO_REPORT (null value)`, `RATIO_TO_REPORT (sum is 0)`, `RATIO_TO_REPORT (by partition)`, `HAVERSINE`, `HAVERSINE (docs example)`, `LATERAL FLATTEN (docs example)`, `LATERAL FLATTEN (PATH, docs example)`, `LATERAL FLATTEN (empty array, docs example)`, `LATERAL FLATTEN (OUTER, docs example)`, `LATERAL FLATTEN (nested, docs example)`, `CONDITIONAL_CHANGE_EVENT (docs example)`, `CONDITIONAL_CHANGE_EVENT (of a condition)`, `CONDITIONAL_CHANGE_EVENT (power changes)`, `CONDITIONAL_TRUE_EVENT (docs example)`, `CONDITIONAL_TRUE_EVENT (of a condition)`, `CONDITIONAL_TRUE_EVENT (of LAG)`, `INTERPOLATE_FFILL (docs example)`, `INTERPOLATE_BFILL (docs example)`, `INTERPOLATE_LINEAR (between two values)`, `BIT_LENGTH`, `BIT_LENGTH (two-byte character)`, `RPAD`, `RPAD (cut to length)`, `RPAD (two-character pad)`, `RTRIM`, `RTRIM (spaces)`, `RTRIM (characters)`, `RTRIMMED_LENGTH`, `STRTOK_TO_ARRAY`, `STRTOK_TO_ARRAY (two delimiters)`, `UNICODE`, `UNICODE (snowflake)`, `UNICODE (first character)`, `UNICODE (empty)`, `LOWER`, `LOWER (accents)`, `LOWER (Cyrillic)`, `SUBSTRING`, `SUBSTRING (to the end)`, `BASE64_ENCODE`, `BASE64_ENCODE (HELLO)`, `BASE64_DECODE_STRING`, `HEX_ENCODE`, `HEX_ENCODE (lower case)`, `HEX_DECODE_STRING`, `HEX_DECODE_STRING (lower case)`, `TIME_FROM_PARTS`, `TIME_FROM_PARTS (seconds over 59)`, `TIMESTAMP_FROM_PARTS`, `TIMESTAMP_NTZ_FROM_PARTS`, `EXTRACT`, `QUARTER`, `MONTH`, `DAY`, `DAYOFMONTH`, `DAYOFYEAR`, `WEEK`, `WEEKISO`, `WEEKOFYEAR`, `YEAROFWEEK`, `YEAROFWEEKISO`, `DAYOFWEEKISO`, `MINUTE`, `SECOND`, `MONTHS_BETWEEN`, `MONTHS_BETWEEN (month ends)`, `MONTHS_BETWEEN (backwards)`, `TIMEDIFF`, `TIMEDIFF (months)`, `DATE`, `DATE (format)`, `DATE (month first)`, `TO_TIMESTAMP (milliseconds)`, `TO_TIMESTAMP (seconds as text)`, `TO_TIMESTAMP_NTZ`, `TO_TIMESTAMP_NTZ (seconds)`, `BOOLAND`, `BOOLAND (zero and NULL)`, `BOOLAND (NULL)`, `BOOLAND (rounded to zero)`, `BOOLNOT`, `BOOLNOT (non-zero)`, `BOOLNOT (rounded to zero)`, `BOOLOR`, `BOOLOR (non-zero and NULL)`, `BOOLOR (NULL)`, `BOOLOR (rounded to zero)`, `BOOLXOR`, `BOOLXOR (both true)`, `BOOLXOR (NULL)`, `BOOLXOR (rounded to zero)`, `GREATEST_IGNORE_NULLS`, `GREATEST_IGNORE_NULLS (float)`, `LEAST_IGNORE_NULLS`, `LEAST_IGNORE_NULLS (float)`, `MAX_BY`, `MAX_BY (top 3)`, `MIN_BY`, `MIN_BY (bottom 3)`, `MODE`, `MODE (NULL)`, `PERCENTILE_CONT`, `PERCENTILE_CONT (four values)`, `PERCENTILE_DISC`, `PERCENTILE_DISC (five values)`, `BITAND_AGG`, `BITAND_AGG (decimals)`, `BITOR_AGG`, `BITOR_AGG (decimals)`, `BITXOR_AGG`, `BITXOR_AGG (decimals)`, `BOOLAND_AGG`, `BOOLAND_AGG (all true)`, `BOOLXOR_AGG`, `BOOLXOR_AGG (two true)`, `KURTOSIS`, `KURTOSIS (k)`, `REGR_AVGX`, `REGR_SLOPE`, `REGR_INTERCEPT`, `REGR_R2`, `CORR`, `COVAR_POP`, `COVAR_SAMP`, `VAR_POP`, `VAR_POP (one value)`, `VAR_SAMP`, `VAR_SAMP (one value)`, `STDDEV`, `AVG`, `AVG (decimals)`, `BITNOT`, `BITNOT (large)`, `BITOR`, `BITXOR`, `BITSHIFTLEFT`, `BITSHIFTRIGHT`, `GETBIT`, `GETBIT (zero bit)`, `GETBIT (high bit)`, `MD5_HEX`, `SHA1`, `SHA1_HEX`, `SHA2_HEX`, `CBRT`, `CBRT (negative)`, `FACTORIAL`, `FACTORIAL (0)`, `FACTORIAL (10)`, `LOG`, `LOG (fraction)`, `LOG (base 10)`, `LN`, `LN (1)`, `COT`, `ATAN2`, `DEGREES`, `DEGREES (1)`, `TRY_TO_BOOLEAN`, `TRY_TO_BOOLEAN (not valid)`, `TO_DECIMAL`, `TO_DECIMAL (scale)`, `TO_NUMERIC`, `TO_NUMERIC (scale)`, `TRY_TO_DATE`, `TRY_TO_DATE (not a date)`, `TRY_TO_DATE (format)`, `TRY_TO_DATE (other format)`, `TO_DOUBLE`, `TO_DOUBLE (decimal)`, `CHAR`, `CHAR (snowflake)`, `COUNT`, `COUNT (star)`, `COUNT (distinct)`, `MIN`, `MAX`, `SUM`, `VARIANCE`, `REGR_COUNT`, `REGR_AVGY`, `REGR_SXX`, `REGR_SXY`, `REGR_SYY`, `EXP`, `EXP (of LN)`, `POW`, `POW (fraction)`, `POW (negative)`, `ACOS`, `ACOS (1)`, `ASIN`, `ATAN`, `SIN`, `SIN (90 degrees)`, `COS`, `COS (0)`, `TAN`, `SINH`, `COSH`, `TANH`, `ASINH`, `ACOSH`, `ATANH`, `RADIANS`, `RADIANS (720)`, `PI`, `TRUNCATE`, `TRUNCATE (scale)`, `TRUNCATE (negative scale)`, `RANK`, `PERCENT_RANK`, `CUME_DIST`, `NTILE`, `NTILE (more buckets than rows)`, `NTILE (partition)`, `DENSE_RANK`, `LAG`, `LAG (default)`, `NTH_VALUE`, `MD5_BINARY`, `SHA1_BINARY`, `SHA2_BINARY`, `HEX_DECODE_BINARY`, `TO_BINARY`, `ARRAY_MAX`, `ARRAY_MIN`, `ARRAY_REMOVE`, `PARSE_URL`, `PARSE_URL (port, path, query)`, `PARSE_URL (mailto)`, `PARSE_URL (empty path)`, `PARSE_URL (NULL)`, `PARSE_URL (WHERE port)`, `PARSE_URL (WHERE host)`, `PARSE_URL (no scheme)`, `PARSE_URL (permissive)`, `PARSE_IP`, `PARSE_IP (second row)`, `PARSE_IP (IPv6)`, `PARSE_IP (IPv4 lookup)`, `PARSE_IP (IPv6 lookup)`, `PARSE_IP (no mask)`, `PARSE_IP (permissive)`, `PARSE_IP (NULL)`, `DECOMPRESS_BINARY`, `DECOMPRESS_STRING`, `DECOMPRESS_STRING (method case, level)`, `DECOMPRESS_BINARY (NULL)`, `< (VARIANT numbers)`, `= (VARIANT 10 and 10.0)`, `BETWEEN (VARIANT)`, `MAX (VARIANT)`, `MIN (VARIANT)`, `GREATEST (VARIANT)`, `LEAST (VARIANT)`, `ARRAY_UNION_AGG`, `ARRAY_UNION_AGG (values)`, `ARRAY_UNION_AGG (NULLs)`, `ARRAY_UNION_AGG (none)`, `ARRAY_UNION_AGG (text)`, `ARRAY_UNION_AGG (window)`, `MAP_INSERT`, `MAP_INSERT (update)`, `MAP_INSERT (update adds)`, `MAP_INSERT (NULL key)`, `MAP_INSERT (key there)`, `MAP_SIZE`, `MAP_CONTAINS_KEY`, `MAP_DELETE`, `VARIANCE_SAMP`, `VARIANCE_SAMP (one row)`, `VARIANCE_POP`, `VARIANCE_POP (one row)`, `FIRST_VALUE (IGNORE NULLS)`, `FIRST_VALUE (RESPECT NULLS)`, `LAST_VALUE`, `LEAD`, `LEAD (IGNORE NULLS)`, `ROW_NUMBER`, `REGR_VALX`, `REGR_VALX (NULL y)`, `REGR_VALY`, `REGR_VALY (NULL x)`, `BETWEEN (decimal)`, `BETWEEN (text)`, `CASE`, `CASE (no ELSE)`, `LIKE`, `LIKE (NOT LIKE '')`, `LIKE (ESCAPE)`, `ILIKE`, `ILIKE (ESCAPE)`, `LIKE ANY`, `LIKE ALL`, `ILIKE ANY`, `REGEXP`, `REGEXP (whole string)`, `IS DISTINCT FROM`, `:: (to a decimal)`, `CAST`, `CAST (number to integer)`, `QUALIFY`, `PIVOT`, `PIVOT (a missing cell)`, `UNPIVOT`, `UNPIVOT (row count)`, `UNPIVOT (INCLUDE NULLS)`, `GENERATOR`, `SEQ4`, `UNIFORM`, `WITH (RECURSIVE)`, `VALUES ($1, $2)`, `VALUES ($1 summed)`, `UNION ALL (BY NAME)`, `MERGE`, `MERGE (values)`, `UPDATE`, `UPDATE FROM`, `DELETE`, `DELETE USING`, `TRUNCATE TABLE`, `MERGE (UPDATE SET target.column)`, `MERGE (NOT MATCHED, source duplicates)`, `MERGE (NOT MATCHED AND)`, `CREATE SEQUENCE`, `CREATE TABLE (stored names)`, `CREATE TEMPORARY TABLE (stored names)`, `CREATE VIEW (stored names)`, `CREATE SCHEMA (stored name)`, `ALTER TABLE ADD COLUMN (stored name)`, `ALTER TABLE RENAME (stored name)`, `CREATE TABLE AS (column list)`, `CREATE TRANSIENT TABLE`, `AUTOINCREMENT`, `PRIMARY KEY (not enforced)`, `START TRANSACTION`, `BEGIN (COMMIT)`, `ALTER TABLE RENAME (column and table)`, `ARRAY_APPEND`, `ARRAY_APPEND (ARRAY column)`, `ARRAY_APPEND (element types)`, `ARRAY_COMPACT`, `ARRAY_INSERT (docs example)`, `ARRAY_INSERT (negative position, docs example)`, `ARRAY_PREPEND (docs example)`, `ARRAY_CONSTRUCT_COMPACT (docs example)`, `ARRAY_DISTINCT`, `ARRAY_DISTINCT (NULL)`, `ARRAY_FLATTEN`, `ARRAY_FLATTEN (a NULL element)`, `ARRAY_FLATTEN (a NULL inside)`, `ARRAY_GENERATE_RANGE`, `ARRAY_GENERATE_RANGE (step)`, `ARRAY_GENERATE_RANGE (negative step)`, `ARRAY_POSITION`, `ARRAY_POSITION (first)`, `ARRAY_POSITION (missing)`, `ARRAY_REMOVE_AT`, `ARRAY_REMOVE_AT (from the end)`, `ARRAY_REMOVE_AT (past the end)`, `ARRAY_REVERSE`, `ARRAY_SORT`, `ARRAY_SORT (descending)`, `ARRAY_SORT (NULLs first)`, `UUID_STRING (named)`, `TO_JSON`, `PARSE_JSON`, `TO_ARRAY`, `OBJECT_CONSTRUCT_KEEP_NULL`, `GET`, `GET_IGNORE_CASE`, `GET_IGNORE_CASE (case)`, `GET_IGNORE_CASE (missing)`, `GET_PATH`, `STRIP_NULL_VALUE`, `STRIP_NULL_VALUE (a value)`, `BASE64_DECODE_BINARY`, `REGEXP_INSTR`, `REGEXP_INSTR (start)`, `REGEXP_INSTR (occurrence)`, `REGEXP_INSTR (after the match)`, `REGEXP_INSTR (no such occurrence)`, `REGEXP_INSTR (word boundary)`, `REGEXP_INSTR (POSIX class)`, `REGEXP_SUBSTR_ALL`, `REGEXP_SUBSTR_ALL (start)`, `REGEXP_SUBSTR_ALL (occurrence)`, `REGEXP_SUBSTR_ALL (i)`, `REGEXP_SUBSTR_ALL (group)`, `REGEXP_SUBSTR (group)`, `REGEXP_SUBSTR_ALL (no match)`, `REGEXP_EXTRACT_ALL`, `TO_TIMESTAMP_LTZ`, `TO_TIMESTAMP_LTZ (no offset)`, `TO_TIMESTAMP_LTZ (to TIME)`, `TRY_TO_TIMESTAMP_LTZ`, `TRY_TO_TIMESTAMP_LTZ (not a timestamp)`, `CURRENT_TIMESTAMP`, `CURRENT_TIMESTAMP (to TIME)`, `GETDATE`, `LOCALTIMESTAMP`, `SYSTIMESTAMP`, `CURRENT_DATE`, `CURRENT_TIME`, `LOCALTIME`, `SYSDATE`, `TIMESTAMP_LTZ_FROM_PARTS`, `TIMESTAMP_TZ_FROM_PARTS`, `CONVERT_TIMEZONE`, `CONVERT_TIMEZONE (to UTC)`, `TO_CHAR`, `TRY_TO_BINARY`, `TRY_TO_DECIMAL`, `TRY_TO_DECIMAL (scale)`, `TRY_TO_DECIMAL (out of range)`, `TRY_TO_DECIMAL (not a number)`, `TRY_TO_NUMERIC`, `TRY_TO_DOUBLE`, `TRY_TO_DOUBLE (not a number)`, `TRY_TO_TIME`, `TRY_TO_TIME (not a time)`, `INSERT (TIMESTAMP_LTZ column)`, `INSERT (TIMESTAMP_LTZ column, another session zone)`, `INSERT (TIMESTAMP_TZ column)`, `TO_TIMESTAMP_TZ`, `TO_TIMESTAMP_TZ (its instant)`, `TO_TIMESTAMP_TZ (format)`, `TO_TIMESTAMP_TZ (day first)`, `TRY_TO_TIMESTAMP_TZ`, `TRY_TO_TIMESTAMP_TZ (not a timestamp)`, `TRY_TO_TIMESTAMP`, `TRY_TO_TIMESTAMP (not a timestamp)`, `TO_TIMESTAMP (milliseconds in a string)`, `TO_TIMESTAMP (nanoseconds in a string)`, `TO_TIMESTAMP (scale)`, `ARRAYS_OVERLAP`, `ARRAYS_OVERLAP (none)`, `ARRAYS_OVERLAP (NULLs match)`, `ARRAYS_ZIP`, `ARRAYS_ZIP (NULL)`, `MAP_KEYS`, `MAP_PICK`, `MAP_ENTRIES`, `MAP_ENTRIES (NULL)`, `NEXT_DAY`, `PREVIOUS_DAY`, `INSERT INTO`, `INSERT INTO (SELECT)`, `TO_VARIANT`, `CHECK_JSON`, `TRY_PARSE_JSON`, `TRY_TO_TIMESTAMP_NTZ`, `TRY_TO_TIMESTAMP_NTZ (not a timestamp)`, `JSON_EXTRACT_PATH_TEXT`, `JSON_EXTRACT_PATH_TEXT (two levels)`, `JSON_EXTRACT_PATH_TEXT (array index)`, `ARRAY_UNIQUE_AGG`, `SAMPLE (ROW 0)`, `SAMPLE (TABLESAMPLE 100)`, `DROP TABLE`, `DROP TABLE (IF EXISTS)`.
 
-## Snowpark API compatibility check (Preview)
+## Snowpark API compatibility check
 
 KratosForge can read a Python cell that uses Snowpark and check each Snowpark call against the
 signatures of one pinned Snowpark Python version, **1.58.0**, without running the cell or reaching
@@ -334,7 +334,7 @@ now it is an engine call (`snowpark_api_check`).
   in a scratch environment of its own, never the app's: Snowpark isn't a dependency of KratosForge for
   this check.
 
-## Snowpark on this PC (Preview)
+## Snowpark on this PC
 
 Python cells that use Snowpark can run in Snowflake's own local testing framework, with no Snowflake
 account. Everything a cell does is **simulated by Snowflake's local testing framework**: tables live in
@@ -368,7 +368,7 @@ works here may still behave differently on Snowflake.
   Anything that opens a network connection fails, including asyncio on Windows, where
   `socket.socketpair()` connects over this PC's loopback address, so it is refused and an asyncio
   event loop can't start in the session. Use the
-  [API compatibility check](#snowpark-api-compatibility-check-preview) to see which calls need
+  [API compatibility check](#snowpark-api-compatibility-check) to see which calls need
   Snowflake's own servers.
 
 ### Snowpark runtime packages and licenses
@@ -415,7 +415,7 @@ tree come in even though a local session never connects to Snowflake.
 | urllib3 | 2.8.0 | MIT | botocore, requests |
 | wheel | 0.48.0 | MIT | snowflake-snowpark-python |
 
-## Databricks SQL warehouse (Preview)
+## Databricks SQL warehouse
 
 SQL cells can run on a Databricks SQL warehouse in your workspace, through Databricks' documented
 Statement Execution API. A cell may hold several statements; they run in order and the last one's
@@ -536,7 +536,7 @@ A table a Databricks SQL cell makes on this PC is a DuckDB table in the session.
 - **Session variables** (`DECLARE VARIABLE`, `SET VAR`) are refused, because a query reads a Databricks variable by its name and DuckDB can't, so write the value into the query.
 - **CACHE TABLE**, **UNCACHE TABLE**, **OPTIMIZE** (with or without `ZORDER BY`) and **VACUUM** are refused by name, because they work on Apache Spark's cache or a Delta table's files, which a table here doesn't have. Leave them out. For `CACHE TABLE name AS query`, write `CREATE TEMPORARY VIEW name AS query`.
 
-### Unity Catalog browser (Preview)
+### Unity Catalog browser
 
 The engine can list what you may see in a workspace's Unity Catalog (`engines/databricks_catalog.py`),
 and **Workspaces > Databricks > Catalog** shows it (below). There is no command for it yet.
@@ -559,7 +559,7 @@ and **Workspaces > Databricks > Catalog** shows it (below). There is no command 
 
 It's tested against fakes of the Unity Catalog API, not yet against a live workspace.
 
-## Snowflake SQL warehouse (Preview)
+## Snowflake SQL warehouse
 
 SQL cells can run on a Snowflake warehouse through Snowflake's documented SQL API, with the role,
 database, schema and warehouse of a Snowflake connection in your connection profile. Only read-only
@@ -585,9 +585,9 @@ lists Snowflake connections.
   up to Snowflake.
 - **Never another engine.** A cell that's refused, or fails on Snowflake, is reported as it is. It
   never moves to DuckDB, and this engine doesn't use the Snowflake SQL translator on this PC
-  ([above](#snowflake-sql-on-this-pc-preview)).
+  ([above](#snowflake-sql-on-this-pc)).
 - **Sign-in** is key pair or a programmatic access token, as in
-  [Checking a Snowflake connection](#checking-a-snowflake-connection-preview). A refused sign-in
+  [Checking a Snowflake connection](#checking-a-snowflake-connection). A refused sign-in
   keeps Snowflake's error code and says what to check, and never repeats the token.
 - **Errors keep Snowflake's code.** A statement Snowflake refuses (HTTP 422) shows its code and
   message, for example "code 002003" for an object that doesn't exist or that your role can't see.
@@ -610,11 +610,11 @@ lists Snowflake connections.
   a fake of it, not a live account. How TIME and TIMESTAMP_TZ values look on the wire, and that
   EXPLAIN runs without a warehouse, come from the documentation and haven't been checked live.
 
-### Snowflake objects and query history (Preview)
+### Snowflake objects and query history
 
 Two engine calls read a Snowflake connection's objects and your own recent queries. Workspaces >
 Snowflake and Monitor > Snowflake show them (see
-[Snowflake in Workspaces, Monitor and Optimize > Cost](#snowflake-in-workspaces-monitor-and-optimize-cost-preview)).
+[Snowflake in Workspaces, Monitor and Optimize > Cost](#snowflake-in-workspaces-monitor-and-optimize-cost)).
 
 - **Objects** (`engines/snowflake_objects.py`) lists databases, schemas, tables and views, and the
   columns of a table or view you pick, with `SHOW` commands as the connection's role. They never send
@@ -633,12 +633,12 @@ Snowflake and Monitor > Snowflake show them (see
 - **Query history uses credits.** It's a query, so it runs on the connection's warehouse and needs a
   database for its `INFORMATION_SCHEMA`. A suspended warehouse resumes, and a running one uses credits
   until its own auto-suspend. So it needs the same confirmation, for that account and warehouse, as the
-  [Snowflake SQL warehouse](#snowflake-sql-warehouse-preview), or your profile's policy.
+  [Snowflake SQL warehouse](#snowflake-sql-warehouse), or your profile's policy.
 - **Not confirmed yet.** Both follow Snowflake's documentation and are tested against a fake of the SQL
   API, not a live account. Whether `LIMIT ... FROM` includes the named row isn't documented, so a row
   with that exact name is never shown twice either way. Query profiles come later.
 
-### Snowflake warehouse credits (Preview)
+### Snowflake warehouse credits
 
 An engine call (`engines/snowflake_credits.py`) reads the credits each warehouse used per day from
 `SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY`. Optimize > Cost and savings shows the last 30
@@ -654,7 +654,7 @@ days in its Snowflake credits section.
   for its cloud services credits, so the latest hours may be missing or low. Every result says so.
 - **It uses credits.** Reading the view is a query, so it runs on the connection's warehouse, which
   resumes if it is suspended. It needs the same confirmation, for that account and warehouse, as the
-  [Snowflake SQL warehouse](#snowflake-sql-warehouse-preview), or your profile's policy. Before you
+  [Snowflake SQL warehouse](#snowflake-sql-warehouse), or your profile's policy. Before you
   confirm, it can show what it would run, without sending anything.
 - **Who can read it.** Your role needs IMPORTED PRIVILEGES on the `SNOWFLAKE` database, or the
   `SNOWFLAKE.USAGE_VIEWER` database role. Without either, the read is refused, naming your role and
@@ -663,7 +663,7 @@ days in its Snowflake credits section.
   role that can't read `ACCOUNT_USAGE` come from Snowflake's usual "does not exist or not authorized"
   and "insufficient privileges" errors, not from a live run.
 
-### Snowflake in Workspaces, Monitor and Optimize > Cost (Preview)
+### Snowflake in Workspaces, Monitor and Optimize > Cost
 
 Three screens use a Snowflake connection from Settings > Connections. With no Snowflake connection, each
 says so and points to Settings > Connections.
@@ -730,11 +730,11 @@ picker as Objects, and the Snowflake tab opens the view you were last on.
   cluster for a multi-cluster warehouse. Other types are billed at their own rates, so none is shown. What a warehouse used is on Optimize > Cost and
   savings > Snowflake credits.
 - **Open in SQL editor** is on the connection's own warehouse and opens the SQL page there
-  ([SQL on Databricks and Snowflake](user-guide.md#sql-on-databricks-and-snowflake-preview)). To run on
+  ([SQL on Databricks and Snowflake](user-guide.md#sql-on-databricks-and-snowflake)). To run on
   another warehouse, pick it for the connection in Settings > Connections.
 - **Not confirmed yet.** Tested against a fake of the SQL API, not a live account.
 
-## Snowflake tasks, streams and dynamic tables (Preview)
+## Snowflake tasks, streams and dynamic tables
 
 CREATE TASK, CREATE STREAM and CREATE DYNAMIC TABLE statements can be checked on this PC before they go
 to Snowflake. This is validation only: nothing runs, refreshes or is scheduled here, nothing is sent to
@@ -770,7 +770,7 @@ A statement that passes may still be refused by Snowflake. The check doesn't kno
 or privileges, nor whether a stream named in SYSTEM$STREAM_HAS_DATA exists. Cron forms Snowflake's
 documentation doesn't list, such as a question mark or a hash, get a warning rather than a verdict.
 
-## Snowflake stages, file formats and COPY INTO (Preview)
+## Snowflake stages, file formats and COPY INTO
 
 CREATE STAGE, CREATE FILE FORMAT and COPY INTO statements can be checked on this PC before they go to
 Snowflake, the same way as tasks, streams and dynamic tables above and with the same label. This is
@@ -818,7 +818,7 @@ A statement that passes may still be refused by Snowflake. The check doesn't kno
 formats, integrations or privileges unless the same set creates them, and it reads PATTERN with
 Python's regular expressions, which differ from Snowflake's in places.
 
-## Unity Catalog volumes on this PC (Preview)
+## Unity Catalog volumes on this PC
 
 Databricks notebooks and Databricks SQL cells that run on this PC can use managed Unity Catalog volumes. A
 volume is a folder on this PC, in the app's data folder:
@@ -875,10 +875,10 @@ Databricks, and nothing here reaches cloud storage. They are made and used from 
   anything is read, and so is a path whose real location, links and junctions followed, is outside the
   volume. A folder that holds a link isn't copied, moved, removed or read whole.
 
-### Unity Catalog in Workspaces (Preview)
+### Unity Catalog in Workspaces
 
-**Workspaces > Databricks** has five views: **Catalog**, [Compute](#databricks-compute-preview),
-[Jobs](#databricks-job-authoring-preview), **Synced folders** and [Volumes on this PC](#unity-catalog-volumes-on-this-pc-preview). The tab opens the
+**Workspaces > Databricks** has five views: **Catalog**, [Compute](#databricks-compute),
+[Jobs](#databricks-job-authoring), **Synced folders** and [Volumes on this PC](#unity-catalog-volumes-on-this-pc). The tab opens the
 one you last used.
 
 - **The workspace's catalog, not this PC's.** Pick a workspace connection from Settings > Connections.
@@ -896,7 +896,7 @@ one you last used.
   from the catalog's owner.
 - **Not confirmed yet.** Tested against fakes of the Unity Catalog and Files APIs, not a live workspace.
 
-## Databricks workspace discovery (Preview)
+## Databricks workspace discovery
 
 To find a SQL warehouse or a cluster without copying IDs from the Databricks UI, ask the workspace
 what you can use: **Settings > Connections > Check workspace** in the app (below), or the command:
@@ -923,7 +923,7 @@ warehouse and a cluster to try first.
 
 It's tested against fakes of those APIs, not yet against a live workspace.
 
-### Databricks compute (Preview)
+### Databricks compute
 
 **Workspaces > Databricks > Compute** lists a workspace's all-purpose clusters and SQL warehouses
 (`engines/databricks_compute.py`, read by the `databricks_compute` call). It uses the same Workspace
@@ -948,7 +948,7 @@ picker as Catalog. Select a cluster's name to see its detail. There is no comman
   the notebook's engine picker. Copy cluster ID copies its ID.
 - **Not confirmed yet.** Tested against fakes of the Clusters and SQL Warehouses APIs, not a live workspace.
 
-## Connection profiles in Settings (Preview)
+## Connection profiles in Settings
 
 **Settings > Connections** lists the connection profiles on this PC and adds a connection to one.
 
@@ -968,7 +968,7 @@ picker as Catalog. Select a cluster's name to see its detail. There is no comman
 
 Checking a Snowflake account from Settings, and switching the profile in use, come later.
 
-## Databricks jobs and Lakeflow in Monitor (Preview)
+## Databricks jobs and Lakeflow in Monitor
 
 **Monitor > Databricks** lists the job runs and Lakeflow pipeline updates in the workspace of a
 Databricks connection: yours by default, or everyone's, for the last 24 hours or 7 days, newest first.
@@ -986,7 +986,7 @@ Databricks connection: yours by default, or everyone's, for the last 24 hours or
 Repair run and opening a failed task's notebook on this PC come later: repair starts compute, so it
 will confirm first and say which cluster.
 
-## Databricks job authoring (Preview)
+## Databricks job authoring
 
 **Workspaces > Databricks > Jobs** makes a Databricks job from a Jobs API 2.2 spec, in three steps:
 Validate on this PC, Create (paused) and Run now. Paste the spec or open a `.json` file. It uses the
@@ -1018,13 +1018,13 @@ workspace.
   found. After a run with no answer, **Start again with the same token** sends the same idempotency
   token, so it can't start a second run. A started run is followed in Monitor > Databricks.
 
-## Databricks pipeline updates (Preview)
+## Databricks pipeline updates
 
 There is no screen for this yet: the engine can start an update of a Lakeflow declarative pipeline,
 and a screen comes once its design is approved. Until then nothing in the app calls it. Tested against
 fakes of the Pipelines API, not a live workspace. Checking a pipeline's files, deploying it and
-watching its updates have their own places: [Databricks Asset Bundles in Source control](#databricks-asset-bundles-in-source-control-preview)
-and [Databricks jobs and Lakeflow in Monitor](#databricks-jobs-and-lakeflow-in-monitor-preview).
+watching its updates have their own places: [Databricks Asset Bundles in Source control](#databricks-asset-bundles-in-source-control)
+and [Databricks jobs and Lakeflow in Monitor](#databricks-jobs-and-lakeflow-in-monitor).
 
 - **What an update can do.** Refresh the whole pipeline, refresh some tables (`refresh_selection`),
   reset all tables (`full_refresh`) or some (`full_refresh_selection`) first, only validate the
@@ -1039,7 +1039,7 @@ and [Databricks jobs and Lakeflow in Monitor](#databricks-jobs-and-lakeflow-in-m
 - **Never sent twice.** If Databricks doesn't answer, or answers with a server error, the update may
   have started, so the request isn't sent again. Check the pipeline's updates in Monitor first.
 
-## Databricks workspace sync (Preview)
+## Databricks workspace sync
 
 **Workspaces > Databricks** keeps a folder of notebooks on this PC in step with a folder in a
 Databricks workspace. **Pair a folder** names the two folders and the Databricks connection to use.
@@ -1061,7 +1061,7 @@ Databricks workspace. **Pair a folder** names the two folders and the Databricks
 
 Comparing a conflict side by side and picking a side come later.
 
-## Databricks Asset Bundles in Source control (Preview)
+## Databricks Asset Bundles in Source control
 
 **Source control > Bundles** works with a Databricks Asset Bundle (`databricks.yml`) in the open
 repository, or in a folder of it you pick. It runs your own Databricks CLI as one of its profiles, so
@@ -1083,7 +1083,7 @@ the CLI signs in and KratosForge never handles a token. Install the Databricks C
 - **Deploying runs nothing.** No job or pipeline starts; their next scheduled run bills as usual.
 - Deploys are recorded in the audit log.
 
-### Check a bundle on this PC (Preview)
+### Check a bundle on this PC
 
 This is a command, with no screen in the app yet.
 
@@ -1146,7 +1146,7 @@ because it's under the Databricks License, which allows use only with the Databr
 this isn't `databricks bundle validate`. It doesn't merge targets, resolve variables or know fields added after it was written, and its messages are its own.
 Run **Validate** in Source control > Bundles, which runs the CLI, before you deploy.
 
-## Databricks DBUs in Optimize > Cost (Preview)
+## Databricks DBUs in Optimize > Cost
 
 **Optimize > Cost and savings** has a Databricks DBUs section: the DBUs billed in the last 24 hours,
 7 days or 30 days, by job, Lakeflow pipeline, SQL warehouse and cluster, read from Databricks'
@@ -1164,7 +1164,7 @@ Run **Validate** in Source control > Bundles, which runs the CLI, before you dep
 - **Kept on this PC.** The last read is kept per workspace, so the section shows it again without
   reading.
 
-## Compare platforms for one workload (Preview)
+## Compare platforms for one workload
 
 Below the cost panel, **Compare platforms** shows what one workload costs per run on this PC, on
 Fabric, on Databricks and on Snowflake, side by side.
@@ -1184,7 +1184,7 @@ Fabric, on Databricks and on Snowflake, side by side.
 - **Known limits:** saved pricing scenarios can't be deleted yet, this PC keeps at most 50 (saving
   a new name past that is refused), and saving one with the same name replaces it.
 
-## Databricks Connect (Preview)
+## Databricks Connect
 
 PySpark cells can run their `spark` work on a Databricks cluster through Databricks Connect, while
 the rest of the cell's Python runs on this PC.
@@ -1222,7 +1222,7 @@ the rest of the cell's Python runs on this PC.
   counting them all would run another Spark job. Cancel stops the session's Spark jobs, not plain
   Python. Serverless compute isn't offered yet.
 
-## Fabric Spark (Preview)
+## Fabric Spark
 
 Cells can run in an interactive Spark session in your Fabric workspace, on a lakehouse you pick,
 through Fabric's Livy API with your own Fabric sign-in. PySpark, Python, Spark SQL and Scala cells
@@ -1281,7 +1281,7 @@ A remote engine can start compute that is billed. It opens only when:
 
 A profile can also forbid remote compute altogether.
 
-## Engine picker (Preview)
+## Engine picker
 
 With Preview features shown (Settings), **Engine** replaces **Runs on** in the notebook ribbon,
 beside **Run all**, which stays the main button. Nothing else in the ribbon moves. With Preview
@@ -1349,7 +1349,7 @@ A profile never holds a password, token or key. It holds a *reference* to one:
 | --- | --- |
 | Fabric | The app's own sign-in (default); a service principal, managed identity or workload identity for automation |
 | Databricks | A profile from the Databricks CLI's config file; browser sign-in (OAuth); a service principal (OAuth machine-to-machine) |
-| Snowflake | A key pair (the private key file's path, and its passphrase as a reference) and a programmatic access token (as a reference) sign in now (Preview). Browser sign-in through Snowflake's built-in local application and a connection from the Snowflake CLI are kept in the profile but don't sign in yet. |
+| Snowflake | A key pair (the private key file's path, and its passphrase as a reference) and a programmatic access token (as a reference) sign in now. Browser sign-in through Snowflake's built-in local application and a connection from the Snowflake CLI are kept in the profile but don't sign in yet. |
 
 A service principal's secret is named as `env:NAME` (an environment variable) or `credman:TARGET`
 (Windows Credential Manager). KratosForge refuses to save or import a profile with anything that
@@ -1364,7 +1364,7 @@ such as `xy12345.east-us-2.azure`), never by a URL; the address is always
 drive (`C:\keys\snowflake.p8`): a network share path is refused, so reading the key never reaches
 another computer.
 
-### Checking a Snowflake connection (Preview)
+### Checking a Snowflake connection
 
 A Snowflake connection signed in with a key pair or a programmatic access token can be checked
 through Snowflake's SQL API (`snowflake_check`). There's no button for it in the app yet, so for now it is an engine call. A connection imported from the Snowflake CLI is saved as a CLI connection, which the check can't sign in with yet, so set a key pair or a token in the profile instead. The check signs in, then checks each field the
@@ -1385,7 +1385,7 @@ lasts under an hour and is never stored. A token Snowflake refuses ends the chec
 queries on Snowflake comes in a later release. This has been tested against a fake of the SQL API,
 not a live Snowflake account.
 
-### One answer from every connection check (Preview)
+### One answer from every connection check
 
 The Fabric, Databricks and Snowflake checks each keep their own steps: Fabric's sign-in and
 workspace rows from Home's **Ready to work** list, Databricks workspace discovery, and the Snowflake
@@ -1412,7 +1412,7 @@ number of problems, or **Couldn't check** when the sign-in was refused, and when
 underneath shows **Signed in as**, **Scope** and **You may**, then each problem in the platform's own
 words with its fix, such as asking for `USAGE` in Snowflake or `CAN USE` in Databricks. **Check again**
 runs it once more. Results stay until KratosForge closes. **Add connection...** goes to
-[Add a connection](#connection-profiles-in-settings-preview).
+[Add a connection](#connection-profiles-in-settings).
 
 Profiles that use only Fabric and Databricks are still saved in the format older versions of
 KratosForge read, so a profile shared with someone who hasn't updated still opens for them. A

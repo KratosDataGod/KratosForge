@@ -1,4 +1,4 @@
-# Notebook templates for Silver and Gold (Preview)
+# Notebook templates for Silver and Gold
 
 KratosForge ships **enterprise notebook templates** for the three notebooks every medallion platform needs, for
 Fabric, Databricks and Snowflake. Each one already follows the standards below, so the quickest way to build a

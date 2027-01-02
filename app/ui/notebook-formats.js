@@ -173,7 +173,7 @@ function nbfImportDialog() {
       reads: "The file you pick, on this PC. It is only read, never changed.",
       changes: "Writes one new notebook file (.ipynb) for each notebook in the file, in the app's notebooks folder. A notebook that already has the name keeps it; the new one gets the next free name, such as Sales (2). Nothing is sent to Fabric.",
       results: "The first new notebook opens. All of them are listed under Recent notebooks.",
-      anchor: "fabric-and-databricks-notebook-formats-preview" })),
+      anchor: "fabric-and-databricks-notebook-formats" })),
   [btn("Cancel", null, closeDialog, "tool outline"), go]);
   return overlay;
 }

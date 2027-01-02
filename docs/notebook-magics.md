@@ -37,7 +37,7 @@ print(df.count())
 %sql SELECT max(amount) AS largest FROM dbo.sales
 ```
 
-`MERGE INTO`, `UPDATE` and `DELETE` of a table in the attached lakehouse run on this PC (Preview),
+`MERGE INTO`, `UPDATE` and `DELETE` of a table in the attached lakehouse run on this PC,
 as they do in a `%%sql` cell. A change to another lakehouse, or any of them with Preview features
 off, runs in Fabric only, so `%sql` stops with an error for it and **Runs on** lists the cell as
 Fabric only. Put such a change in a `%%sql` cell to run it once the notebook is published.
@@ -137,7 +137,7 @@ rules (writes to OneLake need a lakehouse you can write to, and a proof refuses 
 the command. So does a `dbfs:/` or other bare absolute path, which is Databricks
 storage. Use `Files/...` for the attached lakehouse or `file:` for a folder on this PC. A
 `/Volumes/main/<schema>/<volume>/...` path is a Unity Catalog volume's folder on this PC
-([volumes on this PC](engines.md#unity-catalog-volumes-on-this-pc-preview)), as in `dbutils.fs`. The **Runs
+([volumes on this PC](engines.md#unity-catalog-volumes-on-this-pc)), as in `dbutils.fs`. The **Runs
 on** check lists such a `%fs` cell by number before the notebook runs.
 
 Dependencies treat shell commands and `%fs` changes as side effects, so **Run stale cells** asks
@@ -290,7 +290,7 @@ Those engines are in Fabric, so on this PC the cell is checked instead of run:
 ## Installing packages with %pip
 
 `%pip install` in a cell installs packages into the notebook's own
-[environment](notebooks.md#notebook-environments-preview), never into the app's own Python, and the cell waits
+[environment](notebooks.md#notebook-environments), never into the app's own Python, and the cell waits
 until pip finishes:
 
 <!-- example: illustrative -->

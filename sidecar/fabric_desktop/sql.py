@@ -1366,8 +1366,8 @@ def _spark_functions(databricks: bool, statement: exp.Expression) -> exp.Express
                 continue
             if name == "FORMAT_NUMBER" and len(args) == 2:
                 places = args[1]
-                if isinstance(places, exp.Neg) and places.this.is_int:  # a negative count is NULL in Spark
-                    node.replace(exp.Null())
+                if isinstance(places, exp.Neg) and places.this.is_int:  # a negative count is NULL text in Spark
+                    node.replace(exp.Cast(this=exp.Null(), to=exp.DataType.build("VARCHAR")))
                 elif places.is_int or (isinstance(places, exp.Literal) and not places.is_string and places.name.isdigit()):
                     # isdigit first: sqlglot's is_int is False past Python's 4,300 digits
                     if len(places.name.lstrip("0")) > 2 or int(places.name.lstrip("0") or "0") > _FORMAT_NUMBER_MOST:

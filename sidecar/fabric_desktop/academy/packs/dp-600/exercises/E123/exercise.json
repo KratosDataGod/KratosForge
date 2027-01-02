@@ -1,0 +1,57 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "knowledge_only",
+  "adapter": "quiz",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "mode": "guided",
+  "engine_label": "Knowledge check: questions checked on this PC; nothing runs",
+  "prerequisites": [
+    "E122"
+  ],
+  "id": "E123",
+  "title": "Detect data changes and the real-time partition",
+  "objectives": [
+    "3.2.5"
+  ],
+  "objective_text": "Choose the column and predict the effect of Detect data changes, and know where the real-time DirectQuery partition sits, when it's read, what it needs and where Direct Lake stops.",
+  "scenario": "Marlow Utilities' billing model already refreshes incrementally, but corrected old bills don't show up and managers want today's readings within minutes. The BI lead is weighing Detect data changes and the real-time partition and wants the team sure of how each behaves before switching them on.",
+  "minutes": 15,
+  "verifies": [
+    "KNOWLEDGE ONLY: you can choose the column for Detect data changes, predict what a refresh reloads, and place the real-time partition, its licence needs and Only refresh complete days, with the reason and source page shown afterwards."
+  ],
+  "does_not_verify": [
+    "That you can configure or refresh a policy: nothing connects to a service or runs here.",
+    "Writing the refresh policy itself, which another exercise covers."
+  ],
+  "expected": {
+    "description": "All 7 questions answered correctly."
+  },
+  "validation": [
+    {
+      "kind": "quiz_score",
+      "pass": "All right.",
+      "fail": "Not all right yet: reread the lesson's notes and try again."
+    }
+  ],
+  "hints": [
+    "Which column changes when an old row is corrected, and which column must never be used for change detection?",
+    "Detect data changes compares one value per period. Which value, and which periods get reloaded?",
+    "Where does the real-time partition sit relative to the refresh period, which licences offer it, and does Direct Lake have model partitions at all?"
+  ],
+  "explanation": "Each question's answer, reason and source page are shown after a pass or on request. In short: Detect data changes uses an audit date/time column, not the partitioning column, and refreshes only the periods whose maximum changed; the real-time option adds a DirectQuery partition after the refresh period, read with every query, on Premium, Premium Per User or Embedded, and turns on Only refresh complete days; Direct Lake has no model partitions or hybrid tables.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-overview",
+    "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-configure",
+    "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview"
+  ],
+  "reset": "Reset clears your answers.",
+  "review_notes": [
+    "Facts from incremental-refresh-overview (read 2026-12-13, last updated 2025-09-24): Detect data changes uses a date/time column, typically for auditing, not the RangeStart/RangeEnd column; the max value is checked per period and unchanged periods aren't refreshed; the real-time option adds a DirectQuery partition after the refresh period, fetched with every model query, Premium, PPU and Embedded only; Only refresh complete days.",
+    "direct-lake-overview (read 2026-12-13): hybrid tables No and model table partitions No for both flavours.",
+    "Answer positions: a, b, c, b, d, a, c."
+  ]
+}

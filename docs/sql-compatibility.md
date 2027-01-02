@@ -1252,9 +1252,10 @@ When a project runs T-SQL on this PC, the JSON functions give a Fabric Warehouse
 | `JSON_OBJECT('a': x, ...)` | `{"a":...}`, keeping a `NULL` value as `null`, T-SQL's default |
 | `JSON_ARRAY(x, ...)` | `[...]`, leaving `NULL`s out, T-SQL's default: `JSON_ARRAY('a', 1, NULL)` is `["a",1]` |
 | One of these inside another | Nested as JSON, not as quoted text: `JSON_ARRAY(1, JSON_OBJECT('k': 'v'))` is `[1,{"k":"v"}]` |
+| `JSON_MODIFY(x, path, value)` | The JSON text with one property updated, added or deleted, as Microsoft Learn's `JSON_MODIFY` page and Fabric's JSON functions page describe it (WR-1033). In lax mode, the default, a value adds a property that isn't there when its parent object exists, and `NULL` deletes the property. In `strict` mode a missing property is an error, and `NULL` writes `null`. `append` adds to the end of an array. Text is escaped as T-SQL escapes JSON text, `/` included. A value from `JSON_QUERY` or another `JSON_MODIFY` goes in as JSON. The edit is made in the text, so the rest keeps its spacing and its numbers as written. Refused by name: a path or a value type that isn't written out in the query (`CAST` a column to `VARCHAR`, `INT` or `DECIMAL`), a float or bit value, appending `NULL` or to a property that isn't an array, `NULL` or a new element at an array index, a property whose parent object is missing, a change to the whole document (`$`), and an add or delete in an object or array with spaces or line breaks in it |
 | JSON text that isn't JSON | `JSON_VALUE` and `JSON_QUERY` stop with an error, in lax mode too. The message is the local engine's ("Malformed JSON"), not T-SQL's |
 
-Refused by name: `OPENJSON`, with or without `WITH`, `FOR JSON PATH` and `FOR JSON AUTO`, `NULL ON NULL` and `ABSENT ON NULL` (leave the clause out to get T-SQL's default), `JSON_ARRAYAGG`, `JSON_OBJECTAGG`, `JSON_MODIFY` and `JSON_PATH_EXISTS`. A path that isn't written out as text is refused too.
+Refused by name: `OPENJSON`, with or without `WITH`, `FOR JSON PATH` and `FOR JSON AUTO`, `NULL ON NULL` and `ABSENT ON NULL` (leave the clause out to get T-SQL's default), `JSON_ARRAYAGG`, `JSON_OBJECTAGG` and `JSON_PATH_EXISTS`. A path that isn't written out as text is refused too.
 
 What can still differ, each with a note in the run's `translation.notes`:
 

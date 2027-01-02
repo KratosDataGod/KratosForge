@@ -63,7 +63,7 @@ REWRITES = {"pyspark_shim.py": (("from .. import spark_compat, spark_replace_whe
 # Top-level packages the copied files may import, besides the standard library and each other.
 ALLOWED_IMPORTS = ("duckdb", "sqlglot", "pyarrow", "deltalake", "typing_extensions")
 # Imported lazily, inside functions a learner's exercise never reaches; absent from kf_learner, so they fail.
-LAZY_ENGINE_ONLY = ("lakehouse", "spark_aes")
+LAZY_ENGINE_ONLY = ("lakehouse", "spark_aes", "localdata")
 
 
 def text(name: str) -> str:

@@ -4,9 +4,9 @@ Each expected value is from T-SQL's reference on Microsoft Learn (ISJSON, JSON_V
 JSON_ARRAY), whose "Applies to" includes Warehouse in Microsoft Fabric. ISJSON with no type is 1 only for an object
 or array. JSON_VALUE and JSON_QUERY give NULL in lax mode (the default) where strict mode is an error. JSON_ARRAY
 leaves NULLs out by default, and JSON_OBJECT keeps them. What the local engine can't run the same way (OPENJSON,
-FOR JSON, the ON NULL clauses, JSON_ARRAYAGG and JSON_OBJECTAGG, JSON_MODIFY, JSON_PATH_EXISTS) is refused by
-name, and what may still differ (a number's written form, the spaces in a JSON_QUERY fragment, JSON that bends the
-standard) runs with a note.
+FOR JSON, the ON NULL clauses, JSON_ARRAYAGG and JSON_OBJECTAGG, JSON_PATH_EXISTS) is refused by name (JSON_MODIFY
+runs from WR-1033), and what may still differ (a number's written form, the spaces in a JSON_QUERY fragment, JSON
+that bends the standard) runs with a note.
 """
 
 from __future__ import annotations
@@ -143,7 +143,6 @@ def test_what_t_sql_makes_an_error_is_an_error(engine, sql, words):
     ("SELECT JSON_ARRAY(1, NULL NULL ON NULL)", "NULL ON NULL in JSON_OBJECT or JSON_ARRAY isn't mapped yet"),
     ("SELECT JSON_ARRAYAGG(id) FROM dbo.docs", "JSON_ARRAYAGG and JSON_OBJECTAGG aren't mapped yet"),
     ("SELECT JSON_OBJECTAGG('a': id) FROM dbo.docs", "JSON_ARRAYAGG and JSON_OBJECTAGG aren't mapped yet"),
-    ("""SELECT JSON_MODIFY('{"a":1}', '$.a', 2)""", "JSON_MODIFY isn't mapped yet"),
     ("""SELECT JSON_PATH_EXISTS('{"a":1}', '$.a')""", "JSON_PATH_EXISTS isn't mapped yet"),
     ("""SELECT JSON_VALUE('{"a":[{"b":1}]}', '$.a[*].b')""", "JSON_VALUE with a wildcard, slice or filter"),
     ("""SELECT JSON_QUERY('[1]', '$[*]')""", "JSON_QUERY with a wildcard, slice or filter"),

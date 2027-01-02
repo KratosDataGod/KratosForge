@@ -1,4 +1,4 @@
-# Decision patterns (Preview)
+# Decision patterns
 
 A decision pattern explains a choice that has no single right answer: when each option works, when
 it fails, and what it does to cost and reliability. Each one ends with a small example that runs
@@ -80,7 +80,7 @@ DuckDB on this PC works when:
 - The data fits on this PC's disk, and the work fits its memory with room to spill to disk.
 - You are developing or testing: a run starts in seconds, with no session to wait for and no Fabric
   job.
-- The notebook uses the parts of the Spark API that DuckDB's covers. The [engine picker](engines.md#engine-picker-preview)
+- The notebook uses the parts of the Spark API that DuckDB's covers. The [engine picker](engines.md#engine-picker)
   and [Validate](validate-notebook.md) say what doesn't.
 
 Spark in Fabric works when:

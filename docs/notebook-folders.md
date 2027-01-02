@@ -42,7 +42,7 @@ If the folder already has a notebook with that name, nothing moves. To move a no
 
 A notebook deleted from a folder keeps its whole name in **Recently deleted**. **Restore** puts it back in that folder, making the folder again if it was deleted meanwhile.
 
-## Publishing a notebook from a folder (Preview)
+## Publishing a notebook from a folder
 
 Fabric names its notebook item after the notebook's own name, without its folders: **Sales/Daily load** publishes as **Daily load**. KratosForge doesn't make or use Fabric workspace folders, so the item goes where Publish has always put it. Moving a notebook into a folder or renaming its folder keeps its Fabric item, because the item's name doesn't change.
 

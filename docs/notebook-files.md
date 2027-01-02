@@ -12,7 +12,7 @@ Each row's **⋯** menu has **Open**, **Save a copy**, **Rename**, **Move to fol
 
 Type in the search box on All notebooks. It finds notebook names and text in cells, code and Markdown, ignoring case, and shows each matching line with its cell. **Go to cell** opens the notebook at that cell. **Names only** skips cell text.
 
-Search reads the saved notebook files on this PC. The open notebook's unsaved edits are searched too. Outputs aren't searched, and neither are notebooks in Fabric: copy one here first with [Edit on this PC](#edit-a-fabric-notebook-on-this-pc-preview).
+Search reads the saved notebook files on this PC. The open notebook's unsaved edits are searched too. Outputs aren't searched, and neither are notebooks in Fabric: copy one here first with [Edit on this PC](#edit-a-fabric-notebook-on-this-pc).
 
 ## Open a notebook file
 
@@ -51,7 +51,7 @@ If the file isn't a notebook any more, for example a Git merge left conflict mar
 
 Recently deleted is in the app's data folder, outside every repository, so a delete never adds files to Git.
 
-## Edit a Fabric notebook on this PC (Preview)
+## Edit a Fabric notebook on this PC
 
 In **Workspaces**, select a notebook item to preview it, then select **Edit on this PC**. KratosForge reads the notebook's cells from Fabric (its definition) and saves them as a notebook here. Nothing in Fabric changes, and no Fabric job runs.
 
@@ -60,7 +60,7 @@ In **Workspaces**, select a notebook item to preview it, then select **Edit on t
 - The setup cell KratosForge adds when it publishes is left out; Publish adds it again.
 - If the notebook is already on this PC, Edit on this PC opens that one instead of copying it twice.
 
-## When Publish finds changes made in Fabric (Preview)
+## When Publish finds changes made in Fabric
 
 Each time KratosForge publishes a notebook, it keeps the cells it sent on this PC. The next **Publish**, **Run in Fabric** or new Fabric schedule (each publishes first) first reads the item's cells in Fabric. When someone changed them there since, nothing is sent, and a dialog shows what changed in Fabric and what changed here:
 

@@ -37,7 +37,7 @@ selected it runs the line the cursor is on.
 - Lines taken from inside a block (a loop or a function) are dedented so they run on their own.
 - In a `%%sql` cell the selection runs as Spark SQL; in a `%%html` cell it shows as HTML.
 - The result replaces the cell's output, and the cell says **Ran the selection on this PC**. The cell
-  isn't marked as run for [cell dependencies](../notebooks.md#cell-dependencies-and-stale-outputs-preview),
+  isn't marked as run for [cell dependencies](../notebooks.md#cell-dependencies-and-stale-outputs),
   since the rest of it didn't run.
 
 When **Runs on** is **Fabric**, Fabric runs the whole notebook, so running selected cells or text

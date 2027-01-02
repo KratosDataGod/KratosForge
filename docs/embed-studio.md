@@ -1,4 +1,4 @@
-# Embed Studio (Preview)
+# Embed Studio
 
 See how a Power BI report, paginated report or dashboard behaves when it's embedded in an app, before you build the app. Embed Studio opens it through Microsoft's own embedding SDK, signed in as you, and shows its pages, the events it raises and what the SDK supports for it.
 

@@ -1,6 +1,6 @@
-# Incidents and your service desk (Preview)
+# Incidents and your service desk
 
-KratosForge finds problems by itself: a failed run, a late table, a run waiting on a decision, a missed reliability objective, an agent that stopped reporting, an environment it couldn't read. Each problem becomes one incident that everyone who can read the environment sees. This page covers what an incident holds, how priorities and SLAs work, how people report problems the app can't see, and where this is going. Day-to-day use of the list is in the [user guide](user-guide.md#incidents-preview); agents and their Teams routes are in the [agent guide](agent.md#incidents-preview). What to do about each kind of incident is in the [runbook](agent-runbook.md#incidents).
+KratosForge finds problems by itself: a failed run, a late table, a run waiting on a decision, a missed reliability objective, an agent that stopped reporting, an environment it couldn't read. Each problem becomes one incident that everyone who can read the environment sees. This page covers what an incident holds, how priorities and SLAs work, how people report problems the app can't see, and where this is going. Day-to-day use of the list is in the [user guide](user-guide.md#incidents); agents and their Teams routes are in the [agent guide](agent.md#incidents). What to do about each kind of incident is in the [runbook](agent-runbook.md#incidents).
 
 ## What an incident holds
 
@@ -16,7 +16,7 @@ KratosForge finds problems by itself: a failed run, a late table, a run waiting 
 
 Each environment keeps its incidents in one file, `incidents/incidents.json`, in its `LH_Meta` (open ones plus the last 200 resolved). Every change is a conditional write, so two agents or PCs that see the same failure at the same moment open one incident, and two people can't both take the same number. Agents and the app keep working on this file as they always have.
 
-**History in the central lakehouse.** Every incident and every timeline entry is also copied to the central KratosForge lakehouse (`FabricDesktop_Central`), where it's kept for good, including the incidents and entries the live list drops. Two tables hold it: `fdinc_incident_event`, one row per timeline entry, and `fdinc_incident_snapshot`, one row per state of an incident (state, priority, owner, and when it opened, was acknowledged and was resolved). Rows are only ever added, and the same change copied from two PCs is stored once. Passwords, keys and tokens in titles and notes are removed before copying. A copy needs the PC to be connected to the central lakehouse with write access (**Settings > Optimize lakehouses**), and IT can turn the central lakehouse off with `allow_optimize_lakehouse`. A copy runs each time incident measures are asked for, which the [SLA report](#sla-reports-preview) does each time it opens. Until a copy runs, changes wait in the live list, and only the latest state of an incident at that moment becomes a snapshot.
+**History in the central lakehouse.** Every incident and every timeline entry is also copied to the central KratosForge lakehouse (`FabricDesktop_Central`), where it's kept for good, including the incidents and entries the live list drops. Two tables hold it: `fdinc_incident_event`, one row per timeline entry, and `fdinc_incident_snapshot`, one row per state of an incident (state, priority, owner, and when it opened, was acknowledged and was resolved). Rows are only ever added, and the same change copied from two PCs is stored once. Passwords, keys and tokens in titles and notes are removed before copying. A copy needs the PC to be connected to the central lakehouse with write access (**Settings > Optimize lakehouses**), and IT can turn the central lakehouse off with `allow_optimize_lakehouse`. A copy runs each time incident measures are asked for, which the [SLA report](#sla-reports) does each time it opens. Until a copy runs, changes wait in the live list, and only the latest state of an incident at that moment becomes a snapshot.
 
 ## Priorities
 
@@ -74,11 +74,11 @@ Where new incidents are sent, as each one opens, recovers or escalates:
 
 Every kind gets the same text: one line each, credential-shaped values removed, at most 500 characters a line and 200 lines, of which Teams and email show 20 and say how many more. A message that is refused or never sent waits in the outbox and is sent with the next try, marked as delayed. A message that was sent but got no answer (no reply in time, or a 500, 502 or 504) may have arrived, so it isn't sent again. It's counted as unconfirmed and recorded in the audit log. A route that keeps failing rests between tries (a minute, doubling to 30 minutes), and an outbox keeps at most 500 messages, none older than three days. Delivery is `workloads/deliver.py`, shared with platform notices.
 
-## Who's affected (Preview)
+## Who's affected
 
-For an incident about a metadata table, the incident page lists the published data products whose ports carry that table in the environment, the projects linked to them, and who to tell (owners, people who linked a project, followers). **Tell them** posts one `incident.impact` notice through the platform's Teams routes, naming only the people you confirm, and a note on the incident records who was told. Details in the [user guide](user-guide.md#whos-affected-preview).
+For an incident about a metadata table, the incident page lists the published data products whose ports carry that table in the environment, the projects linked to them, and who to tell (owners, people who linked a project, followers). **Tell them** posts one `incident.impact` notice through the platform's Teams routes, naming only the people you confirm, and a note on the incident records who was told. Details in the [user guide](user-guide.md#whos-affected).
 
-## SLA reports (Preview)
+## SLA reports
 
 **Monitor > KratosForge > Operations > Incidents > Reports**, beside **Board**, shows how incidents opened in one environment (Dev, Test or Prod) over the last 7, 30 or 90 days were handled:
 
@@ -106,7 +106,7 @@ KratosForge doesn't try to be a full service desk: change management, problem re
 | 1b | Every incident change copied to the central KratosForge lakehouse, kept for good | Released (a copy runs when measures are asked for) |
 | 2 | Screens: the list with number, priority and SLA, the incident page with its timeline and what to do, **Report an incident**, **Change priority** | Released |
 | 3 | Incidents that need you in the bell; Teams, flow or email delivery | This release |
-| 4 | Full history and reports: time to acknowledge, time to resolve, SLAs met | This release: the [SLA report](#sla-reports-preview) (Preview) |
+| 4 | Full history and reports: time to acknowledge, time to resolve, SLAs met | This release: the [SLA report](#sla-reports) |
 | 5 | Your service desk: ServiceNow, Jira Service Management or another tool | Planned: waits on the product owner's go and a security review |
 
 Each stage is tested without Fabric or a service desk. Nothing here has run against a live tenant or a real service desk yet, which is why it's Preview.

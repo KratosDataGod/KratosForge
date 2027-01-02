@@ -1,6 +1,6 @@
 # Recent notebooks, Run several and pinned items
 
-Home's **Recent notebooks** shows where each notebook lives and how it last ran. You can tick several and run them at once (Preview), and pin the notebooks and Fabric items you use most so they sit at the top of Home (Preview).
+Home's **Recent notebooks** shows where each notebook lives and how it last ran. You can tick several and run them at once, and pin the notebooks and Fabric items you use most so they sit at the top of Home.
 
 ## What each notebook shows
 
@@ -15,7 +15,7 @@ Home's **Recent notebooks** shows where each notebook lives and how it last ran.
 
 Everything here is read from files on this PC. Nothing is asked of Fabric to draw the list.
 
-## Run several notebooks (Preview)
+## Run several notebooks
 
 1. Tick the notebooks to run, or tick the box in the header to select every notebook shown.
 2. Press **Run N notebooks**.
@@ -29,7 +29,7 @@ While they run, **Last run** shows each notebook as waiting, or running with the
 
 Each run is listed on the notebook's **Recent runs** and in **Monitor > Runs** as **Run from Home**, with the notebooks run on Fabric listed as Fabric runs.
 
-## Pinned items (Preview)
+## Pinned items
 
 Pin what you use most, and it shows in **Pinned** at the top of Home, in the order you pinned it.
 

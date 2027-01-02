@@ -284,7 +284,7 @@ async function renderPipelines() {
   setView(h("div", { class: "page pipelines" }, dfAreaTabs(),
     h("section", { class: "card pad pl-head" },
       h("div", { class: "pl-title" }, h("h1", {}, p.imp.name || "Pipeline", " ", previewTag()),
-        h("p", { class: "muted-text" }, `From ${p.origin.label} · read-only here, edit it in Fabric or in your repository · `, learnMore("pipelines-preview"))),
+        h("p", { class: "muted-text" }, `From ${p.origin.label} · read-only here, edit it in Fabric or in your repository · `, learnMore("pipelines"))),
       h("div", { class: "pl-actions" },
         p.origin.fabric ? btn("Open in Fabric", "open", () => openInFabric(fabricItemLink(p.origin.fabric)), "tool outline") : null,
         btn("Check again", "sync", () => { p.compat = null; render(); }, "tool outline"),
@@ -320,7 +320,7 @@ function plHow() {
     reads: "The pipeline's folder or file and the notebooks it runs (saved in KratosForge). Notebook steps read pinned versions of lakehouse tables; Lookup, Get Metadata and Script read them as they are now, and only when you allow it.",
     changes: "Nothing in Fabric starts. Notebook steps write only to a temporary folder in the lakehouse, deleted when the run ends unless you keep it. A Script step run in a local data project changes that project's own tables. Nothing else is written. OneLake reads and writes use a little capacity.",
     results: "Run records stay on this PC, under the Runs tab.",
-    anchor: "pipelines-preview",
+    anchor: "pipelines",
   });
 }
 
@@ -657,7 +657,7 @@ async function renderPipelineRun() {
     plPage.run = run;
     if (state.view !== "pipelineRun") return;
   }
-  plDrawRun(learnMore("pipelines-preview"));
+  plDrawRun(learnMore("pipelines"));
   if (PL_RUNNING.has(plPage.run.state)) plFollow(id);
 }
 

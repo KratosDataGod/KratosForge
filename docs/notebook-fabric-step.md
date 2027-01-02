@@ -1,4 +1,4 @@
-# Run the last cell on Fabric (Preview)
+# Run the last cell on Fabric
 
 Run a notebook on this PC, then run its last cell on Fabric Spark. The usual reason is V-Order: tables written from this PC don't have it, and Direct Lake reads V-Ordered tables faster. Only Fabric Spark writes V-Order, so the last cell is where `OPTIMIZE ... VORDER` goes.
 

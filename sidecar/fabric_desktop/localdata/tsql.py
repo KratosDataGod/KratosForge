@@ -4743,43 +4743,61 @@ def _json(tree: exp.Expression) -> list[str]:
                                   to=exp.DataType.build("JSON")))  # JSON, so an outer JSON_ARRAY or JSON_OBJECT nests it
     for value in reversed(list(tree.find_all(exp.JSONExtractScalar))):
         path, strict = _json_path(value, "JSON_VALUE")
-        doc, p = value.this, exp.Literal.string(path)
-        kind = exp.Anonymous(this="json_type", expressions=[doc.copy(), p.copy()])
-        text = exp.Anonymous(this="json_extract_string", expressions=[doc.copy(), p.copy()])
-        long = exp.GT(this=exp.Anonymous(this="length", expressions=[text.copy()]), expression=exp.Literal.number(4000))
-        nested = exp.In(this=kind.copy(), expressions=[exp.Literal.string("OBJECT"), exp.Literal.string("ARRAY")])
-        if strict:
-            ifs = [exp.If(this=exp.Is(this=doc.copy(), expression=exp.Null()), true=exp.Null()),
-                   exp.If(this=exp.Is(this=kind.copy(), expression=exp.Null()),
-                          true=_fail(f"JSON_VALUE: the property at strict path '{path}' doesn't exist.")),
-                   exp.If(this=nested, true=_fail(f"JSON_VALUE: the value at strict path '{path}' isn't a scalar. "
-                                                  "Use JSON_QUERY instead.")),
-                   exp.If(this=long, true=_fail(f"JSON_VALUE: the value at strict path '{path}' is longer than "
-                                                "4000 characters."))]
-        else:
-            ifs = [exp.If(this=nested, true=exp.Null()), exp.If(this=long, true=exp.Null())]
-        value.replace(exp.Case(ifs=ifs, default=text))
+
+        def json_value(doc: exp.Expression, path: str = path, strict: bool = strict) -> exp.Expression:
+            p = exp.Literal.string(path)
+            kind = exp.Anonymous(this="json_type", expressions=[doc.copy(), p.copy()])
+            text = exp.Anonymous(this="json_extract_string", expressions=[doc.copy(), p.copy()])
+            long = exp.GT(this=exp.Anonymous(this="length", expressions=[text.copy()]),
+                          expression=exp.Literal.number(4000))
+            nested = exp.In(this=kind.copy(), expressions=[exp.Literal.string("OBJECT"), exp.Literal.string("ARRAY")])
+            if strict:
+                ifs = [exp.If(this=exp.Is(this=doc.copy(), expression=exp.Null()), true=exp.Null()),
+                       exp.If(this=exp.Is(this=kind.copy(), expression=exp.Null()),
+                              true=_fail(f"JSON_VALUE: the property at strict path '{path}' doesn't exist.")),
+                       exp.If(this=nested, true=_fail(f"JSON_VALUE: the value at strict path '{path}' isn't a scalar. "
+                                                      "Use JSON_QUERY instead.")),
+                       exp.If(this=long, true=_fail(f"JSON_VALUE: the value at strict path '{path}' is longer than "
+                                                    "4000 characters."))]
+            else:
+                ifs = [exp.If(this=nested, true=exp.Null()), exp.If(this=long, true=exp.Null())]
+            return exp.Case(ifs=ifs, default=text)
+
+        value.replace(_doc_once(value, json_value))  # WR-1334: the document read once, so nesting grows linearly
         notes.append(_JSON_NOTE)
     for query in reversed(list(tree.find_all(exp.JSONExtract))):
         if not query.args.get("json_query"):
             continue
         path, strict = _json_path(query, "JSON_QUERY")
-        doc, p = query.this, exp.Literal.string(path)
-        kind = exp.Anonymous(this="json_type", expressions=[doc.copy(), p.copy()])
-        nested = exp.In(this=kind.copy(), expressions=[exp.Literal.string("OBJECT"), exp.Literal.string("ARRAY")])
-        got = exp.Anonymous(this="json_extract", expressions=[doc.copy(), p.copy()])  # JSON, so it nests as JSON
-        if strict:
-            ifs = [exp.If(this=exp.Is(this=doc.copy(), expression=exp.Null()), true=exp.Null()),
-                   exp.If(this=exp.Is(this=kind.copy(), expression=exp.Null()),
-                          true=_fail(f"JSON_QUERY: the property at strict path '{path}' doesn't exist.")),
-                   exp.If(this=nested, true=got)]
-            default: exp.Expression = _fail(f"JSON_QUERY: the value at strict path '{path}' isn't an object or "
-                                            "array. Use JSON_VALUE instead.")
-        else:
-            ifs, default = [exp.If(this=nested, true=got)], exp.Null()
-        query.replace(exp.Case(ifs=ifs, default=default))
+
+        def json_query(doc: exp.Expression, path: str = path, strict: bool = strict) -> exp.Expression:
+            p = exp.Literal.string(path)
+            kind = exp.Anonymous(this="json_type", expressions=[doc.copy(), p.copy()])
+            nested = exp.In(this=kind.copy(), expressions=[exp.Literal.string("OBJECT"), exp.Literal.string("ARRAY")])
+            got = exp.Anonymous(this="json_extract", expressions=[doc.copy(), p.copy()])  # JSON, so it nests as JSON
+            if strict:
+                ifs = [exp.If(this=exp.Is(this=doc.copy(), expression=exp.Null()), true=exp.Null()),
+                       exp.If(this=exp.Is(this=kind.copy(), expression=exp.Null()),
+                              true=_fail(f"JSON_QUERY: the property at strict path '{path}' doesn't exist.")),
+                       exp.If(this=nested, true=got)]
+                default: exp.Expression = _fail(f"JSON_QUERY: the value at strict path '{path}' isn't an object or "
+                                                "array. Use JSON_VALUE instead.")
+            else:
+                ifs, default = [exp.If(this=nested, true=got)], exp.Null()
+            return exp.Case(ifs=ifs, default=default)
+
+        query.replace(_doc_once(query, json_query))  # WR-1334: the document read once
         notes.append(_JSON_QUERY_NOTE)
     return notes
+
+
+def _doc_once(node: exp.Expression, build: Callable[[exp.Expression], exp.Expression]) -> exp.Expression:
+    """``build(document)`` for JSON_VALUE or JSON_QUERY ``node``, with a document that isn't small read once
+    (``_once``, or ``_once_each`` under HAVING), so a call nested in the document isn't copied into each place the
+    rewrite names it (WR-1334)."""
+    if node.find_ancestor(exp.Having):
+        return _once_each([node.this], build)
+    return _once([node.this], build)
 
 
 def _not_text_separator(separator: exp.Expression) -> bool:

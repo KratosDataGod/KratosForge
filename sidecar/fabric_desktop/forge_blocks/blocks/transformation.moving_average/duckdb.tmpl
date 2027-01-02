@@ -1,0 +1,26 @@
+import duckdb
+
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+existing = source.columns
+average_column = {{average_column|py}}
+if not average_column:
+    raise ValueError("The average column needs a name. Type one in Average column name.")
+# Spark and DuckDB match column names without regard to case.
+if average_column.lower() in {c.lower() for c in existing}:
+    raise ValueError(f"There's already a column named {average_column!r}, since names here ignore case. Pick another name for the average.")
+value_column = {{value_column|py}}
+kind = str(dict(zip(source.columns, source.types))[value_column])
+NUMBERS = {"TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT", "USMALLINT", "UINTEGER", "UBIGINT", "FLOAT", "DOUBLE"}
+if kind not in NUMBERS and not kind.startswith("DECIMAL"):
+    raise TypeError(f"Column {value_column!r} is {kind}, which isn't a number. Pick a number column, or convert it first.")
+
+# Rows with no order value sort last, so they never fall in another row's window, and get no average.
+{{output_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT *,
+        CASE WHEN {{order_column|sql_ident}} IS NOT NULL THEN
+            avg(CAST({{value_column|sql_ident}} AS DOUBLE)) OVER (
+                {% if partition_by %}PARTITION BY {% for c in partition_by sep ", " %}{{c|sql_ident}}{% endfor %} {% endif %}ORDER BY {{order_column|sql_ident}} ASC NULLS LAST{% if tie_breaker %}, {{tie_breaker|sql_ident}} ASC NULLS LAST{% endif %}
+                ROWS BETWEEN {{window|num}} - 1 PRECEDING AND CURRENT ROW)
+        END AS {{average_column|sql_ident}}
+    FROM source
+{% endpystr %})

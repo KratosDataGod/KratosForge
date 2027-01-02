@@ -342,27 +342,56 @@ async function optimizeSettingsSection() {
     return section;
   }
   const access = { write: "Read and write", read: "Read only", none: "No access" };
-  const line = (c) => h("div", { class: "setting" },
-    h("div", { class: "setting-text" }, h("b", {}, c.lakehouse_name || c.lakehouse_id, s.active?.lakehouse_id === c.lakehouse_id && s.connections.length > 1 ? " (active)" : ""),
-      h("div", { class: "muted-text small" }, [c.workspace_name, access[c.access] || c.access, c.schema_version ? `schema ${c.schema_version}` : null].filter(Boolean).join(" · "))),
-    h("div", { class: "setting-control row" },
-      s.active?.lakehouse_id === c.lakehouse_id ? null : btn("Switch to", null, async () => {
-        if (await attempt(() => rpc("optimize_switch", { lakehouse_id: c.lakehouse_id }), "Could not switch")) render();
-      }, "tool outline small"),
-      btn("Check", null, async () => {
-        const res = await attempt(() => rpc("optimize_connect", { workspace_id: c.workspace_id, lakehouse_id: c.lakehouse_id,
-          workspace_name: c.workspace_name, lakehouse_name: c.lakehouse_name }), "Could not check the lakehouse");
-        if (res?.needs_confirmation) toast(res.inspection.message);
-        else if (res) { toast(res.access.message); render(); }
-      }, "tool outline small"),
-      btn("Disconnect...", null, async () => {
-        if (!(await confirmDialog(`Disconnect ${c.lakehouse_name || "this lakehouse"}?`,
-          "This PC stops writing to it. Its data stays, and everyone else connected keeps using it. You can connect again at any time.", "Disconnect"))) return;
-        if (await attempt(() => rpc("optimize_disconnect", { lakehouse_id: c.lakehouse_id }), "Could not disconnect")) render();
-      }, "tool outline small")));
+  const line = (c) => {
+    const active = s.active?.lakehouse_id === c.lakehouse_id;
+    const name = c.lakehouse_name || "this lakehouse";
+    const chip = c.check && OPT_CHECK_CHIP[c.check.state];
+    const p = c.pending || {};
+    const older = c.check ? ["upgrade", "incomplete"].includes(c.check.state)
+      : Boolean(c.schema_version && s.app_schema_version && c.schema_version < s.app_schema_version);
+    const pendingText = p.pending
+      ? [`${p.pending_rows} row${p.pending_rows === 1 ? "" : "s"} in ${p.pending} batch${p.pending === 1 ? "" : "es"} ${p.pending_rows === 1 ? "is" : "are"} waiting to send.`,
+        p.last_error ? `Last error at ${dateTimeText(p.last_error_at)}: ${p.last_error}` : null].filter(Boolean).join(" ")
+      : `Nothing waiting to send.${p.last_sync ? ` Last sent ${dateTimeText(p.last_sync)}` : ""}`;
+    return h("div", { class: "setting opt-lakehouse", "data-lakehouse": c.lakehouse_id },
+      h("div", { class: "setting-text" }, h("b", {}, c.lakehouse_name || c.lakehouse_id, active && s.connections.length > 1 ? " (active)" : ""),
+        h("div", { class: "muted-text small" }, [c.workspace_name, access[c.access] || c.access, c.schema_version ? `schema ${c.schema_version}` : null].filter(Boolean).join(" · ")),
+        c.check ? h("div", { class: "small opt-check" }, chip ? h("span", { class: `pill-s ${chip[1]}` }, chip[0]) : null,
+          `${c.check.message}${c.checked_at ? ` Checked ${relTime(c.checked_at)}.` : ""}`) : null,
+        h("div", { class: "muted-text small opt-pending" }, pendingText)),
+      h("div", { class: "setting-control row" },
+        p.pending ? btn("Discard…", null, () => optimizeDiscardPending(c, p), "tool outline small") : null,
+        older ? btn("Upgrade…", null, () => optimizeUpgradeFlow(c), "tool outline small") : null,
+        active ? null : btn("Make active", null, async () => {
+          if (await attempt(() => rpc("optimize_switch", { lakehouse_id: c.lakehouse_id }), "Couldn't switch")) render();
+        }, "tool outline small"),
+        btn("Check", null, async () => {
+          const res = await attempt(() => rpc("optimize_connect", { workspace_id: c.workspace_id, lakehouse_id: c.lakehouse_id,
+            workspace_name: c.workspace_name, lakehouse_name: c.lakehouse_name }), "Couldn't check the lakehouse");
+          if (res?.needs_confirmation) toast(res.inspection.message);
+          else if (res) { toast(res.access.message); render(); }
+        }, "tool outline small"),
+        btn("Disconnect…", null, async () => {
+          if (!(await confirmDialog(`Disconnect ${name}?`,
+            "This PC stops writing to it. Its data stays, and everyone else connected keeps using it. You can connect again at any time.", "Disconnect"))) return;
+          if (await attempt(() => rpc("optimize_disconnect", { lakehouse_id: c.lakehouse_id }), "Couldn't disconnect")) render();
+        }, "tool outline small")));
+  };
+  if (s.connections.length) {
+    const checkAll = btn("Check all", null, async () => {
+      checkAll.disabled = true;
+      const res = await attempt(() => rpc("optimize_check_all"), "Couldn't check the lakehouses");
+      checkAll.disabled = false;
+      if (res) { toast(`Checked ${res.results.length} lakehouse${res.results.length === 1 ? "" : "s"}. Nothing was written to them.`); render(); }
+    }, "tool outline small");
+    const head = section.querySelector("h2");
+    const wrap = h("div", { class: "opt-lakehouses-head" });
+    head.replaceWith(wrap);
+    wrap.append(head, checkAll);
+  }
   const label = h("input", { value: s.label || "", maxlength: "80", placeholder: "For example: Build server" });
   section.append(
-    h("p", { class: "muted-text small" }, "This PC writes what it finds, fixes and saves to the active lakehouse. ", learnMore("optimize")),
+    h("p", { class: "muted-text small" }, "This PC writes its findings, fixes and savings to the active lakehouse. ", learnMore("optimize")),
     ...(s.connections.length ? s.connections.map(line) : [h("p", { class: "muted-text small" }, "Not connected to an optimization lakehouse.")]),
     h("div", { class: "row" },
       btn("Connect to a lakehouse", null, () => optimizeConnectFlow(), "tool outline"),
@@ -378,6 +407,47 @@ async function optimizeSettingsSection() {
           if (await attempt(() => rpc("optimize_set_label", { label: label.value.trim() }), "Could not save the name")) toast("Saved");
         }, "tool outline small")))));
   return section;
+}
+
+// OPT-007: each lakehouse's last Check all result, as a pill beside its message.
+const OPT_CHECK_CHIP = {
+  ready: ["Checked", "pass"], upgrade: ["Older schema", "wrn"], incomplete: ["Setup unfinished", "wrn"],
+  newer: ["Read only", "neu"], conflict: ["Can't use", "fail"], no_access: ["No access", "fail"], error: ["Couldn't check", "wrn"],
+};
+
+// Upgrade asks first and lists exactly what it adds; it never removes or changes data.
+async function optimizeUpgradeFlow(c) {
+  const plan = await attempt(() => rpc("optimize_upgrade_plan", { lakehouse_id: c.lakehouse_id }), "Couldn't read the lakehouse");
+  if (!plan) return;
+  if (!plan.upgradable) { toast(plan.message); render(); return; }
+  const name = plan.lakehouse_name || c.lakehouse_name || "this lakehouse";
+  const go = await new Promise((resolve) => {
+    const items = [
+      ...plan.add_tables.map((t) => h("li", {}, "Table ", h("span", { class: "mono" }, t), " (new)")),
+      ...Object.entries(plan.add_columns).map(([t, cols]) => h("li", {}, "Columns ", h("span", { class: "mono" }, cols.join(", ")), " on ", h("span", { class: "mono" }, t))),
+      h("li", {}, "A row in ", h("span", { class: "mono" }, "fdopt_schema_version"), " and ", h("span", { class: "mono" }, "fdopt_audit"))];
+    showDialog(`Upgrade ${name} to schema ${plan.to}?`, h("div", { class: "opt-upgrade" },
+      h("p", { class: "text" }, "This adds to the lakehouse. It doesn't remove or change any data:"),
+      h("ul", {}, items),
+      h("p", { class: "muted-text small" }, "Other installations on an older version keep reading it. They can't write the new columns until they update.")), [
+      btn("Cancel", null, () => { closeDialog(); resolve(false); }, "tool outline"),
+      // resolve before closeDialog, which runs the close handler below
+      btn(`Upgrade to schema ${plan.to}`, null, () => { resolve(true); closeDialog(); }, "tool primary")], () => resolve(false));
+  });
+  if (!go) return;
+  const res = await attempt(() => rpc("optimize_upgrade", { lakehouse_id: c.lakehouse_id, approve: true, confirm: plan.confirm }), "Couldn't upgrade the lakehouse");
+  if (res) { toast(`${name} is at schema ${res.schema_version}. ${res.access.message}`); render(); }
+}
+
+// Discard drops only this PC's unsent rows for the lakehouse; nothing already in it changes.
+async function optimizeDiscardPending(c, p) {
+  const name = c.lakehouse_name || "this lakehouse";
+  const rows = `${p.pending_rows} row${p.pending_rows === 1 ? "" : "s"}`;
+  if (!(await confirmDialog(`Discard ${rows} waiting to send to ${name}?`,
+    "These are findings, fixes and runs this PC recorded while the lakehouse couldn't be reached. They haven't been sent, and once you discard them they're gone. What's already in the lakehouse doesn't change.",
+    `Discard ${rows}`, { danger: true }))) return;
+  const res = await attempt(() => rpc("optimize_discard_pending", { lakehouse_id: c.lakehouse_id, approve: true, confirm: p.confirm }), "Couldn't discard the rows");
+  if (res) { toast(`Discarded ${res.rows ?? 0} row${res.rows === 1 ? "" : "s"}`); render(); }
 }
 
 registerFeature({

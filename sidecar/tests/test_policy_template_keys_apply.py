@@ -309,7 +309,7 @@ def _module_reads(module: str) -> set[str]:
 def _app_reads() -> set[str]:
     """The settings a reader applies: app_settings.load(), integrations/policy.py, appstudio/policy.py and the
     shell's Group Policy table."""
-    return (set(app_settings.DEFAULTS) | _module_reads("integrations/policy.py") | _module_reads("appstudio/policy.py")
+    return ((set(app_settings.DEFAULTS) - app_settings.PERSON_ONLY) | _module_reads("integrations/policy.py") | _module_reads("appstudio/policy.py")
             | set(_shell_registry_table()))
 
 

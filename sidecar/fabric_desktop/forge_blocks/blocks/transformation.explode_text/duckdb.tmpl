@@ -1,0 +1,26 @@
+import duckdb
+
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+existing = source.columns
+column = {{column|py}}
+delimiter = {{delimiter|py}}
+if not delimiter:
+    raise ValueError("The separator can't be empty. Type the text that sits between values in Separator.")
+{% if position == "none" %}{% else %}position_column = {{position_column|py}}
+if not position_column:
+    raise ValueError("The position column needs a name. Type one in Position column name.")
+# Spark and DuckDB match column names without regard to case, so "ID" would replace "id".
+if position_column.lower() in {c.lower() for c in existing}:
+    raise ValueError(f"There's already a column named {position_column!r}, since names here ignore case. Pick another name for the position column.")
+{% endif %}kind = str(dict(zip(source.columns, source.types))[column])
+if kind != "VARCHAR":
+    raise TypeError(f"Column {column!r} is {kind}, which isn't text. Pick a text column, or convert it first.")
+
+# string_split matches the separator exactly. Missing or empty text {% if empty == "drop" %}is left out{% else %}gives one row with a missing value{% endif %}.
+# The separator is bound as a parameter, never pasted into the SQL.
+{{output_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT * REPLACE (unnest(CASE WHEN {{column|sql_ident}} <> '' THEN string_split({{column|sql_ident}}, $delimiter) ELSE [NULL::VARCHAR] END) AS {{column|sql_ident}}){% if position == "none" %}{% else %},
+        unnest(CASE WHEN {{column|sql_ident}} <> '' THEN range({% if position == "one" %}1{% else %}0{% endif %}, len(string_split({{column|sql_ident}}, $delimiter)) + {% if position == "one" %}1{% else %}0{% endif %}) ELSE [NULL::BIGINT] END) AS {{position_column|sql_ident}}{% endif %}
+    FROM source{% if empty == "drop" %}
+    WHERE {{column|sql_ident}} <> ''{% endif %}
+{% endpystr %}, params={"delimiter": delimiter})

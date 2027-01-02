@@ -17,7 +17,7 @@ const ACADEMY_TABS = [["home", "Home"], ["path", "Path"], ["practice", "Practice
 const ACADEMY_CLASS = { local_verified: "LOCAL VERIFIED", simulated: "SIMULATED", knowledge_only: "KNOWLEDGE ONLY",
   fabric_verified: "FABRIC VERIFIED", databricks_verified: "DATABRICKS VERIFIED" };
 const ACADEMY_MODES = { guided: "Guided", challenge: "Challenge", troubleshoot: "Troubleshooting" };
-const ACADEMY_STATES = { shown: "✓ Proved", practised: "Practised", not_started: "Not started" };
+const ACADEMY_STATES = { shown: "✓ Proved", practised: "Practiced", not_started: "Not started" };
 const ACADEMY_MEASURES = [["knowledge", "Knowledge"], ["guided", "Guided"], ["independent", "Independent"],
   ["troubleshooting", "Troubleshooting"], ["platform_verified", "Verified on the platform"], ["retention", "Retention"]];
 const ACADEMY_LOCAL = "Exercises run on this PC with data generated here. They never read or write OneLake and never start anything in Fabric.";
@@ -358,7 +358,8 @@ function academyPlannedPanel(pid) {
 }
 
 
-function academyPath({ pack, ready }) {
+function academyPath({ cat, pack, ready }) {
+  const lessons = cat.lessons || {};
   const leftBox = h("input", { type: "checkbox", onchange: (e) => { academyPage.left = e.target.checked; render(); } });
   leftBox.checked = academyPage.left;
   const plat = academyPlatform(ready);
@@ -382,14 +383,16 @@ function academyPath({ pack, ready }) {
         if (!rows.length) return null;
         return h("table", { class: "list academy-table" },
           s.title ? h("caption", {}, `${s.id} ${s.title}`) : null,
-          h("thead", {}, h("tr", {}, ["Id", "Objective", "Best evidence", "Status", "Exercises"].map((c) => h("th", { scope: "col" }, c)))),
+          h("thead", {}, h("tr", {}, ["ID", "Objective", "Best evidence", "Status", "Lessons", "Exercises"].map((c) => h("th", { scope: "col" }, c)))),
           h("tbody", {}, rows.map((o) => {
             const exs = (objText[o.id]?.exercises || []).filter((e) => live.has(e));
             return h("tr", {}, h("td", {}, o.id),
               h("th", { scope: "row" }, o.text, o.platform_required ? h("span", { class: "academy-needs" }, ` Needs ${plat}`) : null,
                 ...o.gaps.map((g) => h("div", { class: "muted-text small" }, `Gap ${g}: ${gapText[g]?.what || gapText[g]?.reason || ""}`))),
               h("td", {}, o.best_class ? academyPill(o.best_class) : h("span", { class: "muted-text" }, "Not yet")),
-              h("td", { class: `academy-state ${o.state}` }, o.state === "practised" && o.needs_platform ? `Practised · needs ${plat}` : ACADEMY_STATES[o.state]),
+              h("td", { class: `academy-state ${o.state}` }, o.state === "practised" && o.needs_platform ? `Practiced · needs ${plat}` : ACADEMY_STATES[o.state]),
+              h("td", {}, academyLessonLinks((objText[o.id]?.lessons || []).filter((m) => lessons[m]), lessons,
+                { pack: pack.pack.id, objective: o.id })),
               h("td", {}, exs.length ? exs.map((e, k) => [k ? ", " : "", h("a", { href: "#", "data-fkey": `ex:${e}`, onclick: (ev) => { ev.preventDefault(); academyOpen(e); } }, e)])
                 : h("span", { class: "muted-text small" }, "Coming")));
           })));
@@ -398,7 +401,44 @@ function academyPath({ pack, ready }) {
   return [h("div", { class: "row wrap academy-path-head" }, h("h2", { class: "academy-path-title" }, `${academyCode(pack.pack.id)} objectives`),
     h("span", { class: "spacer" }), h("label", { class: "row small" }, leftBox, "Show only what's left")),
   h("p", { class: "muted-text small" }, `Objectives are the vendor's, word for word, from the study guide of ${ready.version}. An objective that needs ${plat} stays incomplete until you pass a ${plat.toUpperCase()} VERIFIED exercise in your own workspace; local work still counts as practice. Exercises in ${plat} aren't available yet: when they are, each asks first and shows its risk check, because their OneLake reads and writes use your capacity.`),
-  ...sections];
+  ...sections,
+  h("p", { class: "muted-text small" }, "Lessons teach the skill. They're practice, so finishing one doesn't count as evidence for the objective. Passing an exercise does.")];
+}
+
+function academyReadFirst(ex, pack) {
+  const list = ex.read_first || [];
+  if (!list.length) return null;
+  const lessons = Object.fromEntries(list.map((l) => [l.id, l]));
+  const ids = list.map((l) => l.id);
+  return h("div", { class: "academy-note academy-read-first" }, h("b", {}, "New to this? Read first"),
+    ids.map((m) => h("div", {}, academyLessonLink(m, ids, lessons, { pack, exercise: ex.id }),
+      academyLessonMeta(lessons[m]) ? ` · ${academyLessonMeta(lessons[m])}` : "")));
+}
+
+// Learn lessons for an objective or an exercise (board 16, WR-762): each opens in Learn, which shows where it
+// was opened from and a way back (learnPage.from). "Done" is Learn's own record on this PC, not evidence.
+function academyLessonMeta(l) {
+  return [l.kind === "lab" ? "Lab" : null, l.minutes ? `${l.minutes} min` : null, l.done ? "Done" : null].filter(Boolean).join(" · ");
+}
+
+// A lesson's link. Coming back from the lesson (its Back button or crumb) gives focus to the link it was
+// opened from, once the page has drawn it again (academyPage.refocus holds the link's key).
+function academyLessonLink(m, ids, lessons, from) {
+  const key = `${from.objective || from.exercise}/${m}`;
+  const a = h("a", { href: "#", "data-lesson": key, onclick: (ev) => { ev.preventDefault(); academyLesson(m, ids, lessons, { ...from, key }); } },
+    `${m} ${lessons[m].title}`);
+  if (academyPage.refocus === key) setTimeout(() => { if (a.isConnected) { academyPage.refocus = null; a.focus(); } }, 0);
+  return a;
+}
+
+function academyLessonLinks(ids, lessons, from) {
+  if (!ids.length) return h("span", { class: "muted-text small" }, "None yet");
+  return h("div", { class: "academy-lessons" }, ids.map((m) => h("span", {},
+    academyLessonLink(m, ids, lessons, from), " ", h("span", { class: "muted-text small" }, academyLessonMeta(lessons[m])))));
+}
+
+function academyLesson(id, ids, lessons, from) {
+  learnOpen(id, { ...from, ids, titles: Object.fromEntries(ids.map((m) => [m, lessons[m].title])) });
 }
 
 // ---------- Practice, Assessments, Portfolio ----------
@@ -529,7 +569,8 @@ async function renderAcademyExercise(eid) {
     h("div", { class: "small academy-crumb" }, h("a", { href: "#", onclick: (e) => { e.preventDefault(); leave(); } }, "Academy"),
       ` / ${pack.toUpperCase()} · ${ex.objectives.join(", ")}`),
     h("h1", { tabindex: "-1", "data-fkey": "head" }, `${ex.id} ${ex.title} `, previewTag()),
-    h("p", { class: "sub row wrap" }, academyPill(ex.class), ` ${academyMeta(ex)} · ${ex.verification.engine}`)));
+    h("p", { class: "sub row wrap" }, academyPill(ex.class), ` ${academyMeta(ex)} · ${ex.verification.engine}`),
+    academyReadFirst(ex, pack)));
   const work = h("div", { class: "academy-work" });
   const aside = h("aside", { class: "card academy-panel", "aria-label": "Exercise panel" });
   setView(h("div", { class: "page academy academy-exercise" }, head,
@@ -651,13 +692,14 @@ function academyExerciseHow(ex) {
     : a === "config_model" ? "Nothing runs. Run lists the settings your document holds, and Check my work reads it against the exercise's rules."
     : a === "git_lab" ? "Run and Check my work each replay your Git commands with real Git, in a fresh repository made from the exercise's history."
     : a === "sqlproj_lab" ? "Run and Check my work apply your change set to the exercise's database project as text and build it in memory. Nothing is deployed."
+    : a === "model_lab" ? "Run and Check my work apply your change set to the exercise's semantic model files and read them the way KratosForge's semantic model tools do. They check the definition, not query results."
     : a === "quiz" ? "Check my work marks your answers. The answer key stays with KratosForge, not in the exercise's folder."
     : "Run tries your answer and shows what it gives. Nothing is graded. Check my work runs the exercise's checks on it.";
   const reach = sql ? "Your SQL runs with no file or network access, a memory limit, locked settings and a time limit."
     : a === "python_lab" ? "Your script runs as you on this PC, without your sign-in, with time and memory limits. On Windows it runs in an AppContainer by default instead, with no network and no access to your own files. Settings > Advanced > Exercise sandbox says whether that's on."
     : py || a === "pyspark_lab" ? "Your code runs as you on this PC, without your sign-in, with time and memory limits."
     : a === "git_lab" ? "Only Git runs, in a repository made for that run, never in one of your own."
-    : ["config_model", "sqlproj_lab", "quiz"].includes(a) ? "Nothing you write runs as code."
+    : ["config_model", "sqlproj_lab", "model_lab", "quiz"].includes(a) ? "Nothing you write runs as code."
     : null;
   return howItWorks("academy.exercise", {
     reads: "This exercise's folder on this PC (academy/<certification>/<exercise>), which holds its data and your answer, and its checks, which ship with KratosForge.",

@@ -48,7 +48,7 @@ def _two_values(dirs, key):
     pytest.fail(f"no two values found for {key}: add one to _candidates")
 
 
-@pytest.mark.parametrize("key", app_settings.USER_KEYS)
+@pytest.mark.parametrize("key", [k for k in app_settings.USER_KEYS if k not in app_settings.PERSON_ONLY])
 def test_a_setting_the_policy_sets_cant_be_changed_or_edited_around(dirs, key):
     locked, other = _two_values(dirs, key)
     dirs.write_text(json.dumps({key: locked}), encoding="utf-8")
@@ -60,6 +60,14 @@ def test_a_setting_the_policy_sets_cant_be_changed_or_edited_around(dirs, key):
     assert user.read_bytes() == before  # refused before anything was written
     user.write_text(json.dumps({key: other}), encoding="utf-8")  # edited by hand, or brought back from a backup
     assert app_settings.load()[key] == {"value": locked, "source": "policy"}
+
+
+@pytest.mark.parametrize("key", sorted(app_settings.PERSON_ONLY))
+def test_a_policy_never_sets_a_setting_only_the_person_chooses(dirs, key):
+    dirs.write_text(json.dumps({key: "aaaaaaaa-0000-0000-0000-000000000001.cccccccc-0000-0000-0000-000000000003"}), encoding="utf-8")
+    assert app_settings.load()[key]["source"] != "policy"
+    app_settings.save({key: "bbbbbbbb-0000-0000-0000-000000000002.cccccccc-0000-0000-0000-000000000003"})
+    assert app_settings.load()[key]["source"] == "user"
 
 
 @pytest.mark.parametrize("key", sorted(set(app_settings.DEFAULTS) - set(app_settings.USER_KEYS)))

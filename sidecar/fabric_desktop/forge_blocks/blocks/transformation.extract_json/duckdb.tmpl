@@ -1,0 +1,30 @@
+import duckdb
+
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+existing = source.columns
+column = {{column|py}}
+keys = {{keys|py}}
+prefix = {{prefix|py}}
+taken = {c.lower() for c in existing}
+names = []
+for key in keys:
+    if not key or any(ch in key for ch in "'\"\\[]*"):
+        raise ValueError(f"The key {key!r} can't be read the same way on every engine. Keys can't be empty or contain quotes, backslashes, square brackets or *. Pick another key, or rename it at the source.")
+    name = prefix + key
+    # Spark and DuckDB match column names without regard to case, so "A" would replace "a".
+    if name.lower() in taken:
+        raise ValueError(f"There's already a column named {name!r}, since names here ignore case. Add a prefix, or rename the column first.")
+    taken.add(name.lower())
+    names.append(name)
+kind = str(dict(zip(source.columns, source.types))[column])
+if kind not in ("VARCHAR", "JSON"):
+    raise TypeError(f"Column {column!r} is {kind}, which isn't text. Pick the column that holds the JSON text.")
+
+# json_extract_string stops on text that isn't valid JSON, so json_valid checks it first.
+# Each key is bound as a parameter (a JSON pointer such as /user), never pasted into the SQL.
+quoted = '"' + column.replace('"', '""') + '"'
+parts, params = [], {}
+for i, (key, name) in enumerate(zip(keys, names)):
+    params[f"key{i}"] = "/" + key.replace("~", "~0").replace("/", "~1")
+    parts.append(f"CASE WHEN json_valid({quoted}) THEN json_extract_string({quoted}, $key{i}) END AS " + '"' + name.replace('"', '""') + '"')
+{{output_name|py_ident}} = duckdb.sql("SELECT *, " + ", ".join(parts) + " FROM source", params=params)

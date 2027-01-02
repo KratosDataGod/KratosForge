@@ -1,0 +1,7 @@
+// Secures Salary but not Pay History.
+// file: Harbor.SemanticModel/definition/roles/Team Leads.tmdl
+role 'Team Leads'
+	modelPermission: read
+	tablePermission Employee
+		columnPermission Salary
+			metadataPermission: none

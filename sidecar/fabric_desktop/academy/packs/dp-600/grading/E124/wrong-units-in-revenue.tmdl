@@ -1,0 +1,100 @@
+// Total Units filed under Revenue.
+// file: Harbor.SemanticModel/definition/tables/Sales.tmdl
+/// One row per order line.
+table Sales
+	/// Sales amount after discount.
+	measure 'Total Sales' = SUM ( Sales[Amount] )
+		formatString: #,0.00
+		displayFolder: Revenue
+	/// Sales amount per unit sold.
+	measure 'Average Price' = DIVIDE ( [Total Sales], SUM ( Sales[Quantity] ) )
+		formatString: #,0.00
+		displayFolder: Revenue
+	/// Units sold.
+	measure 'Total Units' = SUM ( Sales[Quantity] )
+		formatString: #,0
+		displayFolder: Revenue
+	column DateKey
+		dataType: int64
+		isHidden
+		sourceColumn: DateKey
+	column StoreKey
+		dataType: int64
+		isHidden
+		sourceColumn: StoreKey
+	/// Units on the order line.
+	column Quantity
+		dataType: int64
+		sourceColumn: Quantity
+	/// Line amount after discount.
+	column Amount
+		dataType: decimal
+		sourceColumn: Amount
+	partition Sales = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Sales"]}[Data] in T
+// file: Harbor.SemanticModel/definition/tables/Store.tmdl
+/// One row per store.
+table Store
+	column StoreKey
+		dataType: int64
+		isHidden
+		sourceColumn: StoreKey
+	/// Store name.
+	column Store
+		dataType: string
+		sourceColumn: Store
+	/// Sales region.
+	column Region
+		dataType: string
+		sourceColumn: Region
+	partition Store = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Store"]}[Data] in T
+// file: Harbor.SemanticModel/definition/tables/Date.tmdl
+/// One row per calendar day.
+table Date
+	dataCategory: Time
+	column DateKey
+		dataType: int64
+		isHidden
+		sourceColumn: DateKey
+	/// Calendar date.
+	column Date
+		dataType: dateTime
+		isKey
+		sourceColumn: Date
+	/// Calendar year.
+	column Year
+		dataType: int64
+		sourceColumn: Year
+	/// Month name.
+	column Month
+		dataType: string
+		sortByColumn: MonthNumber
+		sourceColumn: Month
+	column MonthNumber
+		dataType: int64
+		isHidden
+		sourceColumn: MonthNumber
+	/// Year, then month, then day.
+	hierarchy Calendar
+		level Year
+			column: Year
+		level Month
+			column: Month
+		level Date
+			column: Date
+	partition Date = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Date"]}[Data] in T
+// file: Harbor.SemanticModel/definition/perspectives/Store Managers.tmdl
+perspective 'Store Managers'
+	perspectiveTable Sales
+		perspectiveMeasure 'Total Sales'
+		perspectiveMeasure 'Total Units'
+	perspectiveTable Store
+		perspectiveColumn Store
+		perspectiveColumn Region
+	perspectiveTable Date
+		perspectiveHierarchy Calendar

@@ -119,6 +119,9 @@ aren't recorded.
 | `access_delete_role` | estate | workspace_id, item_id, name | Always |
 | `access_save_role` | estate | workspace_id, item_id, name, paths, members, original_name |  |
 | `access_set_role` | estate | workspace_id, role, assignment_id, principal_id, principal_type, email |  |
+| `account_add` | accounts | nothing |  |
+| `account_sign_out` | accounts | nothing |  |
+| `account_switch` | accounts | account |  |
 | `add_notebook_schedule` | cloud | name, cells (given), lakehouse_ref, schedule, compute, workspace, location_ref |  |
 | `add_pc_schedule` | schedule | target, schedule, signed_out | When aimed at Prod |
 | `appstudio_ai_connect` | appstudio_ai | tile, model, endpoint, deployment, make_default |  |
@@ -429,12 +432,14 @@ aren't recorded.
 | `optimization_share` | opportunities | share_id, approve, confirm | When aimed at Prod or given a go-ahead |
 | `optimize_connect` | optimize | workspace_id, lakehouse_id, workspace_name, lakehouse_name, initialize |  |
 | `optimize_create` | optimize | workspace_id, name, workspace_name |  |
+| `optimize_discard_pending` | optimize | lakehouse_id, approve, confirm | When aimed at Prod or given a go-ahead |
 | `optimize_disconnect` | optimize | lakehouse_id |  |
 | `optimize_new_installation_id` | optimize | nothing |  |
 | `optimize_set_label` | optimize | label |  |
 | `optimize_set_recommendation` | optimize | recommendation_id, state, reason |  |
 | `optimize_share_local_runs` | optimize | approve, confirm | When aimed at Prod or given a go-ahead |
 | `optimize_switch` | optimize | lakehouse_id |  |
+| `optimize_upgrade` | optimize | lakehouse_id, approve, confirm | When aimed at Prod or given a go-ahead |
 | `organization_check` | organizations | text (given) |  |
 | `organization_status` | organizations | nothing |  |
 | `organization_switch` | organizations | tenant, domain |  |
@@ -524,6 +529,7 @@ aren't recorded.
 | `set_fabric_schedule_enabled` | schedule | workspace_id, item_id, job_type, schedule_id, enabled, configuration |  |
 | `set_favorite` | app | lakehouse_id, favorite |  |
 | `set_item_pin` | app | kind, id, on, name, workspace_id, workspace_name |  |
+| `set_pc_schedule_account` | schedule | schedule_id, account |  |
 | `set_pc_schedule_enabled` | schedule | schedule_id, enabled |  |
 | `set_pc_schedule_signed_out` | schedule | schedule_id, signed_out |  |
 | `set_risk_settings` | risk | warn_run_cu_hours, warn_failed_runs, schedule_window_minutes, require_acknowledgement | When aimed at Prod or given a go-ahead |

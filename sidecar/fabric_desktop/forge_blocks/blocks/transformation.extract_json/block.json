@@ -1,0 +1,135 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "transformation.extract_json",
+  "version": "1.0.0",
+  "name": "Pull keys out of JSON text",
+  "description": "Reads named top-level keys from a column of JSON text into new text columns, one per key. Missing keys and text that isn't valid JSON give missing values instead of stopping the run.",
+  "category": "transformation",
+  "tags": [
+    "json",
+    "extract",
+    "parse json",
+    "semi-structured",
+    "api payload",
+    "transformation"
+  ],
+  "purpose": "API payloads, event logs and app settings often land as JSON text in one column. Pulling the keys you need into their own columns makes them easy to filter, join and check, with the same results on every engine.",
+  "learning_objectives": [
+    "Read top-level keys from JSON text.",
+    "Keep bad or partial JSON from stopping a load.",
+    "Convert extracted text to the types you need in a later step."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data with the JSON text column."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The same rows with one new text column per key added at the end."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to read."
+    },
+    {
+      "name": "column",
+      "label": "JSON text column",
+      "type": "column",
+      "help": "The text column that holds the JSON."
+    },
+    {
+      "name": "keys",
+      "label": "Keys to pull out",
+      "type": "texts",
+      "help": "Top-level keys, matched exactly, case included."
+    },
+    {
+      "name": "prefix",
+      "label": "Prefix for new columns",
+      "type": "text",
+      "default": "",
+      "help": "Put in front of each key to name its new column, such as payload_. Leave empty to use the keys as they are."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "extracted_df",
+      "help": "Name for the result."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "events",
+      "column": "payload",
+      "keys": [
+        "user_id",
+        "action"
+      ],
+      "prefix": "payload_"
+    }
+  },
+  "expected_results": "extracted_df has payload_user_id and payload_action as text, missing where the payload lacks the key or isn't valid JSON.",
+  "error_handling": "Stops with TypeError when the column isn't text, and with ValueError when a key is empty or uses a character listed in the limitations, or when a new column name is already a column.",
+  "limitations": [
+    "Only top-level keys are read. Nested values come back as compact JSON text.",
+    "Every value comes back as text, so numbers like 1.50 read as 1.5 and 1e2 as 100.0. Convert them in a later step.",
+    "A key set to null gives a missing value, the same as a missing key.",
+    "Keys can't be empty or contain quotes, backslashes, square brackets or *, since Spark's JSON paths can't name them."
+  ],
+  "performance": "One column expression per key, no shuffle. Each row's JSON is read once per key.",
+  "security": "Column names and keys reach the code as quoted literals, and keys are bound as parameters in DuckDB.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "transformation-extract-json"
+  ],
+  "tests": [
+    {"name": "keys, missing keys and bad JSON", "config": {"source": "df", "column": "payload", "keys": ["user", "count", "tags"]}, "inputs": {"df": {"columns": {"id": "int", "payload": "string"}, "rows": [[1, "{\"user\": \"ada\", \"count\": 3, \"tags\": [\"a\", \"b\"]}"], [2, "{\"user\": \"bo\"}"], [3, "not json"], [4, null], [5, "{\"user\": null, \"count\": true}"], [6, "[1, 2]"], [7, ""]]}}, "expect": {"tables": {"extracted_df": {"columns": ["id", "payload", "user", "count", "tags"], "rows": [[1, "{\"user\": \"ada\", \"count\": 3, \"tags\": [\"a\", \"b\"]}", "ada", "3", "[\"a\",\"b\"]"], [2, "{\"user\": \"bo\"}", "bo", null, null], [3, "not json", null, null, null], [4, null, null, null, null], [5, "{\"user\": null, \"count\": true}", null, "true", null], [6, "[1, 2]", null, null, null], [7, "", null, null, null]]}}}},
+    {"name": "a prefix, odd keys and exact case", "config": {"source": "df", "column": "j", "keys": ["a b", "x.y", "Id"], "prefix": "j_", "output_name": "out"}, "inputs": {"df": {"columns": {"j": "string"}, "rows": [["{\"a b\": \"sp\", \"x.y\": 1.50, \"id\": 9, \"Id\": \"\\u00e9\"}"]]}}, "expect": {"tables": {"out": {"columns": ["j", "j_a b", "j_x.y", "j_Id"], "rows": [["{\"a b\": \"sp\", \"x.y\": 1.50, \"id\": 9, \"Id\": \"\\u00e9\"}", "sp", "1.5", "é"]]}}}},
+    {"name": "numbers are refused", "config": {"source": "df", "column": "n", "keys": ["a"]}, "inputs": {"df": {"columns": {"n": "int"}, "rows": [[1]]}}, "expect": {"raises": "isn't text"}},
+    {"name": "a new column can't replace a column", "config": {"source": "df", "column": "j", "keys": ["J"]}, "inputs": {"df": {"columns": {"j": "string"}, "rows": [["{}"]]}}, "expect": {"raises": "already"}},
+    {"name": "keys that differ only in case are refused", "config": {"source": "df", "column": "j", "keys": ["a", "A"]}, "inputs": {"df": {"columns": {"j": "string"}, "rows": [["{}"]]}}, "expect": {"raises": "already"}},
+    {"name": "a key with a quote is refused", "config": {"source": "df", "column": "j", "keys": ["it's"]}, "inputs": {"df": {"columns": {"j": "string"}, "rows": [["{}"]]}}, "expect": {"raises": "can't be read"}}
+  ]
+}

@@ -1,0 +1,17 @@
+/// One row per store.
+table Store
+	column StoreKey
+		dataType: int64
+		isHidden
+		sourceColumn: StoreKey
+	/// Store name.
+	column Store
+		dataType: string
+		sourceColumn: Store
+	/// Sales region: North, South, East or West.
+	column Region
+		dataType: string
+		sourceColumn: Region
+	partition Store = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Store"]}[Data] in T

@@ -52,7 +52,14 @@ CHANGED_SINCE = "The central lakehouse's roles changed since you looked. Check a
 METHODS = {"optimize_status", "optimize_discover", "optimize_create", "optimize_connect",
            "optimize_switch", "optimize_disconnect", "optimize_new_installation_id", "optimize_set_label",
            "optimize_findings", "optimize_recommendations", "optimize_set_recommendation",
-           "optimize_share_local_runs"}
+           "optimize_share_local_runs", "optimize_check_all", "optimize_upgrade_plan", "optimize_upgrade",
+           "optimize_discard_pending"}
+CHANGED_PENDING = "Rows waiting to send changed since you looked. Look again before discarding."
+CHANGED_PLAN = "The lakehouse changed since you looked. Look at the upgrade again before confirming."
+
+
+def _digest(value: Any) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()[:32]
 
 
 class OptimizeMixin:
@@ -97,8 +104,9 @@ class OptimizeMixin:
         reg = self.optimize_registry
         active = reg.active()
         return {"allowed": bool(app_settings.value("allow_optimize_lakehouse")), "default_name": DEFAULT_NAME,
-                "installation_id": self.optimize_installation.id, "label": self.optimize_installation.label,
-                "active": active, "connections": reg.all(),
+                "app_schema_version": schema.latest(), "installation_id": self.optimize_installation.id, "label": self.optimize_installation.label,
+                "active": active, "connections": [c | {"pending": self._optimize_pending(c["lakehouse_id"])}
+                                                  for c in reg.all()],
                 "outbox": self.optimize_outbox.status(active["lakehouse_id"]) if active else None,
                 "sync": self.optimize_outbox.sync_state(active["lakehouse_id"]) if active else None}
 
@@ -172,6 +180,125 @@ class OptimizeMixin:
         still waiting for it on this PC stay, to be sent if this PC connects to it again."""
         self.optimize_registry.forget(lakehouse_id)
         return {"disconnected": lakehouse_id, "active": self.optimize_registry.active()}
+
+    # OPT-007: check every lakehouse, upgrade an older one, discard what waits for one
+
+    def _optimize_pending(self, lakehouse_id: str) -> dict[str, Any]:
+        """What waits on this PC for the lakehouse (outbox.status), its last error without secrets,
+        and ``confirm``, which names exactly those items for optimize_discard_pending."""
+        box = self.optimize_outbox
+        status = box.status(lakehouse_id)
+        if status.get("last_error"):
+            status["last_error"] = redact.secrets(str(status["last_error"]))
+        return status | {"confirm": _digest(box.item_ids(lakehouse_id)) if status["pending"] else ""}
+
+    def _optimize_connection(self, lakehouse_id: str) -> dict[str, Any]:
+        conn = self.optimize_registry.get(lakehouse_id)
+        if not conn:
+            raise LookupError("This PC isn't connected to that lakehouse. Connect to it first.")
+        return conn
+
+    def optimize_check_all(self) -> dict[str, Any]:
+        """Read each lakehouse this PC is connected to: whether it can be read, and its schema against
+        this app's. Writes nothing to any lakehouse; only this PC's note of each (its schema version,
+        access and last check) is updated. One that can't be read doesn't stop the others."""
+        self._optimize_allowed()
+        results = [self._optimize_check(c) for c in self.optimize_registry.all()]
+        return {"results": results, "status": self.optimize_status()}
+
+    def _optimize_check(self, conn: dict[str, Any]) -> dict[str, Any]:
+        at, latest = now(), schema.latest()
+        try:
+            lake = self._optimize_lake(conn["workspace_id"], conn["lakehouse_id"], conn.get("schemas", True))
+            state = setup.inspect(lake)
+        except Exception as exc:  # noqa: BLE001 - each lakehouse's failure is shown on its own line
+            if not setup.denied(exc):
+                check = {"state": "error", "message": f"Couldn't check it: {redact.secrets(str(exc))}"}
+                self.optimize_registry.update(conn["lakehouse_id"], checked_at=at, check=check)
+                return {"lakehouse_id": conn["lakehouse_id"]} | check
+            check = {"state": "no_access",
+                     "message": "You no longer have access to this workspace. Ask its admin, or disconnect it."}
+            self.optimize_registry.update(conn["lakehouse_id"], access="none", checked_at=at, check=check)
+            return {"lakehouse_id": conn["lakehouse_id"]} | check
+        version, kind = state["schema_version"], state["state"]
+        # Reading proves read access only; write access stays what this PC's last connect proved.
+        access = "write" if kind == setup.READY and conn.get("access") == "write" else "read"
+        if kind == setup.READY:
+            found = len(schema.expected())
+            message = (f"{'Can read and write' if access == 'write' else 'Can read it'}. "
+                       f"All {found} tables found.")
+        elif kind == setup.UPGRADE:
+            message = (f"Schema {version}. This version of KratosForge writes schema {latest}. "
+                       "Upgrade it to keep writing here.")
+        elif kind == setup.NEWER:
+            message = f"Schema {version} is newer than this app. It opens read-only until you update KratosForge."
+        else:
+            message = state["message"]
+        check = {"state": kind, "message": message}
+        self.optimize_registry.update(conn["lakehouse_id"], schema_version=version, access=access, checked_at=at,
+                                      check=check)
+        return {"lakehouse_id": conn["lakehouse_id"], "schema_version": version, "app_schema_version": latest,
+                "access": access} | check
+
+    def optimize_upgrade_plan(self, lakehouse_id: str) -> dict[str, Any]:
+        """What upgrading the lakehouse would add (setup.upgrade_plan), and ``confirm``, which names
+        that plan for optimize_upgrade. Reads only."""
+        self._optimize_allowed()
+        conn = self._optimize_connection(lakehouse_id)
+        lake = self._optimize_lake(conn["workspace_id"], lakehouse_id, conn.get("schemas", True))
+        plan = setup.upgrade_plan(lake)
+        upgradable = plan["state"] in (setup.UPGRADE, setup.INCOMPLETE)
+        return {"lakehouse_id": lakehouse_id, "lakehouse_name": conn.get("lakehouse_name") or "",
+                "state": plan["state"], "message": plan["message"], "upgradable": upgradable,
+                "from": plan["schema_version"], "to": plan["app_schema_version"],
+                "add_tables": plan["add_tables"], "add_columns": plan["add_columns"],
+                "confirm": _digest([plan["state"], plan["schema_version"], plan["app_schema_version"],
+                                    plan["add_tables"], plan["add_columns"]]) if upgradable else ""}
+
+    def optimize_upgrade(self, lakehouse_id: str, approve: bool = False, confirm: str = "") -> dict[str, Any]:
+        """Upgrade the lakehouse to this app's schema, or finish an earlier setup. Only adds tables,
+        columns and the schema version and audit rows; never removes or changes a row. Runs only with
+        ``approve`` and the ``confirm`` of the plan the person saw (optimize_upgrade_plan): if the
+        lakehouse changed since, it refuses instead of doing something they weren't shown."""
+        plan = self.optimize_upgrade_plan(lakehouse_id)
+        name = plan["lakehouse_name"] or "the lakehouse"
+        if not plan["upgradable"]:
+            if plan["state"] == setup.READY:
+                raise ValueError(f"{name} is already at schema {plan['to']}. Nothing to upgrade.")
+            raise ValueError(plan["message"])
+        if not approve:
+            raise PermissionError(f"Upgrading {name} adds tables and columns. Confirm to continue.")
+        if confirm != plan["confirm"]:
+            raise PermissionError(CHANGED_PLAN)
+        conn = self._optimize_connection(lakehouse_id)
+        lake = self._optimize_lake(conn["workspace_id"], lakehouse_id, conn.get("schemas", True))
+        state = setup.initialize(lake, self.optimize_installation, approve=True)
+        access = setup.check_access(lake, self.optimize_installation)
+        at = now()
+        self.optimize_registry.update(
+            lakehouse_id, schema_version=state.get("schema_version"), checked_at=at,
+            access="write" if access["write"] else "read" if access["read"] else "none",
+            check={"state": state["state"], "message": access["message"]})
+        sync = self._optimize_flush_quietly() if (self.optimize_registry.active() or {}).get("lakehouse_id") == lakehouse_id else None
+        return {"upgraded": True, "lakehouse_id": lakehouse_id, "schema_version": state.get("schema_version"),
+                "access": access, "sync": sync}
+
+    def optimize_discard_pending(self, lakehouse_id: str, approve: bool = False, confirm: str = "") -> dict[str, Any]:
+        """Drop the results waiting on this PC for the lakehouse: findings, fixes and runs recorded
+        while it couldn't be reached. Nothing in the lakehouse changes. Runs only with ``approve`` and
+        the ``confirm`` optimize_status gave for those items; if any arrived or went since, it refuses."""
+        # No _optimize_allowed check, on purpose: it only removes rows kept on this PC, so a PC whose
+        # organization turned the shared lakehouse off can still clear what is left waiting.
+        pending = self._optimize_pending(lakehouse_id)
+        if not pending["pending"]:
+            return {"discarded": 0, "lakehouse_id": lakehouse_id}
+        if not approve:
+            raise PermissionError(f"Discards {pending['pending_rows']} rows waiting to send. Confirm to continue.")
+        ids = self.optimize_outbox.item_ids(lakehouse_id)
+        if confirm != _digest(ids):
+            raise PermissionError(CHANGED_PENDING)
+        n = self.optimize_outbox.discard(lakehouse_id, ids)
+        return {"discarded": n, "rows": pending["pending_rows"], "lakehouse_id": lakehouse_id}
 
     def optimize_new_installation_id(self) -> dict[str, Any]:
         return {"installation_id": self.optimize_installation.reset()}

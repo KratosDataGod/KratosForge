@@ -1,0 +1,25 @@
+import polars as pl
+
+existing = {{source|py_ident}}.columns
+column = {{column|py}}
+keys = {{keys|py}}
+prefix = {{prefix|py}}
+taken = {c.lower() for c in existing}
+names = []
+for key in keys:
+    if not key or any(ch in key for ch in "'\"\\[]*"):
+        raise ValueError(f"The key {key!r} can't be read the same way on every engine. Keys can't be empty or contain quotes, backslashes, square brackets or *. Pick another key, or rename it at the source.")
+    name = prefix + key
+    # Spark and DuckDB match column names without regard to case, so "A" would replace "a".
+    if name.lower() in taken:
+        raise ValueError(f"There's already a column named {name!r}, since names here ignore case. Add a prefix, or rename the column first.")
+    taken.add(name.lower())
+    names.append(name)
+kind = {{source|py_ident}}.schema[column]
+if kind != pl.String:
+    raise TypeError(f"Column {column!r} is {kind}, which isn't text. Pick the column that holds the JSON text.")
+
+# json_path_match gives a missing value for a missing key, a null value and text that isn't valid JSON.
+{{output_name|py_ident}} = {{source|py_ident}}.with_columns([
+    pl.col(column).str.json_path_match("$['" + key + "']").alias(name) for key, name in zip(keys, names)
+])

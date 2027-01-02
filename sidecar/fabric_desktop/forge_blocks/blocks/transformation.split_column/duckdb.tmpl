@@ -1,0 +1,34 @@
+import duckdb
+
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+existing = source.columns
+column = {{column|py}}
+delimiter = {{delimiter|py}}
+prefix = {{prefix|py}}
+parts = {{parts|num}}
+if not delimiter:
+    raise ValueError("The separator can't be empty. Type the text that sits between parts in Separator.")
+if not prefix:
+    raise ValueError("The new columns need a prefix. Type one in New column prefix.")
+new_columns = [f"{prefix}_{i}" for i in range(1, parts + 1)]
+# Spark and DuckDB match column names without regard to case, so "Part_1" would replace "part_1".
+taken = {c.lower() for c in existing}
+for name in new_columns:
+    if name.lower() in taken:
+        raise ValueError(f"There's already a column named {name!r}, since names here ignore case. Pick another prefix for the new columns.")
+kind = str(dict(zip(source.columns, source.types))[column])
+if kind != "VARCHAR":
+    raise TypeError(f"Column {column!r} is {kind}, which isn't text. Pick a text column, or convert it first.")
+
+
+def quoted(name):
+    """A column name as a quoted SQL identifier."""
+    return '"' + name.replace('"', '""') + '"'
+
+
+# string_split matches the separator exactly. The last column joins the rest back together.
+pieces = f"string_split({quoted(column)}, $delimiter)"
+selected = [f"{pieces}[{i}] AS {quoted(name)}" for i, name in enumerate(new_columns[:-1], start=1)]
+selected.append(f"CASE WHEN len({pieces}) >= {parts} THEN array_to_string({pieces}[{parts}:], $delimiter) END AS {quoted(new_columns[-1])}")
+# The separator is bound as a parameter, never pasted into the SQL.
+{{output_name|py_ident}} = duckdb.sql("SELECT *, " + ", ".join(selected) + " FROM source", params={"delimiter": delimiter})

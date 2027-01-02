@@ -30,6 +30,7 @@ def engine(tmp_path_factory):
     ("SELECT ISNULL(a + a, 'abcdefgh') FROM dbo.t", "abcdef"),
     ("SELECT ISNULL(a + b, 'abcdefgh') FROM dbo.t", "abcde"),  # varchar + char is varchar
     ("SELECT '[' + ISNULL(b + b, 'ab') + ']' FROM dbo.t", "[ab  ]"),  # char(2) + char(2) is char(4), padded
+    ("SELECT '[' + ISNULL(a + b, 'ab') + ']' FROM dbo.t", "[ab]"),  # varchar + char isn't char: not padded
     ("SELECT ISNULL(CAST(NULL AS VARCHAR(3)) + 'xy', 'abcdefgh')", "abcde"),
     ("SELECT ISNULL((a + 'x') + a, 'abcdefghij') FROM dbo.t", "abcdefg"),  # brackets don't change the length
     ("SELECT ISNULL(a + 'x', 'ab') FROM dbo.t", "ab"),

@@ -162,7 +162,7 @@ function meshPage({ intro, context, actions, tabs, banners, groupSeg, body }) {
 
 async function renderMetadata() {
   const hero = typeof pageHero === "function" ? pageHero("datamesh", "Data mesh") : null;
-  setView(h("div", { class: hero ? "page living-head" : "page" }, hero || h("h1", {}, "Data mesh"), h("p", { class: "muted-text" }, "Loading the metadata project...")));
+  setView(h("div", { class: hero ? "page living-head" : "page" }, hero || h("h1", {}, "Data mesh"), h("p", { class: "muted-text" }, "Loading the metadata project…")));
   const p = await loadMetaProject();
   if (state.view !== "metadata") return;
   // The mesh's own tabs need no project, so they show even when the project couldn't be read.
@@ -484,7 +484,7 @@ function stepsFor(e) {
 
 async function renderEntity() {
   const name = state.meta.entity?.name;
-  setView(h("div", { class: "page" }, h("p", { class: "muted-text" }, `Loading ${name}...`)));
+  setView(h("div", { class: "page" }, h("p", { class: "muted-text" }, `Loading ${name}…`)));
   const e = await metaCall("meta_entity", { name, env: state.meta.env });
   if (state.view !== "entity" || !e) return;
   state.meta.entity = e;
@@ -657,9 +657,9 @@ async function runEntities(names, opts = {}) {
   const only = go === true ? names : go;
   if (only !== names) label = only.join(", ");  // only those that can start
   if (inFabric(p, env)) {
-    toast(`Sending ${label} to Fabric for ${ENV_LABEL[env]}...`);
+    toast(`Sending ${label} to Fabric for ${ENV_LABEL[env]}…`);
   } else {
-    toast(`Running ${label} in ${ENV_LABEL[env]}...`);
+    toast(`Running ${label} in ${ENV_LABEL[env]}…`);
   }
   forgeEvent("mesh.run.started", trigger?.isConnected ? trigger : document.querySelector(".page-head .head-actions .tool.primary"));
   const results = await metaCall("meta_run", { names: only, env, backfill: opts.backfill || null, cascade: !!opts.cascade }, "Run blocked");
@@ -768,8 +768,13 @@ function showRunResults(results, decision) {
     r.maintenance === "queued" ? h("span", { class: "pill-s info", title: "Fabric's table maintenance job: OPTIMIZE with V-Order, then VACUUM" }, "Optimize queued") : null,
     r.maintenance === "Failed" ? h("span", { class: "pill-s wrn", title: r.maintenance_message }, "Optimize not started") : null,
     r.maintenance === "skipped" ? h("span", { class: "pill-s wrn", title: r.maintenance_message }, "Not optimized (capacity warning)") : null,
+    r.maintenance === "not_started" ? h("span", { class: "pill-s neu", title: r.maintenance_message }, "Optimize skipped") : null,
+    r.lineage === "sent" ? h("span", { class: "pill-s info", title: r.lineage_message }, "Lineage sent") : null,
+    r.lineage === "not sent" ? h("span", { class: "pill-s wrn", title: r.lineage_message }, "Lineage not sent") : null,
     r.run_id && r.status !== "needs_decision" ? btn("Details", null, () => showRun(r.run_id), "tool link small") : null));
   const actions = [btn("Close", null, closeDialog, decision ? "tool outline" : "tool primary")];
+  // WR-695: a project names the catalog address, but this PC sends to a host only once the person says yes.
+  if (previewShown()) [...new Set(results.map((r) => r.lineage_host).filter(Boolean))].forEach((host) => actions.unshift(btn(`Allow ${host}`, null, () => allowLineageHost(host), "tool outline")));
   let body = h("div", { class: "scroll" }, rows);
   if (decision) {
     const opts = decision.options;
@@ -787,6 +792,14 @@ function showRunResults(results, decision) {
   }
   const ok = results.filter((r) => r.status === "ok").length;
   showDialog(decision ? "One table needs a decision" : `${ok} of ${results.length} succeeded`, body, actions);
+}
+
+async function allowLineageHost(host) {
+  if (!(await confirmDialog(`Send lineage to ${host}?`,
+    "From now on, each run on this PC sends this host the run's lineage: table and column names, where each table is kept, the tables it read and its derive expressions. No rows or files are sent. The address comes from this project's environments.toml. Allow it only if you trust this host.",
+    "Allow"))) return;
+  const res = await metaCall("meta_allow_lineage_host", { host }, "Host not allowed");
+  if (res) toast(`Runs on this PC now send lineage to ${res.host}. Run again to send this run's lineage.`);
 }
 
 async function showRun(runId, env = state.meta.env) {
@@ -932,7 +945,7 @@ async function renderEnvTab(body, p) {
     for (const e of doc.environments || []) capacitySlots[e.env]?.replaceWith((capacityLine(e) && preview("capacity", capacityLine(e))) || h("div"));
   }).catch(() => {});
   const promoteRow = (source, target) => {
-    const box = h("div", { class: "muted-text" }, "Checking the promote gate...");
+    const box = h("div", { class: "muted-text" }, "Checking the promote gate…");
     attempt(() => rpc("meta_promote_check", { source, target })).then((res) => {
       if (!res) return;
       checks[target] = res;
@@ -952,7 +965,7 @@ async function renderEnvTab(body, p) {
             target === "prod" ? `This puts ${ENV_LABEL[source]}'s metadata on ${prodName}, the Prod workspace, and its next runs use it.`
               : `This puts ${ENV_LABEL[source]}'s metadata on ${prodName}, and its next runs use it. ${prodName} is another project's Prod workspace on this PC.`,
             "Promote", { danger: true, typeToConfirm: prodName }))) return;
-          toast(`Promoting to ${ENV_LABEL[target]}...`);
+          toast(`Promoting to ${ENV_LABEL[target]}…`);
           let cancelled = false;
           const res = await metaCall("meta_promote", { source, target, ...(prodName ? { confirm_name: prodName } : {}) }, "Promote blocked", (err) => { cancelled = friendlyError(err).cancelled; });
           // Anvil Strike on the message once the target is on the new version; the ember beside the
@@ -1075,7 +1088,7 @@ function scheduleMetaRuns(env) {
     fabric: {
       unavailable: fabric ? "" : `${ENV_LABEL[env]} runs on this PC. Set Runs on to Fabric in Environments to schedule it there.`,
       intro: `Fabric runs every entity in ${ENV_LABEL[env]}, in layer order, on its own capacity, using the project as it was last uploaded (each run or promote from this app uploads it).`,
-      adding: `Uploading the project and adding the schedule for ${ENV_LABEL[env]}...`,
+      adding: `Uploading the project and adding the schedule for ${ENV_LABEL[env]}…`,
       added: "Scheduled. Fabric runs every entity on its own capacity, even when this PC is off.",
       list: () => rpc("meta_schedules", { env }),
       add: (schedule) => rpc("meta_add_schedule", { env, schedule }),
@@ -1087,7 +1100,7 @@ function scheduleMetaRuns(env) {
 // Every environment has a workspace, whether this PC or Fabric runs it: pick one, or create one.
 async function pickEnvWorkspace(env, p) {
   const current = p.environments?.[env]?.workspace_id;
-  const list = h("div", { class: "scroll" }, h("p", { class: "muted-text" }, state.user ? "Loading workspaces..." : "Sign in to pick a Fabric workspace."));
+  const list = h("div", { class: "scroll" }, h("p", { class: "muted-text" }, state.user ? "Loading workspaces…" : "Sign in to pick a Fabric workspace."));
   showDialog(`Workspace for ${ENV_LABEL[env]}`, list, [btn("Cancel", null, closeDialog, "tool outline")]);
   if (!state.user && !(await signIn())) return;
   const workspaces = await loadWorkspaces();
@@ -1113,11 +1126,11 @@ function suggestedWorkspaceName(env, p) {
 
 async function createEnvWorkspace(env, p) {
   const name = h("input", { value: suggestedWorkspaceName(env, p) });
-  const capacity = h("select", {}, h("option", { value: "" }, "Loading capacities..."));
+  const capacity = h("select", {}, h("option", { value: "" }, "Loading capacities…"));
   const note = h("p", { class: "muted-text small" }, "Lakehouses need a Fabric capacity, so pick an active one.");
   const create = async () => {
     if (!name.value.trim()) { name.focus(); return; }
-    toast(`Creating ${name.value.trim()}...`);
+    toast(`Creating ${name.value.trim()}…`);
     const res = await metaCall("meta_create_workspace", { env, name: name.value.trim(), capacity_id: capacity.value }, "Workspace not created");
     if (!res) return;
     closeDialog();
@@ -1292,7 +1305,7 @@ function newKeyTableDialog(done) {
 }
 
 async function pickKeysWorkspace(env) {
-  const list = h("div", { class: "scroll" }, h("p", { class: "muted-text" }, state.user ? "Loading workspaces..." : "Sign in to pick a Fabric workspace."));
+  const list = h("div", { class: "scroll" }, h("p", { class: "muted-text" }, state.user ? "Loading workspaces…" : "Sign in to pick a Fabric workspace."));
   showDialog(`Keys workspace for ${ENV_LABEL[env]}`, list, [btn("Cancel", null, closeDialog, "tool outline")]);
   if (!state.user && !(await signIn())) return;
   const workspaces = await loadWorkspaces();
@@ -1509,25 +1522,31 @@ function maintainWarningDialog(check, start) {
 
 async function renderHealthTab(body) {
   const m = state.meta;
-  body.replaceChildren(h("p", { class: "muted-text" }, "Reading every table's Delta log..."));
+  body.replaceChildren(h("p", { class: "muted-text" }, "Reading every table's Delta log…"));
   if (m.env !== "dev" && !state.user && !(await signIn())) return;
   const hl = await metaCall("meta_health", { env: m.env });
   if (!hl || state.view !== "metadata" || m.tab !== "health") return;
   const run = async (entities, riskIds, check) => {
-    toast(hl.local ? "Compacting on this PC..." : "Starting Fabric's table maintenance...");
+    toast(hl.local ? "Compacting on this PC…" : "Starting Fabric's table maintenance…");
     const res = await metaCall("meta_optimize", { env: m.env, entities, risk_ids: riskIds || null }, "Optimize failed");
     if (!res) return;
-    const warned = res.filter((r) => r.status === "Failed" && r.warning);
+    // WR-957: a table nothing was started on (another run has it, or its capacity stopped it) is Skipped, which
+    // is neither done nor failed, so it doesn't turn the toast red.
+    const warned = res.filter((r) => r.warning);
     const failed = res.filter((r) => r.status === "Failed" && !r.warning);
-    const queued = res.length - warned.length - failed.length;
+    const skipped = res.filter((r) => r.status === "Skipped" && !r.warning);
+    const queued = res.length - warned.length - failed.length - skipped.length;
     const jobs = `${queued} maintenance job${queued === 1 ? "" : "s"}`;
-    if (hl.local) toast(failed.length ? `${failed.length} of ${res.length} didn't start: ${failed[0].message}` : `Compacted ${res.length} table${res.length === 1 ? "" : "s"}`, failed.length > 0);
+    const tables = (n) => `${n} table${n === 1 ? "" : "s"}`;
+    const skippedText = skipped.length ? `${skipped.length} skipped: ${skipped[0].message}` : "";
+    if (failed.length && (hl.local || !warned.length)) toast(`${failed.length} of ${res.length} didn't start: ${failed[0].message}`, true);
+    else if (hl.local) toast(queued || !skipped.length ? `Compacted ${tables(queued)}${skipped.length ? `, ${skippedText}` : ""}` : `Skipped ${tables(skipped.length)}: ${skipped[0].message}`);
     else if (warned.length) {
       const parts = [queued ? `Queued ${jobs} in Fabric.` : "", maintainWarnedText(check, warned.length),
-        failed.length ? `${failed.length} didn't start: ${failed[0].message}` : ""];
+        failed.length ? `${failed.length} didn't start: ${failed[0].message}` : skipped.length ? `${skippedText}` : ""];
       toast(parts.filter(Boolean).join(" "), failed.length > 0);
     }
-    else toast(failed.length ? `${failed.length} of ${res.length} didn't start: ${failed[0].message}` : `Queued ${jobs} in Fabric`, failed.length > 0);
+    else toast(queued || !skipped.length ? `Queued ${jobs} in Fabric${skipped.length ? `, ${skippedText}` : ""}` : `Skipped ${tables(skipped.length)}: ${skipped[0].message}`);
     renderHealthTab(body);
   };
   // A capacity Warning asks first, as X-ray does (Chris, 2026-11-18); Blocked, Pass and Unknown start as before.
@@ -1604,7 +1623,7 @@ async function renderModelTab(body) {
       "A Direct Lake semantic model reads its tables straight from OneLake, and Dev keeps its tables on this PC. Switch the environment above to Test or Prod, where promote has put the tables in Fabric."));
     return;
   }
-  body.replaceChildren(h("p", { class: "muted-text" }, "Reading the layer's tables and relationships..."));
+  body.replaceChildren(h("p", { class: "muted-text" }, "Reading the layer's tables and relationships…"));
   if (!state.user && !(await signIn())) return;
   const plan = await metaCall("meta_model_plan", { env: m.env, layer: m.modelLayer || null }, "Semantic model not checked");
   if (state.view !== "metadata" || m.tab !== "model") return;
@@ -1617,7 +1636,7 @@ async function renderModelTab(body) {
   const name = h("input", { value: m.modelName || plan.name, oninput: (e) => { m.modelName = e.target.value; } });
   const result = h("div", {});
   const build = async (replace = false) => {
-    toast(`Building ${name.value} in ${plan.workspace_name || "the workspace"}...`);
+    toast(`Building ${name.value} in ${plan.workspace_name || "the workspace"}…`);
     let cancelled = false;
     const res = await metaCall("meta_build_model", { env: m.env, layer: plan.layer, name: name.value, replace }, "Model not built",
       (err) => { cancelled = friendlyError(err).cancelled; });
@@ -1627,9 +1646,9 @@ async function renderModelTab(body) {
     }
     if (res.confirm) {  // the model exists: nothing is written until the user says to replace it
       const c = res.confirm;
-      if (await confirmDialog(`Replace ${c.name}?`,
-        `${c.name} already exists in ${c.workspace_name || plan.workspace_name || "the workspace"}. Its definition will be replaced by this layer's tables and relationships; measures, tables and relationships added to it in Fabric are lost.`,
-        `Replace ${c.name}`, { danger: true })) build(true);
+      if (await confirmDialog(`Update ${c.name}?`,
+        `${c.name} already exists in ${c.workspace_name || plan.workspace_name || "the workspace"}. The tables, columns, measures and relationships KratosForge made are rebuilt from this layer, so changes made to them in Fabric are replaced. Measures, tables, relationships and roles added in Fabric are kept. If any can't be kept, nothing is written and you'll see which.`,
+        `Update ${c.name}`, { danger: true })) build(true);
       return;
     }
     toast(`${res.created ? "Created" : "Updated"} ${res.name}`);
@@ -1638,6 +1657,7 @@ async function renderModelTab(body) {
       res.skipped.length ? ` Not written yet, so left out: ${res.skipped.join(", ")}.` : "",
       res.columns_left_out?.length ? ` Direct Lake can't read these column types, so they were left out: ${res.columns_left_out.map((c) => `${c.table}.${c.column} (${c.type})`).join(", ")}.` : "",
       res.relationships_left_out?.length ? ` Relationships left out because their column isn't in the model: ${res.relationships_left_out.join(", ")}.` : "",
+      res.kept_from_fabric?.length ? ` Kept from Fabric: ${res.kept_from_fabric.join(", ")}.` : "",
       res.endpoint_refreshed ? "" : " The SQL endpoint refresh didn't run; if a table is missing, refresh the lakehouse in Fabric and build again.",
       res.url ? btn("Open in Fabric", "open", () => openInFabric(res.url), "tool link small") : null));
     forgeEvent("model.built", result.firstChild);  // Forge Spark once Fabric has the model (motion.js)
@@ -1655,6 +1675,7 @@ async function renderModelTab(body) {
     ossieCard(plan),
     semanticViewCard(plan),
     modelBpaCard(plan),
+    metricsAcrossCard(plan),
     h("div", { class: "entity-grid" },
       h("div", { class: "card pad grow" }, h("b", {}, `Tables (${plan.tables.length})`),
         h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ["Table", "Kind", "Delta table", "Entity"].map((c) => h("th", {}, c)))),
@@ -1678,7 +1699,7 @@ const DICTIONARY_SHOWN = 12;
 function dictionaryCard(plan) {
   const title = preview("dataDictionary", h("b", {}, "Data dictionary "));
   if (!title) return null;
-  const body = h("div", { class: "dict-body" }, h("p", { class: "muted-text" }, "Reading the descriptions..."));
+  const body = h("div", { class: "dict-body" }, h("p", { class: "muted-text" }, "Reading the descriptions…"));
   const load = async () => {
     const out = await metaCall("meta_model_dictionary", { layer: plan.layer }, "Data dictionary not read");
     if (!out) { fill(body); return; }
@@ -1695,7 +1716,7 @@ function dictionaryCard(plan) {
   }, "tool outline small");
   return h("div", { class: "card pad dict-card" },
     h("div", { class: "row wrap" }, title, h("span", { class: "spacer" }),
-      btn("Import descriptions...", "arrowUpload", () => dictionaryImportDialog(plan, load), "tool outline small"), save, exportCsv),
+      btn("Import descriptions…", "arrowUpload", () => dictionaryImportDialog(plan, load), "tool outline small"), save, exportCsv),
     h("p", { class: "muted-text" }, `Every table, column and measure in ${plan.name}, with the description people see in the catalog. Export it to edit in Excel, then import it back: the descriptions are saved to the catalog, and Update model writes them into the model, where they show in Power BI's field list.`),
     body,
     howItWorks("dataDictionary", {
@@ -1745,7 +1766,7 @@ function dictionaryImportDialog(plan, reload) {
     if (!f) return;
     if (f.size > DICTIONARY_MAX_BYTES) { fill(out, h("p", { class: "error-text" }, "The file is larger than 5 MB, so it isn't a data dictionary.")); return; }
     Object.assign(picked, { text: await f.text(), name: f.name });
-    fill(out, h("p", { class: "muted-text" }, "Reading the file..."));
+    fill(out, h("p", { class: "muted-text" }, "Reading the file…"));
     const res = await metaCall("meta_model_dictionary_preview", { text: picked.text, layer: plan.layer }, "Not read");
     if (!res) { fill(out); return; }
     const field = { description: "Description", classification: "Classification" };
@@ -1794,8 +1815,8 @@ function directLakeCard(plan, updateModel) {
   const m = state.meta;
   const result = h("div", { class: "dl-result", "aria-live": "polite" });
   const model = h("select", { "aria-label": "Model to check" },
-    h("option", { value: plan.existing ? plan.name : "" }, plan.existing ? `${plan.name} (this layer's model)` : "Reading the workspace's models..."));
-  const sku = h("select", { "aria-label": "Capacity limits" }, h("option", { value: "" }, "Reading the capacity..."));
+    h("option", { value: plan.existing ? plan.name : "" }, plan.existing ? `${plan.name} (this layer's model)` : "Reading the workspace's models…"));
+  const sku = h("select", { "aria-label": "Capacity limits" }, h("option", { value: "" }, "Reading the capacity…"));
   const behavior = h("select", { "aria-label": "Fallback setting", disabled: true }, h("option", {}, "Read from the model when you check"));
   const keys = h("input", { type: "checkbox" });
   const checkBtn = btn("Check now", "search", () => run(), "tool primary small");
@@ -1817,7 +1838,7 @@ function directLakeCard(plan, updateModel) {
   const run = async () => {
     if (!model.value) { toast("Pick a model to check"); return; }
     checkBtn.disabled = true;
-    fill(result, h("p", { class: "muted-text" }, `Reading ${model.value}'s definition and its Delta tables...`));
+    fill(result, h("p", { class: "muted-text" }, `Reading ${model.value}'s definition and its Delta tables…`));
     let out;
     try {
       out = await rpc("meta_model_directlake_check", { env: m.env, name: model.value, sku: sku.value, keys: keys.checked });
@@ -1994,7 +2015,7 @@ function ossieCard(plan) {
   // Values say where the model is read from: "fabric:<name>" in the environment's workspace, "git:<folder>" in
   // the project's folder (semantic/<name>.SemanticModel, read on this PC with no Fabric call).
   const model = h("select", { "aria-label": "Model to export" },
-    h("option", { value: plan.existing ? `fabric:${plan.name}` : "" }, plan.existing ? `${plan.name} (this layer's model)` : "Reading the models..."));
+    h("option", { value: plan.existing ? `fabric:${plan.name}` : "" }, plan.existing ? `${plan.name} (this layer's model)` : "Reading the models…"));
   const sql = h("input", { type: "checkbox", checked: true });
   Promise.all([
     rpc("meta_model_ossie_models", { env: m.env }).catch((err) => ({ error: err.message || String(err) })),
@@ -2020,15 +2041,15 @@ function ossieCard(plan) {
     const [where, ...rest] = model.value.split(":");
     const target = rest.join(":");
     fill(result, h("p", { class: "muted-text" }, where === "git"
-      ? `Reading ${target} on this PC and converting it...` : `Reading ${target} from Fabric and converting it on this PC...`));
+      ? `Reading ${target} on this PC and converting it…` : `Reading ${target} from Fabric and converting it on this PC…`));
     const out = where === "git"
       ? await metaCall("meta_model_ossie_export_folder", { path: target, translate_dax: sql.checked }, "Not exported")
       : await metaCall("meta_model_ossie_export", { env: m.env, name: target, translate_dax: sql.checked }, "Not exported");
     if (!out) { fill(result); return; }
     fill(result, ossieExportResult(out));
   };
-  const importBtn = btn("Import from Ossie...", "arrowUpload", () => ossieImportDialog(plan, result), "tool outline small");
-  const tmdlBtn = btn("Ossie file to TMDL...", "document", () => ossieToTmdlDialog(result), "tool outline small");
+  const importBtn = btn("Import from Ossie…", "arrowUpload", () => ossieImportDialog(plan, result), "tool outline small");
+  const tmdlBtn = btn("Ossie file to TMDL…", "document", () => ossieToTmdlDialog(result), "tool outline small");
   const exportBtn = btn("Export to Ossie", "arrowDownload", exportModel, "tool primary small");
   return h("div", { class: "card pad ossie-card" },
     h("div", { class: "row wrap" }, title, h("span", { class: "spacer" }),
@@ -2099,7 +2120,7 @@ function ossieImportDialog(plan, result) {
     go.disabled = true;
     nameField.hidden = mode.value !== "new";
     if (!picked.text) return;
-    fill(out, h("p", { class: "muted-text" }, "Checking what changes..."));
+    fill(out, h("p", { class: "muted-text" }, "Checking what changes…"));
     const res = await metaCall("meta_model_ossie_preview", { env: m.env, text: picked.text, name: target(), mode: mode.value, layer: plan.layer }, "Not checked");
     if (!res) { fill(out); return; }
     keep.clear();
@@ -2116,7 +2137,7 @@ function ossieImportDialog(plan, result) {
             h("td", {}, r.change === "remove" ? h("span", {}, res.removable.includes(r.object) ? "Not in the Ossie file. " : "", kept) : r.detail));
         }))) : h("p", { class: "muted-text" }, "Nothing changes: the model already matches the file."),
       lost.length ? h("div", { class: "card pad warn-box" }, h("b", {}, `Can't carry over (${lost.length})`), ossieReportList(lost)) : null);
-    go.textContent = `${{ update: "Update", replace: "Replace", new: "Create" }[mode.value]} ${res.name}...`;
+    go.textContent = `${{ update: "Update", replace: "Replace", new: "Create" }[mode.value]} ${res.name}…`;
     go.disabled = false;
   };
   input.onchange = async () => {
@@ -2151,7 +2172,7 @@ function ossieImportDialog(plan, result) {
           : `${c.name} in ${c.workspace_name || "the workspace"} gets ${parts} from ${picked.name}. Its roles, hierarchies and the measures you kept stay as they are.${blanks} No refresh runs.`,
       `${{ update: "Update", replace: "Replace", new: "Create" }[c.mode]} ${c.name}`, { danger: c.mode === "replace" });
     if (!ok) return;
-    toast(`Writing ${c.name} in Fabric...`);
+    toast(`Writing ${c.name} in Fabric…`);
     const res = await metaCall("meta_model_ossie_import", { ...params, confirmed: true }, "Not imported");
     if (res) fill(result, ossieImportResult(res, picked.name));
   };
@@ -2198,7 +2219,7 @@ function ossieToTmdlDialog(result) {
     go.disabled = true;
     last = null;
     if (!picked.text) return;
-    fill(out, h("p", { class: "muted-text" }, "Converting on this PC..."));
+    fill(out, h("p", { class: "muted-text" }, "Converting on this PC…"));
     let res;
     try {
       res = (await rpc("meta_model_ossie_to_tmdl", { text: picked.text, name: folder.value.trim(), remove: [...keep.keys()] })).confirm;
@@ -2230,7 +2251,7 @@ function ossieToTmdlDialog(result) {
       h("p", {}, h("b", {}, "Round-trip check "), h("span", { class: "muted-text" }, "What the TMDL will hold. Nothing is dropped without being listed here.")),
       ossieRoundTrip(res),
       res.removed.length ? h("p", { class: "muted-text" }, `Removes ${res.removed.length} TMDL file${res.removed.length === 1 ? "" : "s"} for what you chose to take out: `, h("span", { class: "mono" }, res.removed.join(", "))) : null);
-    go.textContent = res.exists ? `Replace TMDL in ${res.name}...` : "Write TMDL";
+    go.textContent = res.exists ? `Replace TMDL in ${res.name}…` : "Write TMDL";
     go.disabled = false;
   };
   input.onchange = async () => {
@@ -2500,7 +2521,7 @@ function svBody(st, plan, folders, reload) {
         h("ul", { class: "sv-list" },
           h("li", {}, "To create the folder and upload or save files, Write on the lakehouse. ", svLearn(SV_LEARN.createAccess, "Learn", "Learn: permissions to create and upload")),
           h("li", {}, "To publish, Write on the lakehouse and the Contributor role or higher on the workspace. ", svLearn(SV_LEARN.publishAccess, "Learn", "Learn: permissions to publish")))),
-      h("div", {}, h("h3", { class: "sv-h" }, "Before you publish (Preview)"),
+      h("div", {}, h("h3", { class: "sv-h" }, "Before you publish"),
         h("ul", { class: "sv-list" },
           h("li", {}, "Semantic views are in Preview in Fabric."),
           h("li", {}, "A workspace connected to Git, deployment pipelines or Power Platform solutions, or with workspace-level private links, can't publish a view."),
@@ -2517,7 +2538,7 @@ function semanticViewCard(plan) {
   const title = preview("semanticView", h("b", { class: "sv-title" }, name, " "));
   if (!title) return null;
   const pick = h("select", { "aria-label": "Semantic view", hidden: true });
-  const body = h("div", { class: "sv-body" }, h("p", { class: "muted-text" }, "Reading the view's files on this PC..."));
+  const body = h("div", { class: "sv-body" }, h("p", { class: "muted-text" }, "Reading the view's files on this PC…"));
   const load = async (want) => {
     const [list, git] = await Promise.all([
       metaCall("meta_model_semantic_view_status", {}, "Semantic views not read"),
@@ -2548,7 +2569,7 @@ function semanticViewCard(plan) {
 // Profile what an entity reads, on this PC, and turn what it finds into [[clean]] and [[check]] blocks.
 async function profileEntity(name, source = true) {
   const m = state.meta;
-  const overlay = showDialog(`Profile ${name}`, h("p", { class: "muted-text" }, `Reading ${source ? "what it reads" : "its table"} in ${ENV_LABEL[m.env]}...`));
+  const overlay = showDialog(`Profile ${name}`, h("p", { class: "muted-text" }, `Reading ${source ? "what it reads" : "its table"} in ${ENV_LABEL[m.env]}…`));
   overlay.querySelector(".dialog").classList.add("wide");
   const prof = await metaCall("meta_profile", { name, env: m.env, source }, "Profile failed");
   if (!prof) return;
@@ -2569,7 +2590,7 @@ async function profileEntity(name, source = true) {
   const showPreview = async () => {
     const rules = prof.suggestions.filter((s) => picked.has(s.id) && s.kind === "clean").map((s) => s.rule);
     if (!rules.length) { preview.replaceChildren(h("p", { class: "muted-text" }, "Tick a cleaning rule to see what it changes.")); return; }
-    preview.replaceChildren(h("p", { class: "muted-text" }, "Applying the rules on this PC..."));
+    preview.replaceChildren(h("p", { class: "muted-text" }, "Applying the rules on this PC…"));
     const res = await metaCall("meta_profile_preview", { name, env: m.env, rules });
     if (!res) return;
     const cols = res.columns.flatMap((c) => [c, `${c} (after)`]);
@@ -2601,6 +2622,184 @@ async function profileEntity(name, source = true) {
       btn(source ? "Profile its table instead" : "Profile what it reads", null, () => profileEntity(name, !source), "tool link small")),
     h("b", {}, "Suggestions"), suggestions, preview, h("b", {}, "Columns"), columns),
   [btn("Close", null, closeDialog, "tool outline"), addBtn]).querySelector(".dialog").classList.add("wide");
+}
+
+// ---------- Metrics across models: semantic findings shared to Optimize (semantic_share_service.py) ----------
+
+// OSSIE-009a (Preview; UX mockup approved by Chris 2026-12-09, /mnt/project-files/ux/ossie-009a): compares every
+// semantic model in the environment's workspace for a metric defined more than one way, measures sharing one
+// expression under different names, and tables copied into several models, and shares what it finds to the
+// central Optimize lakehouse. One button reads the models (model_semantic_share_preview) and opens the same dialog
+// as Best practices sharing, with the engine's own sentence and its confirm, so only the rows shown are written.
+// What happened is kept per environment on this PC until the app restarts.
+const semShared = {};
+const SEM_RULES = [["semantic.metric-conflict", "Metric conflicts", "metric conflict"],
+  ["semantic.duplicate-measure", "Duplicate measures", "duplicate measure"],
+  ["semantic.duplicate-table", "Duplicate tables", "duplicate table"]];
+const SEM_MAX = 200;  // semantic_share.MAX_MODELS: the most models one check reads
+
+const semList = (items) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+const semCounts = (would) => semList(SEM_RULES.filter(([id]) => would.rules?.[id])
+  .map(([id, , one]) => assessPlural(would.rules[id], one))) || assessPlural(would.findings, "finding");
+const semModels = (would) => {
+  const unread = would.unread || [];
+  return unread.length ? `${would.items} of ${would.items + unread.length}` : String(would.items);
+};
+
+// The card under the Best practices one; null when preview features are hidden.
+function metricsAcrossCard(plan) {
+  const title = preview("semanticShare", h("b", {}, "Metrics across models "));
+  if (!title) return null;
+  const env = state.meta.env;
+  const ws = plan.workspace_name || "the workspace";
+  const acts = h("span", { class: "sem-share-acts" });
+  const line = h("div", { class: "sem-share-line" });
+  const card = h("div", { class: "card pad sem-card" },
+    h("div", { class: "row wrap" }, title, h("span", { class: "spacer" }), acts),
+    h("p", { class: "muted-text" }, `Compares every semantic model in ${ws} for a metric defined more than one way, measures that share one expression under different names, and tables copied into several models. It reads each model's definition from Fabric and changes nothing. Sharing adds what it finds to Optimize > Opportunities, so your team can agree on one definition.`),
+    line,
+    howItWorks("semanticShare", {
+      reads: `Each semantic model's definition in ${ws}, from Fabric, read only. At most ${SEM_MAX} models in one check.`,
+      changes: "Nothing in Fabric. Sharing adds findings and recommendations to the central Optimize lakehouse, only after you confirm what the dialog shows.",
+      results: "Optimize > Opportunities, for everyone who can read the central lakehouse. Model, metric and table names are shared, but no expression text. Each expression is sent as its length and a fingerprint.",
+      more: [["What it finds", "A metric name with definitions that don't agree, one expression under several names, and one table with the same columns in several models. Duplicates are inferred, so check them before you merge anything. Nothing here claims a saving."]],
+      anchor: "metrics-across-models",
+    }));
+  const key = env;
+  let names = null;  // the models chosen when the workspace has too many for one check
+  let status = null;
+  const set = (st, extra = {}) => { semShared[key] = { state: st, ...extra }; paint(); };
+  const note = (cls, role, bold, text, ...buttons) =>
+    h("div", { class: `assess-share-state ${cls}`, role }, h("span", {}, h("b", {}, bold), text ? ` ${text}` : ""), ...buttons);
+  const paint = () => {
+    const st = semShared[key];
+    const lh = status?.active?.lakehouse_name || "the central lakehouse";
+    const noLake = !!status && (!status.allowed || !status.active);
+    const readOnly = !!status?.active && status.active.access === "read";
+    const busy = st?.state === "busy";
+    const label = st?.state === "shared" ? "Shared" : st?.state === "queued" ? "Waiting to share" : busy ? "Reading the models…" : "Share with your team…";
+    const why = noLake || readOnly;
+    acts.replaceChildren(btn(label, null, () => ask(false), "tool primary small", {
+      title: `Compare the semantic models in ${ws} and add what's found to Optimize > Opportunities`,
+      disabled: !status || noLake || readOnly || busy || st?.state === "shared" || st?.state === "queued" ? true : null,
+      "aria-describedby": why ? "sem-share-why" : null }));
+    let shown = null;
+    if (noLake) {
+      shown = status.allowed
+        ? note("warn", null, "Sharing needs a central lakehouse.", "Connect this PC to one in Settings > Optimize lakehouses.",
+          btn("Open Settings", null, () => { state.settingsTab = "general"; go("settings"); }, "tool outline small"))
+        : note("warn", null, "Sharing is turned off.", "Your organization has turned off shared optimization lakehouses.");
+    } else if (readOnly) {
+      shown = note("warn", null, `You can read but not write to ${lh}.`, "Someone with Contributor on its workspace can share these findings.");
+    } else if (busy) {
+      shown = h("div", { class: "assess-share-state wait", role: "status" },
+        h("span", {}, `Reading the semantic models in ${ws} from Fabric. Nothing is shared until you confirm.`));
+    } else if (st?.state === "shared") {
+      const left = st.unread.length ? `${semList(st.unread)} couldn't be read, so they weren't checked. ` : "";
+      shown = note("ok", "status", `Shared to ${lh} at ${st.at}.`,
+        `${st.counts} from ${st.models} ${st.total === 1 ? "model" : "models"}. ${left}Your team sees them in Opportunities.`,
+        btn("Open Opportunities", null, () => { optimizePage.tab = "opportunities"; go("optimize"); }, "tool outline small"));
+    } else if (st?.state === "queued") {
+      shown = note("wait", "status", "Waiting to share.",
+        `${lh} can't be reached right now, so the ${assessPlural(st.findings, "finding")} wait on this PC and are shared as soon as it can be reached.`);
+    } else if (st?.state === "none") {
+      const left = st.unread.length ? ` ${semList(st.unread)} couldn't be read, so they weren't checked.` : "";
+      shown = note("ok", "status", "Nothing to share.",
+        `The ${assessPlural(st.items, "model")} in ${ws} ${st.items === 1 ? "has" : "have"} no metric conflicts, duplicate measures or duplicate tables.${left}`);
+    } else if (st?.state === "many") {
+      shown = note("warn", "alert", "Too many models for one check.", st.text,
+        btn("Choose models…", null, () => choose(), "tool outline small"));
+    } else if (st?.state === "error") {
+      shown = note("warn", "alert", "Couldn't share.", `${st.text} Nothing was shared.`, btn("Try again", null, () => ask(false), "tool outline small"));
+    }
+    if (shown && why) shown.id = "sem-share-why";
+    line.replaceChildren(...(shown ? [shown] : []));
+  };
+  const target = () => (names ? { env, names } : { env });
+  // Read the models, then the engine's ask: what would be added, its own sentence, and the confirm for exactly those rows.
+  const ask = async (changed) => {
+    set("busy");
+    let would;
+    try {
+      would = await rpc("model_semantic_share_preview", target());
+    } catch (err) {
+      const text = friendlyError(err).text;
+      if (/Choose the models to check/.test(text)) set("many", { text });
+      else set("error", { text });
+      return;
+    }
+    const unread = would.unread || [];
+    if (!would.confirm) { set("none", { items: would.items, unread }); return; }
+    delete semShared[key]; paint();
+    const lh = would.lakehouse || "the central lakehouse";
+    const tile = ([id, label]) => h("div", {}, h("dt", {}, label), h("dd", {}, String(would.rules?.[id] || 0)));
+    const body = h("div", { class: "assess-share-dialog" },
+      changed ? note("warn", "alert", "The findings changed since you looked.", "Check what will be shared, then share again.") : null,
+      unread.length ? note("warn", "alert", `${unread.length} of ${would.items + unread.length} models couldn't be read, so this check is partial.`,
+        `Left out: ${semList(unread)}. Share now, or cancel and check again later.`) : null,
+      h("dl", { class: "assess-share-facts sem-rule-tiles" }, SEM_RULES.map(tile)),
+      h("p", { class: "assess-share-would" }, String(would.text || "")),
+      h("p", { class: "muted-text small" }, "Duplicate measures and tables are inferred from expressions and names, so check them before you merge anything. These findings carry no saving. You can dismiss a shared finding later in Opportunities."));
+    const ok = await new Promise((resolve) => {
+      let settled = false;
+      const done = (v) => { if (settled) return; settled = true; closeDialog(); resolve(v); };
+      showDialog(`Share ${assessPlural(would.findings, "finding")} to ${lh}?`, body,
+        [btn("Cancel", null, () => done(false), "tool outline"), btn(`Share ${assessPlural(would.findings, "finding")}`, null, () => done(true), "tool primary")],
+        () => { if (!settled) { settled = true; resolve(false); } });
+    });
+    if (!ok) return;
+    set("busy");
+    try {
+      const out = await rpc("model_semantic_share", { ...target(), approve: true, confirm: would.confirm });
+      if (out.queued) set("queued", { findings: out.queued });
+      else set("shared", { at: timeText(new Date()), counts: semCounts(would), models: semModels(would), total: would.items + unread.length, unread });
+    } catch (err) {
+      const text = friendlyError(err).text;
+      if (/changed since you looked/.test(text)) { delete semShared[key]; paint(); ask(true); return; }
+      set("error", { text });
+    }
+  };
+  // Only when one check can't read them all: pick the models that should share metrics.
+  const choose = async () => {
+    const got = await metaCall("meta_model_ossie_models", { env }, "Models not listed");
+    if (!got) return;
+    const all = got.models.map((m) => m.name);
+    const picked = new Set(names || []);
+    const count = h("p", { class: "muted-text small", role: "status" });
+    const goBtn = btn("", null, () => done(true), "tool primary");
+    const list = h("div", { class: "sem-pick" });
+    const filter = h("input", { type: "search", placeholder: `Filter ${all.length} models`, "aria-label": "Filter models",
+      oninput: () => draw() });
+    const draw = () => {
+      const q = filter.value.trim().toLowerCase();
+      list.replaceChildren(...all.filter((n) => !q || n.toLowerCase().includes(q)).map((n) => h("label", {},
+        h("input", { type: "checkbox", checked: picked.has(n) || null,
+          onchange: (e) => { if (e.target.checked) picked.add(n); else picked.delete(n); tally(); } }), ` ${n}`)));
+    };
+    const tally = () => {
+      count.textContent = `${picked.size} of ${all.length} chosen. One check reads at most ${SEM_MAX}.`;
+      goBtn.textContent = `Check ${assessPlural(picked.size, "model")}`;
+      goBtn.disabled = !picked.size || picked.size > SEM_MAX;
+    };
+    let settled = false;
+    let resolveIt;
+    const done = (v) => { if (settled) return; settled = true; closeDialog(); resolveIt(v); };
+    const ok = await new Promise((resolve) => {
+      resolveIt = resolve;
+      draw(); tally();
+      showDialog("Choose models to check", h("div", { class: "sem-choose" },
+        h("p", { class: "small" }, "Models are only compared with the others you choose, so choose the ones that should share metrics, such as every Sales model."),
+        filter, list, count),
+      [btn("Cancel", null, () => done(false), "tool outline"), goBtn],
+      () => { if (!settled) { settled = true; resolve(false); } });
+    });
+    if (!ok) return;
+    names = [...picked];
+    ask(false);
+  };
+  paint();
+  rpc("optimize_status").then((st) => { status = st; paint(); }, () => { status = { allowed: true, active: null }; paint(); });
+  return card;
 }
 
 // ---------- Best practices check of the model, run in Fabric (model_bpa_service.py) ----------
@@ -2669,7 +2868,7 @@ function modelBpaCard(plan) {
       if (!result.querySelector(".bpa-running")) checkBtn.disabled = false;
     }
   };
-  fill(result, h("p", { class: "muted-text" }, `Reading ${plan.name}'s last check...`));
+  fill(result, h("p", { class: "muted-text" }, `Reading ${plan.name}'s last check…`));
   timer = 0;
   load();
   return card;
@@ -2745,7 +2944,7 @@ function bpaShare(s, target, acts) {
     const noLake = !!status && (!status.allowed || !status.active);
     const readOnly = !!status?.active && status.active.access === "read";
     const off = !serious || !status || noLake || readOnly || st?.state === "busy";
-    const label = st?.state === "shared" ? "Shared" : st?.state === "queued" ? "Waiting to share" : "Share with your team...";
+    const label = st?.state === "shared" ? "Shared" : st?.state === "queued" ? "Waiting to share" : "Share with your team…";
     const why = !serious || noLake || readOnly;
     acts.replaceChildren(btn(label, null, () => ask(false), "tool outline small", {
       title: "Add this check's Error and Warning findings to Optimize > Opportunities",
@@ -2821,6 +3020,17 @@ function bpaShare(s, target, acts) {
 const bpaCounts = (would) => [would.errors ? assessPlural(would.errors, "error") : "",
   would.warnings ? assessPlural(would.warnings, "warning") : ""].filter(Boolean).join(" and ") || assessPlural(would.findings, "finding");
 
+// Rules the check couldn't evaluate on this model (a rule that failed inside semantic-link-labs): the
+// rest still ran, so the findings are shown, with these named so a clean result isn't read as a pass.
+function bpaNotEvaluated(items) {
+  if (!Array.isArray(items) || !items.length) return null;
+  const n = items.length;
+  return h("div", { class: "muted-text bpa-not-evaluated" },
+    h("p", {}, `${n} ${n === 1 ? "rule" : "rules"} couldn't check every object, so ${n === 1 ? "its" : "their"} findings may be incomplete:`),
+    h("ul", {}, items.map((i) => h("li", {}, i.rule, i.error ? h("span", { class: "small" }, ` (${i.error})`) : null))),
+    h("p", {}, "Fix what the error names, such as refreshing a Direct Lake model in Fabric, then run the check again."));
+}
+
 function bpaStatus(s, view = { category: "", serious: true }, shareLine = null) {
   const parts = [];
   if (s.running) {
@@ -2859,12 +3069,13 @@ function bpaStatus(s, view = { category: "", serious: true }, shareLine = null) 
     h("div", { class: "dl-tiles" }, ["Error", "Warning", "Info"].map(tile)),
     shareLine,
     last.no_tables ? h("p", { class: "muted-text" }, "The model has no tables yet, so most rules had nothing to check.") : null,
+    bpaNotEvaluated(last.not_evaluated),
     last.findings.length ? [
       h("div", { class: "row wrap bpa-filters" }, h("label", { class: "field" }, "Show", category),
         h("label", { class: "check" }, serious, " Errors and warnings only")),
       table,
       h("p", { class: "muted-text" }, "Findings fixed by KratosForge's generator are fixed by the next Update model, not by editing in Fabric.")]
-      : h("div", { class: "pass-box" }, icon("ok", 16), " No rule found anything."),
+      : h("div", { class: "pass-box" }, icon("ok", 16), last.not_evaluated?.length ? " Nothing found in the objects that were checked." : " No rule found anything."),
     h("p", { class: "muted-text" }, when, " ",
       h("a", { href: "#", class: "small", onclick: (e) => { e.preventDefault(); monitorPage.panel = "runs"; go("monitor"); } }, "Open the run in Monitor"))));
   return h("div", {}, parts);

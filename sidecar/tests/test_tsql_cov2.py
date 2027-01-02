@@ -50,10 +50,13 @@ def test_create_view_with_schemabinding_is_refused_by_name():
         translate("CREATE VIEW v WITH SCHEMABINDING AS SELECT 1")
 
 
-def test_delete_from_a_join_deletes_the_matching_rows(engine):
+def test_delete_from_a_join_is_refused_and_exists_deletes_the_matching_rows(engine):
     tsql(engine, "CREATE TABLE dbo.s (id INT)")
     tsql(engine, "INSERT INTO dbo.s VALUES (2)")
-    tsql(engine, "DELETE t FROM dbo.t AS t JOIN dbo.s AS s ON t.id = s.id")
+    with pytest.raises(ValueError, match="DELETE with a second FROM"):  # WR-1031
+        tsql(engine, "DELETE t FROM dbo.t AS t JOIN dbo.s AS s ON t.id = s.id")
+    assert tsql(engine, "SELECT id FROM dbo.t ORDER BY id")["rows"] == [[1], [2]]
+    tsql(engine, "DELETE FROM dbo.t WHERE EXISTS (SELECT 1 FROM dbo.s WHERE s.id = dbo.t.id)")
     assert tsql(engine, "SELECT id FROM dbo.t")["rows"] == [[1]]
 
 
@@ -96,8 +99,9 @@ def test_a_percentile_over_a_window_orders_by_its_value(engine):
 
 def test_a_division_by_a_random_number_isnt_worked_out_exactly():
     out, _ = translate("SELECT 1.0 / RAND()")
+    # WR-747: RAND() is one value per query, a scalar subquery
     assert (
-        "(1.0) / (RANDOM())" in out[0] and "Divide by zero error encountered." in out[0]
+        "(1.0) / ((SELECT RANDOM()))" in out[0] and "Divide by zero error encountered." in out[0]
     )
 
 
@@ -113,23 +117,23 @@ def test_a_temp_table_is_made_temporary(engine):
     assert tsql(engine, "SELECT a FROM #t")["rows"] == [[1]]
 
 
-def test_two_decimal_averages_note_floating_point_once():
-    out, notes = translate("SELECT AVG(1.50) + AVG(2.50)")
-    assert out == [
-        "SELECT CAST(CAST(AVG(1.50) AS DECIMAL(38, 6)) + CAST(AVG(2.50) AS DECIMAL(38, 6)) AS DECIMAL(38, 6))"
-    ]
-    assert len(notes) == 1 and notes[0].startswith("A decimal AVG")
+def test_two_decimal_averages_are_exact_and_need_no_note():
+    """WR-1330: a decimal AVG is its SUM divided exactly by its COUNT, so there's no floating-point note (there was
+    one, given once for both)."""
+    (text,), notes = translate("SELECT AVG(1.50) + AVG(2.50)")
+    assert "AVG(" not in text and text.count("SUM(1.50)") and text.count("SUM(2.50)")
+    assert text.endswith(" AS DECIMAL(38, 6))") and notes == []
 
 
 def test_a_float_average_stays_as_it_is_and_a_windowed_integer_sum_stays_an_int(engine):
     assert translate("SELECT AVG(CAST(1 AS FLOAT))")[0] == [
         "SELECT AVG(CAST(1 AS DOUBLE))"
     ]
-    # WR-247: T-SQL's SUM of an int is an int, so a total past it is error 8115
+    # WR-247: T-SQL's SUM of an int is an int, so a total past it is error 8115; the check keeps the column's name
     assert translate("SELECT SUM(1) OVER ()")[0] == [(
         "SELECT LIST_TRANSFORM([SUM(1) OVER ()], LAMBDA kf_value : CASE WHEN NOT kf_value IS NULL AND "
         "TRY_CAST(kf_value AS INT) IS NULL THEN CAST(ERROR('Arithmetic overflow error converting expression to data "
-        "type int.') AS INT) ELSE CAST(kf_value AS INT) END)[1]")]
+        "type int.') AS INT) ELSE CAST(kf_value AS INT) END)[1] AS \"SUM(1) OVER ()\"")]
     assert tsql(engine, "SELECT AVG(CAST(id AS FLOAT)) AS a FROM dbo.t")["rows"] == [
         [1.5]
     ]
@@ -204,9 +208,9 @@ def test_format_of_a_value_whose_type_cant_be_told_is_refused():
 def test_a_decimal_divided_by_a_random_decimal_is_worked_out_in_floating_point():
     out, notes = translate("SELECT 1.5 / CAST(RAND() AS DECIMAL(10,2))")
     assert out == [
-        "SELECT CAST(1.5 / CAST(RANDOM() AS DECIMAL(10, 2)) AS DECIMAL(15, 12))"
+        "SELECT CAST(1.5 / CAST((SELECT RANDOM()) AS DECIMAL(10, 2)) AS DECIMAL(15, 12))"  # WR-747
     ]
-    assert notes and notes[0].startswith("A decimal AVG, or decimal arithmetic")
+    assert notes and notes[0].startswith("A decimal division with RAND or NEWID")
 
 
 def test_a_time_and_a_datetime2_with_no_fraction_as_text_have_whole_seconds(engine):

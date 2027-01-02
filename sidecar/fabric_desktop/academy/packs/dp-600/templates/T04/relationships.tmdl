@@ -1,0 +1,7 @@
+relationship 4e8f1c63-72b5-4d2a-8c8f-000000000060
+	fromColumn: Sales.OrderDate
+	toColumn: Date.Date
+
+relationship 4e8f1c63-72b5-4d2a-8c8f-000000000061
+	fromColumn: Sales.CustomerKey
+	toColumn: Customer.CustomerKey

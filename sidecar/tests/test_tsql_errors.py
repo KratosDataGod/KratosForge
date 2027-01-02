@@ -74,8 +74,8 @@ def test_a_value_in_the_statement_never_reaches_the_log(engine, caplog, sql):
 
 
 @pytest.mark.parametrize("sql", [
-    "SELECT x.id FROM dbo.t",  # SQL Server's 4104 names the whole identifier, which DuckDB doesn't give
-    "DROP TABLE missing",  # SQL Server's 3701, not 208
+    "SELECT x.id, x.v FROM dbo.t",  # SQL Server's 4104 names the first of them, which DuckDB doesn't say (WR-738)
+    "SELECT t.id, COUNT(*) FROM t JOIN u ON t.id = u.id",  # 8120 names the column's table (WR-738)
 ])
 def test_an_error_with_no_certain_mapping_keeps_duckdbs_words(engine, sql):
     text = error(engine, sql)

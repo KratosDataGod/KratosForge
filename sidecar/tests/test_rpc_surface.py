@@ -35,6 +35,7 @@ _FABRIC_GIT = "Fabric workspace Git (Git-native Phase 2): engine first, the item
 # Dropping a name from METHODS? Also drop it from the timeout list in app/src-tauri/src/watchdog.rs.
 
 NO_UI_CALLER: dict[str, str] = {
+    # PB-041: the deployment preview engine; Source control > Deploy calls it in the next PR (WR-530).
     # CP-011: the environment's cost, apart from savings. The approved Settings > Environment mockup has no cost panel.
     "cp_cost": "CP-011 engine call; its panel waits on a mockup (the CP-010 screen shows no cost)",
     # CP-015: the service registry and inventory. Its panel isn't in an approved mockup yet.
@@ -47,14 +48,9 @@ NO_UI_CALLER: dict[str, str] = {
     # SF-007: the Snowpark API compatibility check of a cell (Preview); no screen is part of SF-007.
     "snowpark_api_check": "SF-007 engine call; the Snowpark API compatibility check has no screen yet (docs/engines.md)",
     # OSSIE-009a: semantic findings shared with Optimize. A Share button needs a UX mockup first.
-    "model_semantic_share": "OSSIE-009a engine call; its Share button waits on a mockup",
-    "model_semantic_share_preview": "OSSIE-009a engine call; its Share dialog waits on a mockup",
     # Best practices check (semantic-link-labs in Fabric).
     # Local data projects.
-    "list_local_tables": _LOCAL,
-    "local_add_source": _LOCAL,
     "local_close_project": _LOCAL,
-    "local_create_project": _LOCAL,
     "local_change_delta": _LOCAL,
     "local_delta_history": _LOCAL,
     "local_explain": _LOCAL,
@@ -62,13 +58,11 @@ NO_UI_CALLER: dict[str, str] = {
     "local_transform_run": _LOCAL,
     "local_transform_runs": _LOCAL,
     "local_drop_delta": _LOCAL,
-    "local_forget_project": _LOCAL,
     "local_project_settings": _LOCAL,
     "local_query": _LOCAL,
     "local_query_cancel": _LOCAL,
     "local_query_start": _LOCAL,
     "local_query_status": _LOCAL,
-    "local_refresh": _LOCAL,
     "local_remove_source": _LOCAL,
     "local_set_types": _LOCAL,
     "local_write_delta": _LOCAL,
@@ -79,7 +73,6 @@ NO_UI_CALLER: dict[str, str] = {
     "optimize_share_local_runs": _LOCAL_RUNS,
     "meta_preflight": _NO_SCREEN,  # the PB-067 run dialog (#915, after a mockup) shows its estimate
     "fabric_item_support": _FABRIC_GIT,
-    "fabric_git_links": _FABRIC_GIT,  # the tab reads links through fabric_git_overview
     # Listed by QA-017 as having no screen.
     "platform_sources": _QA017,
 }
@@ -116,7 +109,7 @@ REMOVED = ("export_sql_csv", "integrations_approvals", "all_shortcuts", "git_pat
            # Slice 4 (#1049): only the MCP tools, the local HTTP API, the CLI and the headless agent
            # used these, and they call the Service methods in-process (integrations/services.py,
            # cli.py, agent.py), never by RPC name.
-           "placement_advice", "notebook_environment", "pipeline_activity_registry", "pipeline_inspect",
+           "notebook_environment", "pipeline_activity_registry", "pipeline_inspect",
            "pipeline_validate", "receipt_export", "receipts_list", "run_sql", "preview_job", "run_job",
            "environment_fabric_drift",
            # Slice 5 (#1087, QA-017): nothing called these, in-process or by RPC name. The Service
@@ -153,17 +146,12 @@ NO_SCREEN_GATE: dict[str, str] = {
     "local_query_start": "confirm",
     "local_write_delta": "confirm",            # mode overwrite, like INSERT OVERWRITE
     "optimize_share_local_runs": "confirm",
-    "model_semantic_share": "confirm",         # shares only with approve and the confirm of the rows shown
 }
 NOT_DESTRUCTIVE: dict[str, str] = {
     "cp_connect_file": "connects this PC like cp_connect after checking the manifest names the file's environment; nothing in Fabric changes",
-    "local_add_source": "adds views over a folder; the files are only read",
     "local_close_project": "closes the database file; nothing is deleted",
-    "local_create_project": "makes a new project",
-    "local_forget_project": "takes the project off the list; its folder and database stay on disk",
     "local_project_settings": "changes the project's own settings",
     "local_query_cancel": "stops a query this PC started",
-    "local_refresh": "re-reads the project's source folders",
     "local_remove_source": "drops the views over a folder; the files are never touched",
     "local_set_types": "changes how a file's columns are read; the file is untouched",
     "local_transform_run": "steps get local_query's checks with no confirm, so a destructive step is refused",

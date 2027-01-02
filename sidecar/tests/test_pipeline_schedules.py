@@ -68,8 +68,11 @@ def test_a_scheduled_run_runs_the_pipeline_and_is_kept_with_the_local_runs(svc, 
                               DAILY)["schedule"]["id"]
     row = svc.run_schedule(sid)
     assert row["status"] == "ok" and row["label"] == "Pipeline: Orders daily", row
-    assert row["message"] == "Orders daily succeeded: 2 activities, 1 mocked"
+    # How much ran for real (WR-1290): Ingest was mocked.
+    assert row["message"] == "Orders daily succeeded: 1 of 2 activities ran for real"
     assert svc.pipeline_runs()["runs"][0]["run_id"] == row["run_id"]
+    # The run list carries the count, so the Runs tab can say it without reading each record (WR-1290).
+    assert svc.pipeline_runs()["runs"][0]["real"] == {"ran": 2, "real": 1, "mocked": ["Ingest"], "inactive": [], "skipped": 0}
     assert svc.pc_schedule_runs()[0]["run_id"] == row["run_id"]
 
 
@@ -77,7 +80,7 @@ def test_a_failed_run_says_which_activity_failed(svc, tmp_path):
     path = folder(tmp_path, pipeline(act("Stop here", "Fail", message="No files today", errorCode="E1"), name="p"))
     sid = svc.add_pc_schedule({"kind": "pipeline", "path": path}, DAILY)["schedule"]["id"]
     row = svc.run_schedule(sid)
-    assert row["status"] == "failed" and row["message"] == "p failed: 1 activity. Stop here: No files today", row
+    assert row["status"] == "failed" and row["message"] == "p failed: 1 of 1 activity ran for real. Stop here: No files today", row
 
 
 def test_a_pipeline_changed_since_scheduling_is_refused_before_it_runs(svc, tmp_path):

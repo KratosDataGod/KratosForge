@@ -12,9 +12,15 @@
 const sfState = {
   conns: null, connection: "", who: "", filter: "", filterTyped: null,
   // Workspaces > Snowflake: the tree, keyed by "db" and "db/schema", and the object on the right.
-  open: {}, lists: {}, pick: null, detail: null, notice: null,
+  open: {}, lists: {}, pick: null, detail: null, notice: null, reveal: null,
   history: { hours: 24, read: null, error: "", reading: false, query: null },
   credits: { read: null, error: "", reading: false },
+  // Monitor > Snowflake's views beside Queries (Preview sfMonitor): each list from SHOW, each history read
+  // only on a click, after the same confirm as query history.
+  // reveal: a task Find (Ctrl+K) opened ("db.schema.name"), shown and focused once its list is drawn.
+  monitor: { view: "queries", hours: 24, table: "", lists: {}, runs: {}, errors: {}, reading: "", run: null, reveal: null },
+  // Workspaces > Snowflake > Compute: the warehouses SHOW WAREHOUSES listed, and the one opened.
+  compute: { read: null, loading: false, pick: "", seq: 0 },
 };
 const SF_NO_ASK = "kf.snowflake.history.noask";   // per account and warehouse, on this PC (the confirm's checkbox)
 
@@ -52,6 +58,7 @@ function sfUse(key) {
   Object.assign(sfState, { open: {}, lists: {}, pick: null, detail: null, notice: null });
   Object.assign(sfState.history, { read: null, error: "", query: null });
   Object.assign(sfState.credits, { read: null, error: "" });
+  Object.assign(sfState.compute, { read: null, loading: false, pick: "" });
 }
 const sfConn = () => (sfState.conns || []).find((c) => c.key === sfState.connection);
 
@@ -71,18 +78,55 @@ function sfWhen(iso) {
   return d.toDateString() === new Date().toDateString() ? `Today ${timeText(d)}` : dateTimeText(d);
 }
 
+// Mid-sentence: "today at 7:33 PM", or "on" a date and time.
+function sfReadAt(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toDateString() === new Date().toDateString() ? `today at ${timeText(d)}` : `on ${dateTimeText(d)}`;
+}
+
 // ---------- Workspaces > Snowflake (SF-004) ----------
+
+// The Snowflake tab of Workspaces opens the view it was last on: Objects, or Compute (Preview).
+let sfLastView = "snowflake_objects";
+function sfViews(active) {
+  sfLastView = active;
+  const views = [["snowflake_objects", "Objects"], ["snowflake_compute", "Compute"]];
+  return h("div", { class: "row dbx-views" },
+    h("div", { class: "seg", role: "tablist", "aria-label": "Snowflake views" }, views.map(([view, label]) => {
+      const b = h("button", { class: active === view ? "on" : null, role: "tab", "aria-selected": String(active === view),
+        onclick: () => go(view) }, label);
+      return view === "snowflake_compute" ? preview("sfCompute", b) : b;
+    })));
+}
 
 async function renderSnowflakeObjects() {
   const body = h("div", { class: "sf-objects" }, loading("Reading Snowflake connections…"));
   setView(h("div", { class: "page" }, h("h1", {}, "Workspaces"), workspacesTabs("snowflake_objects"),
     pageIntro("Databases, schemas, tables and views in a Snowflake account, as your connection's role sees them. ", learnMore("workspaces")),
-    body));
+    previewShown() && PREVIEW_FEATURES.sfCompute ? sfViews("snowflake_objects") : null, body));
   const conns = await sfConnections(true);
   if (state.view !== "snowflake_objects") return;
   if (!conns.length) { body.replaceChildren(sfNoConnection()); return; }
   sfObjectsDraw(body);
   if (!sfState.lists[""]) sfLoad(body, "", { kind: "databases" });
+  sfRevealPick(body);
+}
+
+// A table or view Find (Ctrl+K) opened (find-lists.js): its database and schema are open, their lists are read
+// if they aren't yet, and it's picked, as a click on it in the tree would.
+function sfRevealPick(body) {
+  const r = sfState.reveal;
+  sfState.reveal = null;
+  if (!r || !sfState.connection) return;
+  const key = `${r.database}/${r.schema}`;
+  Object.assign(sfState.open, { [r.database]: true, [key]: true });
+  if (!sfState.lists[r.database]) sfLoad(body, r.database, { kind: "schemas", database: r.database });
+  if (!sfState.lists[`${key}/tables`]) {
+    sfLoad(body, `${key}/tables`, { kind: "tables", database: r.database, schema: r.schema });
+    sfLoad(body, `${key}/views`, { kind: "views", database: r.database, schema: r.schema });
+  }
+  sfOpenObject(body, { database: r.database, schema: r.schema, name: r.name, view: !!r.view });
 }
 
 function sfRole() {
@@ -130,6 +174,12 @@ async function sfLoad(body, key, params, more = false) {
     .catch((err) => ({ ok: false, error: friendlyError(err).text, items: [] }));
   if (who !== sfState.who) return;
   sfState.lists[key] = out.ok ? { items: [...(more ? was?.items || [] : []), ...out.items], next: out.next } : { items: [], error: out.error };
+  // Find (Ctrl+K) finds the tables and views read here, every page of them (find-lists.js, PB-149).
+  if (out.ok && (params.kind === "tables" || params.kind === "views")) {
+    const c = (sfState.conns || []).find((x) => x.key === conn);
+    findRecord("snowflake", { key: conn, name: c?.name || conn, role: c?.role || "" }, who,
+      { kind: params.kind, database: params.database, schema: params.schema, prefix }, sfState.lists[key].items);
+  }
   if (!out.ok && params.kind === "schemas") sfState.notice = { key, text: out.error };
   sfObjectsDraw(body);
 }
@@ -221,6 +271,13 @@ function sfQuoted(name) {
   return /^[A-Z_][A-Z0-9_$]*$/.test(name) ? name : `"${name.replace(/"/g, '""')}"`;
 }
 
+// The SQL page's ref for the connection on screen (sqlplatform.js, WR-1091): its warehouse, if it names one.
+function sfSqlRef() {
+  const c = (sfState.conns || []).find((x) => x.key === sfState.connection);
+  if (!c?.warehouse) return null;
+  return { kind: "snowflake", connection: c.key, name: c.warehouse, conn_name: c.name, where: c.account, role: c.role, warehouse: c.warehouse };
+}
+
 function sfDetail(body) {
   const notice = sfState.notice;
   if (notice) return h("section", { class: "card pad sf-detail" }, sfStatus("wrn", "Not visible", notice.text));
@@ -252,7 +309,8 @@ function sfDetail(body) {
       h("div", { class: "table-wrap" }, h("table", { class: "list sf-cols" },
         h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Type"))),
         h("tbody", {}, cols.items.map((c) => h("tr", {}, h("td", { class: "mono" }, c.name), h("td", { class: "mono" }, sfType(c)))), moreRow(2)))),
-      h("div", { class: "sf-btns" }, copy));
+      sqlPlatformTablePreview(sfState, sfSqlRef(), [pick.database, pick.schema, pick.name]),
+      h("div", { class: "sf-btns" }, sqlPlatformOpenButton(sfSqlRef(), [pick.database, pick.schema, pick.name]), copy));
   }
   return h("section", { class: "card pad sf-detail" },
     h("div", { class: "row" }, h("h2", { class: "grow mono" }, full), h("span", { class: "pill-s neu" }, SF_KIND[o.kind] || "Table")),
@@ -263,9 +321,120 @@ function sfDetail(body) {
       h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Type"), h("th", {}, "Null"), h("th", {}, "Comment"))),
       h("tbody", {}, cols.items.map((c) => h("tr", {}, h("td", { class: "mono" }, c.name), h("td", { class: "mono" }, sfType(c)),
         h("td", {}, c.nullable ? "Yes" : "No"), h("td", {}, c.comment))), moreRow(4)))),
-    h("div", { class: "sf-btns" }, copy,
+    sqlPlatformTablePreview(sfState, sfSqlRef(), [pick.database, pick.schema, pick.name]),
+    h("div", { class: "sf-btns" }, sqlPlatformOpenButton(sfSqlRef(), [pick.database, pick.schema, pick.name]), copy,
       btn("Copy a SELECT", null, () => copySelect(`SELECT * FROM ${sfQuoted(pick.database)}.${sfQuoted(pick.schema)}.${sfQuoted(pick.name)} LIMIT 100;`,
         "a Snowflake worksheet"), "tool outline")));
+}
+
+// ---------- Workspaces > Snowflake > Compute (Preview), from mockup ux/platform-parity-next screen 1 ----------
+// The warehouses the connection's role sees, read with SHOW WAREHOUSES (snowflake_warehouses): no warehouse
+// is used, so nothing resumes and no warehouse credits are used. Nothing here starts, stops or resizes one.
+
+async function renderSnowflakeCompute() {
+  if (!previewShown() || !PREVIEW_FEATURES.sfCompute) return go("snowflake_objects");
+  const body = h("div", { class: "sf-objects sf-compute" }, loading("Reading Snowflake connections…"));
+  setView(h("div", { class: "page" }, h("h1", {}, "Workspaces"), workspacesTabs("snowflake_objects"), sfViews("snowflake_compute"), body));
+  const conns = await sfConnections(true);
+  if (state.view !== "snowflake_compute") return;
+  if (!conns.length) { body.replaceChildren(sfNoConnection()); return; }
+  sfComputeDraw(body);
+  if (!sfState.compute.read && !sfState.compute.loading) sfComputeLoad(body);
+}
+
+async function sfComputeLoad(body) {
+  const c = sfState.compute;
+  const seq = ++c.seq;
+  Object.assign(c, { read: null, loading: true });
+  sfComputeDraw(body);
+  const who = sfState.who;
+  const out = await rpc("snowflake_warehouses", { connection: sfState.connection })
+    .catch((err) => ({ ok: false, error: friendlyError(err).text, items: [] }));
+  if (seq !== c.seq || who !== sfState.who) return;
+  Object.assign(c, { read: { ...out, at: Date.now() }, loading: false });
+  if (c.pick && !(out.items || []).some((w) => w.name === c.pick)) c.pick = "";
+  sfComputeDraw(body);
+  announce(out.ok ? `${out.items.length} warehouse${out.items.length === 1 ? "" : "s"} read` : "The warehouses couldn't be read");
+}
+
+const SF_WH_STATE = { started: ["pass", "Started"], suspended: ["neu", "Suspended"], resuming: ["info", "Resuming"],
+  suspending: ["info", "Suspending"], resizing: ["info", "Resizing"] };
+function sfWhState(w) {
+  const [tone, label] = SF_WH_STATE[w.state] || ["neu", w.state ? w.state[0].toUpperCase() + w.state.slice(1) : "Unknown"];
+  return h("span", { class: `pill-s ${tone}` }, label);
+}
+const sfMinutes = (secs) => (secs ? `After ${secs < 60 ? `${secs} s` : `${Math.round(secs / 60)} min`}` : "Never");
+const sfQueries = (w) => (w.running || w.queued ? `${w.running ?? 0} running · ${w.queued ?? 0} queued` : "—");
+
+// Open in SQL editor runs on the connection's own warehouse, so only that warehouse has it; the others say how.
+function sfWhOpen(w, primary = false) {
+  const ref = sfSqlRef();
+  if (!ref || !sqlPlatformsOn()) return null;
+  if (String(ref.warehouse).toUpperCase() !== w.name.toUpperCase()) return null;
+  return btn("Open in SQL editor", null, () => openSqlQuery(ref), primary ? "tool primary" : "tool outline small",
+    { title: `The SQL page on ${w.name}, as ${sfRole()}` });
+}
+
+function sfComputeDraw(body) {
+  if (!body.isConnected) body = state.view === "snowflake_compute" ? document.querySelector("#view .sf-compute") : null;
+  if (!body || !sfState.conns) return;
+  const c = sfState.compute;
+  const head = h("div", { class: "row wrap sf-head" },
+    h("label", { class: "sf-inline" }, h("b", {}, "Connection"), h("select", { "aria-label": "Connection", onchange: (e) => { sfUse(e.target.value); sfComputeLoad(body); } },
+      sfState.conns.map((x) => h("option", { value: x.key, selected: x.key === sfState.connection }, `${x.name}${x.account ? ` (${x.account})` : ""}${x.role ? ` · role ${x.role}` : ""}`)))),
+    h("span", { class: "grow" }),
+    // While a read is out, Refresh says so and does nothing, rather than sending a second read.
+    btn("Refresh", null, () => { if (!c.loading) sfComputeLoad(body); }, "tool outline small", { "aria-disabled": c.loading ? "true" : null }));
+  const note = h("p", { class: "muted-text small sf-note" }, "Read with SHOW WAREHOUSES, which needs no running warehouse and uses no warehouse credits. ",
+    "Nothing on this page starts, stops or resizes a warehouse. Your role sees only the warehouses it has a privilege on.");
+  const out = c.read;
+  let main;
+  if (!out) main = loading("Reading warehouses…");
+  else if (!out.ok) main = h("section", { class: "card pad sf-detail" }, sfStatus("wrn", "Not read", out.error || "Snowflake didn't list the warehouses. Check the connection in Settings > Connections, then Refresh."));
+  else if (c.pick) main = sfWhDetail(body, out.items.find((w) => w.name === c.pick));
+  else if (!out.items.length) {
+    main = h("section", { class: "card pad sf-detail" }, sfStatus("neu", "None visible",
+      `${sfRole()[0].toUpperCase()}${sfRole().slice(1)} can't see any warehouse. Ask your Snowflake admin for USAGE or MONITOR on the warehouses you need.`));
+  } else {
+    const rows = out.items.map((w) => h("tr", {},
+      h("td", {}, btn(w.name, null, () => { c.pick = w.name; c.focus = "detail"; sfComputeDraw(body); }, "tool link mono sf-wh-name", { title: `Details of ${w.name}`, "data-wh": w.name })),
+      h("td", {}, sfWhState(w)), h("td", {}, w.size), h("td", {}, w.type), h("td", {}, sfMinutes(w.auto_suspend)),
+      h("td", {}, w.auto_resume === null ? "" : w.auto_resume ? "On" : "Off"), h("td", {}, sfQueries(w)), h("td", { class: "mono" }, w.owner),
+      h("td", {}, sfWhOpen(w))));
+    main = h("section", { class: "card pad sf-detail" },
+      h("div", { class: "table-wrap" }, h("table", { class: "list sf-warehouses" },
+        h("thead", {}, h("tr", {}, ["Warehouse", "State", "Size", "Type", "Auto-suspend", "Auto-resume", "Queries now", "Owner"].map((t) => h("th", { scope: "col" }, t)),
+          h("th", { scope: "col" }, h("span", { class: "sr-only" }, "Actions")))),
+        h("tbody", {}, rows))),
+      h("p", { class: "muted-text small" }, `${out.items.length.toLocaleString()} warehouse${out.items.length === 1 ? "" : "s"} · read ${timeText(new Date(out.at))}`,
+        out.more ? " · only the first 500 are listed" : ""));
+  }
+  keepFocus(body, () => body.replaceChildren(head, note, main));
+  // Opening a warehouse moves focus to its heading; Back returns it to that warehouse's name in the list.
+  const to = c.focus; c.focus = "";
+  if (to === "detail") body.querySelector(".sf-detail h2")?.focus();
+  else if (to) [...body.querySelectorAll(".sf-wh-name")].find((b) => b.dataset.wh === to)?.focus();
+}
+
+function sfWhDetail(body, w) {
+  const c = sfState.compute;
+  const back = btn("Back to the list", null, () => { c.focus = c.pick; c.pick = ""; sfComputeDraw(body); }, "tool outline");
+  if (!w) return h("section", { class: "card pad sf-detail" }, sfStatus("neu", "Not listed", "That warehouse isn't listed any more."), h("div", { class: "sf-btns" }, back));
+  const kv = (pairs) => h("dl", { class: "sf-kv" }, pairs.filter(([, v]) => v !== "" && v !== null && v !== undefined)
+    .map(([k, v, cls]) => [h("dt", {}, k), h("dd", { class: cls || null }, v)]));
+  const clusters = w.min_clusters && w.max_clusters
+    ? `${w.min_clusters === w.max_clusters ? w.min_clusters : `${w.min_clusters} to ${w.max_clusters}`}${w.max_clusters > 1 && w.scaling_policy ? `, scaling policy ${w.scaling_policy}` : ""}` : "";
+  const ref = sfSqlRef();
+  const other = ref && sqlPlatformsOn() && String(ref.warehouse).toUpperCase() !== w.name.toUpperCase();
+  return h("section", { class: "card pad sf-detail" },
+    h("div", { class: "row" }, h("h2", { class: "grow mono", tabindex: "-1" }, w.name), sfWhState(w)),
+    kv([["Size", w.credits_per_hour ? `${w.size} (${w.credits_per_hour} credit${w.credits_per_hour === 1 ? "" : "s"} an hour${w.max_clusters > 1 ? " per cluster" : ""} while running, Snowflake's published rate)` : w.size],
+      ["Type", w.type], ["Clusters", clusters], ["Auto-suspend", w.auto_suspend ? `${sfMinutes(w.auto_suspend)} idle` : "Never"],
+      ["Auto-resume", w.auto_resume === null ? "" : w.auto_resume ? "On. A query sent to it starts it." : "Off. It runs only after someone resumes it."],
+      ["Queries now", sfQueries(w)], ["Resource monitor", w.resource_monitor, "mono"], ["Owner", w.owner, "mono"], ["Comment", w.comment]]),
+    h("div", { class: "callout sf-wh-note", role: "note" }, "Credits this warehouse used are on Optimize > Cost and savings > Snowflake credits. To change its size or schedule, use Snowflake.",
+      other ? ` The SQL page runs on the connection's warehouse, ${ref.warehouse}. To run on this one, pick it for the connection in Settings > Connections.` : ""),
+    h("div", { class: "sf-btns" }, back, sfWhOpen(w, true)));
 }
 
 // ---------- the confirm before a read that runs on a warehouse ----------
@@ -314,16 +483,20 @@ const SF_RUNNING = ["started", "resizing"];
 function snowflakeHistoryPanel() {
   const box = h("div", { class: "sf-history" }, loading("Reading Snowflake connections…"));
   sfHistoryLoad(box);
-  return box;
+  if (!sfMonitorOn()) return box;
+  const wrap = h("div", { class: "sf-monitor" }, sfMonitorTabs(), sfState.monitor.view === "queries" ? box : h("div", { class: "sf-mon" }));
+  if (sfState.monitor.view !== "queries") sfConnections(true).then((conns) => { if (conns.length) sfMonDraw(); });
+  return wrap;
 }
 
 async function sfHistoryLoad(box) {
   const conns = await sfConnections(true);
   if (state.view !== "monitor" || monitorPage.panel !== "snowflake") return;
-  if (!conns.length) { box.replaceChildren(sfNoConnection()); return; }
+  // With no connection, each Snowflake view says so under the same tabs, so the tabs don't come and go.
+  if (!conns.length) { (box.isConnected ? box : sfMonBox() || box).replaceChildren(sfNoConnection()); return; }
   if (conns.length > 1) {
     monitorSlots.views?.replaceChildren(h("select", { class: "group-select", "aria-label": "Snowflake connection",
-      onchange: (e) => { sfUse(e.target.value); render(); } },
+      onchange: (e) => { sfUse(e.target.value); sfMonForget(); render(); } },
     conns.map((c) => h("option", { value: c.key, selected: c.key === sfState.connection }, c.name))));
   }
   sfHistoryDraw(box);
@@ -435,6 +608,258 @@ function sfHistoryDone(out) {
   const hs = sfState.history;
   if (out.ok) Object.assign(hs, { read: out, error: "" });
   else hs.error = out.error || "Your query history wasn't read.";
+}
+
+// ---------- Monitor > Snowflake > Tasks, Dynamic tables and Loads (Preview sfMonitor) ----------
+// From approved mockup ux/platform-parity-next screen 2. Read only: nothing here runs, resumes, suspends or
+// refreshes a task or a dynamic table, and no task's or table's SQL is read.
+
+const sfMonitorOn = () => previewShown() && !!PREVIEW_FEATURES.sfMonitor;
+const SF_MON_VIEWS = [["queries", "Queries"], ["tasks", "Tasks"], ["dynamic", "Dynamic tables"], ["loads", "Loads"]];
+// What each history read is: its RPC, the table function it reads, and its confirm's words.
+const SF_MON_READ = {
+  tasks: { rpc: "snowflake_task_runs", fn: "TASK_HISTORY", what: "task run history", button: "Read run history…" },
+  dynamic: { rpc: "snowflake_refreshes", fn: "DYNAMIC_TABLE_REFRESH_HISTORY", what: "refresh history", button: "Read refresh history…" },
+  loads: { rpc: "snowflake_loads", fn: "COPY_HISTORY", what: "load history", button: "Read loads…" },
+};
+
+// A new connection forgets what the old one read.
+function sfMonForget() { Object.assign(sfState.monitor, { lists: {}, runs: {}, errors: {}, run: null }); }
+
+// Queries, Tasks, Dynamic tables, Loads: one tablist, only the selected tab in the Tab order.
+function sfMonitorTabs() {
+  const m = sfState.monitor;
+  const pick = (view) => { m.view = view; m.run = null; render(); };
+  const tabs = SF_MON_VIEWS.map(([view, label]) => h("button", { class: m.view === view ? "on" : null, role: "tab", id: `sf-mon-${view}`,
+    "aria-selected": String(m.view === view), tabindex: m.view === view ? "0" : "-1", onclick: () => pick(view) }, label));
+  // The app's own tab keys (app.js) move along the tabs with the arrows, Home and End, and select as they go.
+  const list = h("div", { class: "seg sf-mon-tabs", role: "tablist", "aria-label": "Snowflake views" }, tabs);
+  return h("div", { class: "row dbx-views" }, preview("sfMonitor", list));
+}
+
+const sfMonBox = () => document.querySelector(".sf-monitor .sf-mon");
+const sfFull = (x) => [x.database, x.schema, x.name].filter(Boolean).join(".");
+const SF_RUN_STATE = { succeeded: ["pass", "Succeeded"], failed: ["fail", "Failed"], skipped: ["neu", "Skipped"], cancelled: ["neu", "Cancelled"],
+  executing: ["info", "Running"], scheduled: ["neu", "Scheduled"], failed_and_auto_suspended: ["fail", "Failed, suspended"],
+  upstream_failed: ["fail", "Upstream failed"], upstream_canceled: ["neu", "Upstream cancelled"],
+  loaded: ["pass", "Loaded"], "partially loaded": ["wrn", "Partly loaded"], "load failed": ["fail", "Load failed"], "load in progress": ["info", "Loading"] };
+const sfRunPill = (state) => { const [tone, text] = SF_RUN_STATE[String(state).toLowerCase()] || ["neu", state || "Unknown"]; return h("span", { class: `pill-s ${tone}` }, text); };
+const SF_SCHED = { started: ["pass", "Started"], running: ["pass", "Running"], suspended: ["neu", "Suspended"] };
+const sfSchedPill = (state) => { const [tone, text] = SF_SCHED[state] || ["neu", state || "Unknown"]; return h("span", { class: `pill-s ${tone}` }, text); };
+const sfAt = (iso) => (iso ? timeText(new Date(iso)) : "—");
+
+// "USING CRON 0 2 * * * America/Chicago" -> "CRON 0 2 * * * America/Chicago"; "60 MINUTE" -> "Every 60 min".
+function sfSchedule(t) {
+  if (!t.schedule) return t.after.length ? `After ${t.after.map((a) => a.split(".").pop()).join(", ")}` : "Run by hand";
+  const every = /^(\d+)\s*MINUTES?$/i.exec(t.schedule);
+  return every ? `Every ${every[1]} min` : t.schedule.replace(/^USING\s+/i, "");
+}
+
+async function sfMonList(view, force = false) {
+  const m = sfState.monitor;
+  if (view === "loads" || (m.lists[view] && !force)) return;
+  const who = sfState.who;
+  m.lists[view] = null;
+  const out = await attempt(() => rpc(view === "tasks" ? "snowflake_tasks" : "snowflake_dynamic_tables", { connection: sfState.connection }),
+    view === "tasks" ? "Couldn't read the tasks" : "Couldn't read the dynamic tables");
+  if (who !== sfState.who) return;
+  m.lists[view] = out || { ok: false, items: [], error: "Snowflake didn't answer. Try Refresh." };
+  // Find (Ctrl+K) finds the tasks listed here by name (find-lists.js, PB-149).
+  if (out?.ok && view === "tasks") {
+    const c = sfConn();
+    findRecord("snowflake", { key: sfState.connection, name: c?.name || sfState.connection, role: c?.role || "" }, who,
+      { kind: "tasks" }, out.items);
+  }
+  sfMonDraw();
+}
+
+function sfMonDraw() {
+  const box = sfMonBox();
+  if (!box || !sfState.conns) return;
+  const m = sfState.monitor;
+  const view = m.view;
+  const read = SF_MON_READ[view];
+  if (view !== "loads" && m.lists[view] === undefined) { sfMonList(view); }
+  const list = m.lists[view];
+  const runs = m.runs[view];
+  const conn = sfConn() || {};
+  const wh = conn.warehouse || "the connection's warehouse";
+  const refresh = view === "loads" ? null
+    : btn("Refresh", null, () => { if (list !== null) sfMonList(view, true); }, "tool outline small", { "aria-disabled": list === null ? "true" : null });
+  // While a read is out the button says so and ignores presses; it stays focusable, so focus stays on it.
+  const readBtn = btn(m.reading === view ? "Reading…" : read.button, null, () => sfMonRead(view), "tool primary",
+    { "aria-disabled": m.reading === view ? "true" : null, "data-fkey": `sf-read-${view}` });
+  const notes = {
+    tasks: `Tasks come from SHOW TASKS, which needs no running warehouse. Their runs come from TASK_HISTORY, one SELECT on ${wh}, sent only when you ask.`,
+    dynamic: `Read with SHOW DYNAMIC TABLES, which needs no running warehouse. Refresh history reads DYNAMIC_TABLE_REFRESH_HISTORY on ${wh}, sent only when you ask.`,
+    loads: `COPY INTO and Snowpipe loads into one table, from COPY_HISTORY. It's one SELECT on ${wh}, sent only when you ask.`,
+  };
+  const head = h("div", { class: "row wrap sf-head" }, h("h2", { class: "grow" }, SF_MON_VIEWS.find(([v]) => v === view)[1]), refresh);
+  let main;
+  if (view === "loads") main = sfLoadsBody(runs);
+  else if (list === null || list === undefined) main = loading(view === "tasks" ? "Reading tasks…" : "Reading dynamic tables…");
+  else if (!list.ok) main = sfStatus("wrn", "Not read", list.error || "Snowflake didn't list them. Check the connection in Settings > Connections, then Refresh.");
+  else main = view === "tasks" ? sfTasksBody(list, runs) : sfDynamicBody(list, runs);
+  const error = m.errors[view] ? h("div", { id: `sf-${view}-error` }, sfStatus("wrn", "Not read", m.errors[view])) : null;
+  const foot = runs && view !== "loads"
+    ? h("p", { class: "muted-text small sf-read-note" }, `${view === "tasks" ? "Runs" : "Refreshes"} of the last ${runs.hours === 24 ? "24 hours" : `${runs.hours} hours`} · read on ${runs.warehouse} ${sfReadAt(runs.read_at)}`) : null;
+  keepFocus(box, () => box.replaceChildren(h("section", { class: "card pad sf-mon-card", "aria-labelledby": `sf-mon-${view}` }, head,
+    h("p", { class: "muted-text small sf-note" }, notes[view]),
+    view === "loads" ? sfLoadsPick(readBtn) : null, error, main, foot,
+    view === "loads" ? null : h("div", { class: "sf-btns" }, readBtn))));
+  sfMonReveal(box);
+}
+
+// A task Find (Ctrl+K) opened: once the list is drawn, its row is marked, scrolled to and focused. A task the
+// list no longer has is said so.
+function sfMonReveal(box) {
+  const m = sfState.monitor, full = m.reveal, list = m.lists.tasks;
+  if (!full || m.view !== "tasks" || !list) return;
+  m.reveal = null;
+  const row = list.ok ? [...box.querySelectorAll("tr[data-task]")].find((tr) => tr.dataset.task === full) : null;
+  if (!row) { if (list.ok) announce(`${full} isn't in the tasks list any more. This is the current list.`); return; }
+  row.classList.add("picked");
+  row.setAttribute("tabindex", "-1");
+  row.scrollIntoView({ block: "nearest" });
+  row.focus();
+}
+
+// The latest finished run per task (or refresh per table), and the next scheduled one.
+function sfLatest(runs) {
+  const last = {}, next = {};
+  for (const r of runs?.runs || []) {
+    const key = sfFull(r);
+    if (r.state === "scheduled") { if (!next[key] || r.scheduled < next[key].scheduled) next[key] = r; } else if (!last[key]) last[key] = r;
+  }
+  return { last, next };
+}
+
+function sfTasksBody(list, runs) {
+  const m = sfState.monitor;
+  if (!list.items.length) return sfStatus("neu", "None visible", `${sfRole()[0].toUpperCase()}${sfRole().slice(1)} can't see any task.`);
+  const { last, next } = sfLatest(runs);
+  const rows = list.items.map((t) => {
+    const key = sfFull(t), run = last[key], nx = next[key];
+    const lastCell = !runs ? h("span", { class: "muted-text" }, "Not read")
+      : !run ? h("span", { class: "muted-text" }, "No run in that time")
+        : h("button", { class: "tool link sf-run", "aria-label": `${t.name}: ${SF_RUN_STATE[run.state]?.[1] || run.state} ${sfAt(run.scheduled)}, details`,
+          onclick: () => { m.run = { task: t, run }; sfMonDraw(); sfMonBox()?.querySelector(".sf-run-detail h3")?.focus(); } },
+        sfRunPill(run.state), " ", sfAt(run.completed || run.scheduled));
+    const nextCell = t.state === "suspended" ? "—" : nx ? sfAt(nx.scheduled) : !t.schedule && t.after.length ? sfSchedule(t) : runs ? "—" : h("span", { class: "muted-text" }, "Not read");
+    return h("tr", { class: run && run.state.startsWith("failed") ? "flag" : null, "data-task": key },
+      h("td", { class: "mono" }, key), h("td", {}, sfSchedule(t)), h("td", {}, sfSchedPill(t.state)),
+      h("td", { class: t.warehouse ? "mono" : null }, t.warehouse || "Serverless"), h("td", {}, lastCell), h("td", {}, nextCell));
+  });
+  return [h("div", { class: "table-wrap" }, h("table", { class: "list sf-tasks" },
+    h("thead", {}, h("tr", {}, ["Task", "Schedule", "State", "Runs on", "Last run", "Next run"].map((c) => h("th", { scope: "col" }, c)))),
+    h("tbody", {}, rows))),
+  list.more ? h("p", { class: "muted-text small" }, "Only the first 1,000 tasks are listed.") : null,
+  m.run ? sfRunDetail(m.run) : null];
+}
+
+function sfRunDetail({ task, run }) {
+  const secs = run.started && run.completed ? Math.round((new Date(run.completed) - new Date(run.started)) / 1000) : null;
+  const how = `${SF_RUN_STATE[run.state]?.[1] || run.state}${secs !== null ? ` after ${secs < 60 ? `${secs} s` : `${Math.round(secs / 60)} min`}` : ""}${run.error_code ? ` · error ${run.error_code}` : ""}`;
+  return h("section", { class: "sf-run-detail", "aria-label": `${task.name}, run at ${sfAt(run.scheduled)}` },
+    h("h3", { tabindex: "-1" }, `${task.name} · run at ${sfAt(run.scheduled)}`),
+    h("div", { class: "sf-ev" }, h("p", {}, h("b", {}, how)), run.error ? h("pre", {}, run.error) : null));
+}
+
+// How far behind a dynamic table is: now less its data timestamp.
+function sfBehind(t) {
+  if (!t.data_timestamp || t.scheduling_state === "suspended") return "—";
+  const mins = Math.max(0, Math.round((Date.now() - new Date(t.data_timestamp).getTime()) / 60000));
+  return mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60} min`;
+}
+
+function sfDynamicBody(list, runs) {
+  if (!list.items.length) return sfStatus("neu", "None visible", `${sfRole()[0].toUpperCase()}${sfRole().slice(1)} can't see any dynamic table.`);
+  const { last } = sfLatest(runs);
+  const rows = list.items.map((t) => {
+    const run = last[sfFull(t)];
+    return h("tr", { class: run && run.state.includes("failed") ? "flag" : null },
+      h("td", { class: "mono" }, sfFull(t)), h("td", {}, t.target_lag || "—"), h("td", {}, sfBehind(t)), h("td", {}, t.refresh_mode || "—"),
+      h("td", {}, sfSchedPill(t.scheduling_state)),
+      h("td", {}, run ? [sfRunPill(run.state), " ", sfAt(run.completed || run.data_timestamp)] : t.data_timestamp ? sfAt(t.data_timestamp) : "—"));
+  });
+  // A table whose latest refresh failed says so, with Snowflake's own words.
+  const failed = list.items.map((t) => [t, last[sfFull(t)]]).filter(([, r]) => r && r.state.includes("failed"));
+  return [h("div", { class: "table-wrap" }, h("table", { class: "list sf-dynamic" },
+    h("thead", {}, h("tr", {}, ["Dynamic table", "Target lag", "Behind now", "Refresh mode", "Scheduling", "Last refresh"].map((c) => h("th", { scope: "col" }, c)))),
+    h("tbody", {}, rows))),
+  list.more ? h("p", { class: "muted-text small" }, "Only the first 1,000 dynamic tables are listed.") : null,
+  failed.map(([t, r]) => h("div", { class: "callout warn sf-dt-warn", role: "note" },
+    h("b", {}, `${t.name} is ${sfBehind(t)} behind.`), " Its last refresh failed",
+    r.error ? [": ", h("span", { class: "mono" }, r.error)] : "."))];
+}
+
+function sfLoadsPick(readBtn) {
+  const m = sfState.monitor;
+  return h("div", { class: "row wrap sf-loads-pick" },
+    h("label", { class: "sf-inline" }, h("b", {}, "Table"), h("input", { type: "text", class: "mono", value: m.table, placeholder: "DATABASE.SCHEMA.TABLE",
+      "aria-describedby": m.errors.loads ? "sf-loads-error sf-loads-hint" : "sf-loads-hint", "aria-invalid": m.errors.loads ? "true" : null,
+      spellcheck: "false", oninput: (e) => { m.table = e.target.value; },
+      onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); sfMonRead("loads"); } } })),
+    h("label", { class: "sf-inline" }, h("b", {}, "Since"), h("select", { "aria-label": "Since", onchange: (e) => { m.hours = Number(e.target.value); } },
+      [[24, "Last 24 hours"], [167, "Last 7 days"]].map(([v, t]) => h("option", { value: v, selected: v === m.hours }, t)))),
+    h("span", { class: "grow" }), readBtn,
+    h("p", { class: "muted-text small", id: "sf-loads-hint" }, "Name the table as DATABASE.SCHEMA.TABLE, as you would in Snowflake."));
+}
+
+function sfLoadsBody(runs) {
+  if (!runs) return null;
+  const files = runs.files || [];
+  if (!files.length) return h("p", { class: "muted-text small" }, `No loads into ${runs.table} in that time.`);
+  return [h("div", { class: "table-wrap" }, h("table", { class: "list sf-loads" },
+    h("thead", {}, h("tr", {}, ["File", "Loaded", "Rows", "Errors", "Status", "First error"].map((c) => h("th", { scope: "col" }, c)))),
+    h("tbody", {}, files.map((f) => h("tr", { class: f.errors ? "flag" : null },
+      h("td", { class: "mono" }, f.file.split("/").pop() || f.file), h("td", {}, sfAt(f.loaded)),
+      h("td", {}, f.rows === null ? "—" : f.parsed !== null && f.parsed !== f.rows ? `${f.rows.toLocaleString()} of ${f.parsed.toLocaleString()}` : f.rows.toLocaleString()),
+      h("td", {}, f.errors === null ? "—" : f.errors.toLocaleString()), h("td", {}, sfRunPill(f.status)),
+      h("td", {}, f.error ? `${f.error}${f.error_line ? ` (line ${f.error_line})` : ""}` : "")))))),
+  h("p", { class: "muted-text small sf-read-note" }, `${files.length.toLocaleString()} file${files.length === 1 ? "" : "s"} · read on ${runs.warehouse} ${sfReadAt(runs.read_at)}`)];
+}
+
+// One history read: asks first (as query history does) unless the profile's policy allows it or "Don't
+// ask again" was ticked for a running warehouse.
+async function sfMonRead(view) {
+  const m = sfState.monitor;
+  const read = SF_MON_READ[view];
+  if (m.reading) return;
+  const params = { connection: sfState.connection, hours: m.hours };
+  if (view === "loads") {
+    params.table = m.table.trim();
+    if (!params.table) {
+      m.errors.loads = "Name the table to read its loads, as DATABASE.SCHEMA.TABLE.";
+      sfMonDraw();
+      sfMonBox()?.querySelector(".sf-loads-pick input")?.focus();
+      return;
+    }
+  }
+  const who = sfState.who;
+  const done = (out) => {
+    if (who !== sfState.who || !out) return;
+    if (out.ok) { m.runs[view] = out; m.errors[view] = ""; m.run = null; announce(`${read.what[0].toUpperCase()}${read.what.slice(1)} read.`); }
+    else m.errors[view] = out.error || `The ${read.what} wasn't read.`;
+  };
+  const ask = await attempt(() => rpc(read.rpc, params), `Couldn't read the ${read.what}`);
+  if (!ask) return;
+  if (!ask.needs_confirm) { done(ask); sfMonDraw(); return; }
+  const id = `${ask.account}/${ask.warehouse?.name}`;
+  const remembered = sfNoAskHas(id) && SF_RUNNING.includes(ask.warehouse?.state);
+  if (!remembered) {
+    const answer = await sfConfirm(`Read ${read.what} on ${ask.warehouse?.name || "the warehouse"}?`, sfRunsOn(ask),
+      [`Sends one SELECT on ${read.fn} in ${ask.database || "the connection's database"}${view === "loads" ? ` for ${params.table}` : ""}, for the last ${m.hours === 24 ? "24 hours" : "7 days"}.`,
+        "KratosForge sends only queries that read."], "Read history", true);
+    if (!answer.ok) return;
+    if (answer.remember && !sfNoAskHas(id)) { try { localStorage.setItem(SF_NO_ASK, JSON.stringify([...sfNoAsk(), id])); } catch { /* asks again next time */ } }
+  }
+  m.reading = view;
+  sfMonDraw();
+  const out = await attempt(() => rpc(read.rpc, { ...params, confirmed: true, remembered }), `Couldn't read the ${read.what}`);
+  m.reading = "";
+  done(out);
+  sfMonDraw();
 }
 
 // ---------- Optimize > Cost and savings > Snowflake credits (SF-006) ----------

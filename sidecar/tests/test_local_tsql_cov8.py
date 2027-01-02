@@ -138,9 +138,12 @@ def test_an_order_by_alias_is_trimmed_only_when_its_column_is_text(engine):
 
 
 def test_a_negated_int_divided_by_a_float_keeps_the_float():
+    # WR-1038: the quotient is checked for float's range, read once from a one-element list
     assert one("SELECT -(id / f) FROM dbo.t")[0] == (
-        "SELECT -(CASE WHEN (f) = 0 AND NOT (id) IS NULL THEN ERROR('Divide by zero error encountered.') "
-        "ELSE (id) / (f) END) FROM dbo.t")
+        "SELECT -(LIST_TRANSFORM([CASE WHEN (f) = 0 AND NOT (id) IS NULL THEN ERROR('Divide by zero error "
+        "encountered.') ELSE (id) / (f) END], LAMBDA kf_float : CASE WHEN ISINF(kf_float) OR ISNAN(kf_float) THEN "
+        "ERROR('Arithmetic overflow error converting expression to data type float.') ELSE kf_float END)[1]) "
+        "FROM dbo.t")
 
 
 def test_a_distinct_star_that_cant_be_expanded_gives_no_grouping_note():

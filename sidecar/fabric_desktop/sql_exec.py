@@ -46,6 +46,13 @@ while the ``sql_warehouse_writes`` setting is off (Settings › SQL, or the orga
 Its batches run in one transaction (warehouse.py). Its status adds ``affected`` (rows changed) and
 ``committed``.
 
+A **platform** run (``start_platform``, WR-1091, Preview) runs on a Databricks SQL warehouse or a
+Snowflake warehouse, from the SQL page's Runs on picker. Its caller (platform_sql_service.py) holds the
+authorization and hands over a runner that opens a read-only session there, so only statements that
+read are ever sent (engines/databricks_read_only.py, engines/snowflake_warehouse.py). It runs in a
+thread of its own, Stop and the time limit cancel the statement on the warehouse, and its whole result
+(up to the runner's row limit) becomes the snapshot, read with ``page`` and ``export`` as any other.
+
 ``dry_run`` classifies the statements and says what would run, and what needs confirming, without
 running anything, for every target.
 
@@ -91,7 +98,7 @@ from typing import Any, Callable
 import pyarrow as pa
 from sqlglot import exp
 
-from . import app_settings, csv_cells, free_memory, jsonfile, sql, sql_params, sql_policy, sql_view, warehouse
+from . import app_settings, csv_cells, free_memory, jsonfile, redact, sql, sql_grid_edit, sql_params, sql_policy, sql_view, warehouse
 from .awake_timer import AwakeTimer
 from .filenames import file_stem
 from .frames import EXCEL_MAX_COLUMNS, EXCEL_MAX_ROWS, ExportNotes, csv_ready_batch, csv_ready_schema, write_xlsx_batches
@@ -113,6 +120,11 @@ TARGET_ALLOWS = {"lakehouse": ("read_only", "local_mutation"),
                  "local": ("read_only", "local_mutation", "local_project_write"),
                  "warehouse": ("read_only", "warehouse_write")}
 LOCAL_DIALECTS = ("duckdb", "spark", "tsql")
+PLATFORM_DIALECTS = ("databricks", "snowflake")
+
+
+class PlatformStopped(Exception):
+    """A platform run was stopped (Stop or the time limit) before its rows were kept."""
 
 
 # How long closing the app waits, in all, for the runs it stopped to end and write their audit lines.
@@ -200,6 +212,7 @@ class Execution:
     timer: AwakeTimer | None = field(default=None, repr=False)
     reader: threading.Thread | None = field(default=None, repr=False)  # follows the run; writes the audit line
     stop_reason: str = ""  # "cancel" or "timeout" once the engine ended the process
+    cancel_sent: bool = False  # a platform run's session took the Stop (platform_sql_service watches for one it missed)
     time_limit_s: float = 0.0
     time_limit_from: str = ""  # "sql" (Settings › SQL), "policy" (the organization's); local also "caller" or "project"
     target: str = "lakehouse"  # or "local": a local data project's database
@@ -213,6 +226,7 @@ class Execution:
     plan: bool = False  # warehouse or lakehouse target: the estimated plan, not the rows (WH-09, S39)
     profile: bool = False  # lakehouse target: the query run under DuckDB's profiler, its steps not its rows (S40)
     precondition: dict[str, Any] | None = None  # a deploy change: the object as its preview saw it (#947)
+    expect_one: bool = False  # S35 grid edit: each statement must change exactly one row, or nothing is kept
     committed: bool = False
     committing: bool = False  # warehouse change: the commit was sent, so a Stop may come after it was kept
     failed_batch: int = 0  # warehouse run: the batch that was running when it failed (1-based), 0 if none
@@ -223,6 +237,11 @@ class Execution:
     failed_statement: int = 0  # S14: the statement that failed (1-based), 0 if none
     pinned: bool = False  # kept past MAX_KEPT and the retention time until unpinned (S27)
     versions: dict[str, int] = field(default_factory=dict)  # lakehouse target: each table's Delta version read
+    # platform target (WR-1091): where it runs, as the page names it ({engine, platform, connection, label,
+    # warehouse, account, role}), the runner that opens a read-only session there, and that session (for Stop).
+    platform: dict[str, Any] = field(default_factory=dict)
+    runner: Callable[[Execution], pa.Table | None] | None = field(default=None, repr=False)
+    session: Any = field(default=None, repr=False)
 
     def __setattr__(self, name: str, value: Any) -> None:
         # started, ended and created stay the wall-clock times the page shows; each is also stamped on the
@@ -267,6 +286,7 @@ class Execution:
                     "parts": [_part_status(p) for p in self.parts]} if self.units else {}),
                 **({"pinned": True} if self.pinned else {}),
                 **({"versions": dict(self.versions)} if self.versions else {}),
+                **({"platform": dict(self.platform)} if self.target == "platform" else {}),
                 "snapshot": self.state == "completed" and self.snapshot.exists()}
 
     def part_file(self, n: int) -> Path:
@@ -347,7 +367,7 @@ class SqlExecutions:
               warehouse_ref: dict[str, Any] | None = None, confirm_name: str = "",
               estimated_plan: bool = False, precondition: dict[str, Any] | None = None,
               profile: bool = False, statements: list[str] | None = None,
-              params: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+              params: list[dict[str, Any]] | None = None, expect_one: bool = False) -> dict[str, Any]:
         """Queue a run. ``target="local"`` runs it in local data project ``project`` instead of
         against ``lakehouse_ref``; ``confirm`` lets its DROP, TRUNCATE and DELETE or UPDATE without
         WHERE run; ``timeout`` (seconds, local only) replaces the SQL page's time limit, except that a
@@ -369,7 +389,10 @@ class SqlExecutions:
         ``statements`` (S14) runs the script as these statements, each with a result of its own (a part);
         ``query`` is then ignored. Not with a plan, a profile or a local data project.
 
-        ``params`` (S17) are the query's parameters, [{name, type, value}], bound as typed values."""
+        ``params`` (S17) are the query's parameters, [{name, type, value}], bound as typed values.
+
+        ``expect_one`` (S35, a warehouse change of ``statements``) requires each statement to change exactly
+        one row; one that changes none or several fails the run, and nothing is kept."""
         if params is not None:
             sql_params.typed(params)  # a value that doesn't fit its type fails here, before anything is queued
             if target == "local" or estimated_plan or profile:
@@ -438,6 +461,8 @@ class SqlExecutions:
             problem = warehouse.precondition_problem(precondition)
             if problem:
                 raise ValueError(f"The change wasn't sent: {problem}.")
+        if expect_one and not (change and units):
+            raise ValueError("expect_one is for a warehouse change of several statements.")
         writes_setting = app_settings.load()["sql_warehouse_writes"] if change else {}
         if change and not writes_setting["value"]:
             raise PermissionError("Warehouse changes are turned off in Settings › SQL"
@@ -459,6 +484,7 @@ class SqlExecutions:
             run.warehouse = {k: warehouse_ref[k] for k in ("workspace_id", "item_id", "kind")}
             run.confirm_name = confirm_name.strip() if change else ""
             run.plan = bool(estimated_plan)
+            run.expect_one = bool(expect_one)
             run.precondition = ({k: precondition[k] for k in warehouse.PRECONDITION_KEYS if k in precondition}
                                 if precondition is not None else None)
             stop = sql_policy.refused(warehouse.unit_verdicts(units, writes=change) if units
@@ -480,6 +506,105 @@ class SqlExecutions:
             return run.status()
         self._pump()
         return run.status()
+
+    def start_platform(self, query: str, dialect: str, platform: dict[str, Any],
+                       runner: Callable[[Execution], pa.Table | None]) -> dict[str, Any]:
+        """Queue a read-only run on a platform warehouse (WR-1091, Preview): Databricks SQL or Snowflake.
+        ``runner`` opens a read-only session there under the authorization its caller already holds,
+        runs the query, and returns the whole result (or None for a statement with no rows); it may set
+        ``run.session`` so Stop can cancel the statement on the warehouse. The rows land in the run's
+        snapshot as any other run's, so paging, sorting, Chart, Export and Compare work the same."""
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError("The query is empty.")
+        if dialect not in PLATFORM_DIALECTS:
+            raise ValueError(f"A platform warehouse runs {' or '.join(PLATFORM_DIALECTS)} SQL, not {dialect!r}.")
+        if not callable(runner):
+            raise ValueError("Platform queries aren't available here.")
+        if not self._cleaned_at_start:
+            self._cleaned_at_start = True
+            self.cleanup(earlier_sessions=True)
+        run_id = uuid.uuid4().hex[:12]
+        run = Execution(id=run_id, query=query, dialect=dialect, lakehouse={}, allow=("read_only",),
+                        folder=self.base() / run_id, target="platform", platform=dict(platform), runner=runner)
+        with self._lock:
+            self._runs[run_id] = run
+        self._pump()
+        return run.status()
+
+    def _launch_platform(self, run: Execution, limits: dict[str, Any]) -> None:
+        minutes = float(limits["sql_time_limit_minutes"] or 0)
+        if minutes:
+            run.time_limit_s, run.time_limit_from = minutes * 60, "policy" if limits.get("sql_time_limit_by_policy") else "sql"
+            # Kept on the run, as a Fabric run's is, and cancelled when the run ends (_run_platform).
+            run.timer = AwakeTimer(run.time_limit_s, self._platform_time_up, args=(run,))
+            run.timer.start()
+        run.state, run.started = "running", time.time()
+        run.reader = threading.Thread(target=self._run_platform, args=(run,), daemon=True, name=f"sql-run-{run.id}")
+        run.reader.start()
+
+    def _platform_time_up(self, run: Execution) -> None:
+        with self._lock:
+            if run.state != "running":
+                return
+            run.state, run.stop_reason = "cancelling", "timeout"
+        self._cancel_platform(run)
+
+    @staticmethod
+    def _cancel_platform(run: Execution) -> None:
+        """Stop the statement on the warehouse, so it stops using credits or DBUs. A run whose session
+        isn't open yet stops as it opens (_run_platform checks stop_reason)."""
+        session = run.session
+        if session is not None:
+            try:
+                run.cancel_sent = bool(session.cancel())
+            except Exception as exc:  # noqa: BLE001 - the run reports how it ended either way
+                run.cancel_sent = True  # the warehouse answered; asking again won't help
+                print(f"sql: couldn't cancel on the warehouse: {type(exc).__name__}", file=sys.stderr)
+
+    def _run_platform(self, run: Execution) -> None:
+        from .engines.contract import Unsupported
+        state, kind, error = "completed", "", ""
+        rows, batches, columns = 0, [], []
+        try:
+            assert run.runner is not None
+            table = run.runner(run)
+            if run.stop_reason:
+                raise PlatformStopped()
+            if table is None:
+                table = pa.table({})
+            with pa.ipc.new_file(str(run.snapshot), table.schema) as writer:
+                for batch in table.to_batches(max_chunksize=LOCAL_BATCH_ROWS):
+                    if batch.num_rows:
+                        writer.write_batch(batch)
+                        rows += batch.num_rows
+                        batches.append(batch.num_rows)
+            columns = [{"name": f.name, "type": str(f.type)} for f in table.schema]
+        except PlatformStopped:
+            state, error = "cancelled", "Stopped."
+        except Unsupported as exc:  # refused before anything was sent (read-only check, or the engine's own)
+            state, kind, error = "failed", "permission", str(exc)
+        except Exception as exc:  # noqa: BLE001 - the warehouse's own error, shown in place of the rows
+            state, kind, error = "failed", "platform", redact.secrets(str(exc))[:4000]
+        if run.stop_reason and state != "completed":
+            state = "timed_out" if run.stop_reason == "timeout" else "cancelled"
+            if state == "timed_out":
+                kind, error = "timeout", time_limit_message(run.time_limit_from, run.time_limit_s) or error
+        with self._lock:
+            if run.timer is not None:
+                run.timer.cancel()
+            run.ended = time.time()
+            run.session = None
+            run.runner = None
+            run.state, run.error_kind, run.error = state, kind, error
+            if kind == "permission":
+                run.permission = "refused"
+            if state == "completed":
+                run.rows, run.batches, run.columns = rows, batches, columns
+                run.offsets = list(itertools.accumulate([0, *batches[:-1]])) if batches else []
+            else:
+                shutil.rmtree(run.folder, ignore_errors=True)
+            self._finished(run)
+        self._pump()
 
     def _find_warehouse(self, run: Execution) -> None:
         assert self._resolve_warehouse is not None
@@ -588,14 +713,18 @@ class SqlExecutions:
                 export.cancel.set()
         # Every process was told to end above, so they all stop at once; waiting for each against one
         # shared deadline (not 10 s apiece) keeps the close to about the slowest run, however many are open.
+        # min(): when the clock hasn't moved, deadline - now can round to a hair over the wait itself.
         deadline = time.monotonic() + SHUTDOWN_WAIT_SECONDS
+
+        def left() -> float:
+            return max(0.0, min(SHUTDOWN_WAIT_SECONDS, deadline - time.monotonic()))
         for proc in procs:
             try:
-                proc.wait(max(0.0, deadline - time.monotonic()))
+                proc.wait(left())
             except subprocess.TimeoutExpired:
                 pass
         for reader in readers:
-            reader.join(max(0.0, deadline - time.monotonic()))
+            reader.join(left())
 
     def _get(self, run_id: str) -> Execution:
         with self._lock:
@@ -619,6 +748,9 @@ class SqlExecutions:
         if run.target == "local":
             self._launch_local(run, limits)
             return
+        if run.target == "platform":
+            self._launch_platform(run, limits)
+            return
         lh = run.lakehouse
         minutes = float(limits["sql_time_limit_minutes"] or 0)
         if run.target == "warehouse":
@@ -632,6 +764,8 @@ class SqlExecutions:
                 job["params"] = run.params
             if run.precondition:
                 job["precondition"] = run.precondition
+            if run.expect_one:
+                job["expect_one"] = True
         else:
             job = {"query": run.query, "dialect": run.dialect, "allow": list(run.allow),
                    "lakehouse": {k: lh[k] for k in ("workspace_id", "lakehouse_id", "name", "workspace_name") if k in lh},
@@ -709,6 +843,9 @@ class SqlExecutions:
     def _end_process(self, run: Execution) -> None:
         """End this run's own process: the Popen this manager started for it, nothing else. A local
         run has no process: its query is interrupted in the project's database (con.interrupt())."""
+        if run.target == "platform":
+            self._cancel_platform(run)
+            return
         if run.target == "local":
             if self._local_engine is not None:
                 # not_started: the run's thread may not have reached the engine yet; it stops as it starts.
@@ -905,7 +1042,9 @@ class SqlExecutions:
                                  **({"affected": run.affected, "committed": run.committed}
                                     if "warehouse_write" in run.allow else {}),
                                  **({"failed_batch": run.failed_batch, "error_kind": run.error_kind}
-                                    if run.failed_batch else {})} if run.target == "warehouse" else {})})
+                                    if run.failed_batch else {})} if run.target == "warehouse" else {}),
+                             **({k: run.platform.get(k, "") for k in ("engine", "connection", "warehouse", "account", "role")}
+                                if run.target == "platform" else {})})
             except Exception as exc:  # noqa: BLE001 - an audit problem never fails the run
                 print(f"audit: could not record sql_execution: {type(exc).__name__}", file=sys.stderr)
         run.query = ""  # the SQL isn't kept once the run is over
@@ -941,9 +1080,11 @@ class SqlExecutions:
         filters = [f for f in sql_view.entries(filters, "filter") if str(f.get("text") or "").strip()]
         if sort or filters:
             sql_view.check_size(res.rows, "Sorting and filtering")
-            rows, total = sql_view.view_page(_whole(res.path, res.rows), max(0, int(offset)), limit, sort, filters)
+            ids: list[int] = []
+            rows, total = sql_view.view_page(_whole(res.path, res.rows), max(0, int(offset)), limit, sort, filters, ids)
             offset = max(0, int(offset))
             return {"id": run.id, "offset": offset, "limit": limit, "rows": [[_json_value(v) for v in r] for r in rows],
+                    "row_ids": ids,
                     "columns": res.columns, "total": total, "all_rows": res.rows, "sort": sort or [], "filters": filters,
                     "has_previous": offset > 0, "has_next": offset + len(rows) < total, **part_of}
         offset = max(0, min(int(offset), max(0, res.rows - 1)))
@@ -963,6 +1104,7 @@ class SqlExecutions:
                 raise RerunNeeded(f"This result's file on this PC holds fewer rows than the {res.rows:,} the query "
                                   "returned. Run the query again to see them.")
         return {"id": run.id, "offset": offset, "limit": limit, "rows": [[_json_value(v) for v in r] for r in rows],
+                "row_ids": list(range(offset, offset + len(rows))),
                 "columns": res.columns, "total": res.rows, "all_rows": res.rows, "has_previous": offset > 0,
                 "has_next": offset + len(rows) < res.rows, **part_of}
 
@@ -976,6 +1118,70 @@ class SqlExecutions:
         sql_view.check_size(res.rows, "Column statistics")
         stats = sql_view.column_stats(_whole(res.path, res.rows), column)
         return {"id": run.id, **stats, **({"part": res.part} if res.part is not None else {})}
+
+    def grid_edit_check(self, run_id: str) -> dict[str, Any]:
+        """S35: whether a finished warehouse run's result can be edited (sql_grid_edit.editable), and its
+        columns: which can be keys, which take new values. Runs nothing."""
+        run = self._get(run_id)
+        why = self._grid_edit_why(run)
+        if why:
+            return {"id": run.id, "editable": False, "reason": why}
+        schema = self._grid_schema(run)
+        source, why = sql_grid_edit.editable(run.query, schema.names)
+        if source is None:
+            return {"id": run.id, "editable": False, "reason": why}
+        return {"id": run.id, "editable": True, "table": f"{source.schema}.{source.table}",
+                "columns": [{"name": f.name, "key": sql_grid_edit.matchable(f) and b is not None,
+                             "edit": sql_grid_edit.editable_type(f) and b is not None}
+                            for f, b in zip(schema, source.columns, strict=True)]}
+
+    def grid_edit(self, run_id: str, keys: list[str], changes: list[dict[str, Any]], confirm: bool = False,
+                  confirm_name: str = "", dry_run: bool = False) -> dict[str, Any]:
+        """S35: save edits to a finished warehouse run's rows. The statements are built here from the run's
+        own query and result (sql_grid_edit.build), never taken from the caller, and run as a warehouse
+        change: ``dry_run`` answers them with the change's plan and runs nothing; otherwise they run, after
+        ``confirm`` naming the warehouse, in one transaction, each changing exactly one row."""
+        run = self._get(run_id)
+        why = self._grid_edit_why(run)
+        if why:
+            raise ValueError(why)
+        schema = self._grid_schema(run)
+        source, why = sql_grid_edit.editable(run.query, schema.names)
+        if source is None:
+            raise ValueError(why)
+        if len(set(schema.names)) != len(schema.names):
+            raise ValueError("Edit rows needs each column name once in the result.")
+        wanted = sorted({c["row"] for c in changes if isinstance(c, dict) and type(c.get("row")) is int
+                         and 0 <= c["row"] < run.rows}) if isinstance(changes, list) else []
+        rows: dict[int, dict[str, Any]] = {}
+        if wanted:
+            table = _whole(run.snapshot, run.rows)
+            for at in wanted[:sql_grid_edit.MAX_CHANGES + 1]:
+                rows[at] = table.slice(at, 1).to_pylist()[0]
+        built = sql_grid_edit.build(source, schema, keys, changes, rows)
+        ref = {k: run.warehouse[k] for k in ("workspace_id", "item_id", "kind")}
+        started = self.start("", None, "tsql", ["warehouse_write"], target="warehouse", confirm=confirm,
+                             dry_run=dry_run, warehouse_ref=ref, confirm_name=confirm_name,
+                             statements=built.statements, expect_one=True)
+        return {**started, "grid_edit": {"table": f"{source.schema}.{source.table}", "statements": built.statements,
+                                         "changes": built.lines, "unmatched": built.unmatched}}
+
+    @staticmethod
+    def _grid_edit_why(run: Execution) -> str:
+        """Why a run's result can't be edited, or ""."""
+        if run.target != "warehouse" or run.warehouse.get("kind") != "warehouse":
+            return ("Only a Fabric warehouse's rows can be edited here. A SQL analytics endpoint is read-only, and "
+                    "a lakehouse table is changed from a notebook.")
+        if run.state != "completed" or run.units or run.plan or "warehouse_write" in run.allow:
+            return "Edit rows needs a finished query that read one table."
+        if not run.snapshot.exists():
+            return "This result was cleaned up. Run the query again to edit its rows."
+        return ""
+
+    @staticmethod
+    def _grid_schema(run: Execution) -> pa.Schema:
+        with pa.memory_map(str(run.snapshot)) as source:
+            return pa.ipc.open_file(source).schema
 
     def query_of(self, run_id: str) -> str:
         """The SQL a run ran, for the engine's own checks (GD-06); never sent to the page."""

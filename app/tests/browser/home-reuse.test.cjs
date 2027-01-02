@@ -28,7 +28,8 @@ test("going back to Home shows it as it was, with no engine calls", { skip }, as
 
 test("Refresh reads everything again", { skip }, async () => {
   const before = app.calls.length;
-  await page().click('.home-strip button:has-text("Refresh")');
+  await page().click('.home-strip button:has-text("More")');  // Refresh is in the strip's More menu (WR-548)
+  await page().click('#menu [role="menuitem"]:has-text("Refresh")');
   await homeLoaded();
   assert.ok(app.calls.slice(before).some((c) => c.method === "list_notebooks"));
 });

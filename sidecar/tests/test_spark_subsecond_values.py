@@ -14,8 +14,6 @@ from spark_values import Refused, check, load
 from fabric_desktop.notebook import Kernel
 
 REFUSED = [
-    Refused("interval text", r"CAST\(TIMESTAMP'[^']*' - TIMESTAMP'[^']*' AS STRING\)", r"interval cast to string",
-            "`CAST(a_difference AS STRING)` of two timestamps"),
     Refused("fraction and offset", r"SSSSSSSXXX", r"more than six S letters with an offset",
             "more than six `S` letters and an offset"),
 ]

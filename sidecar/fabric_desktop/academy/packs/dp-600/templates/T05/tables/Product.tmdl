@@ -1,0 +1,29 @@
+table Product
+	lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000030
+
+	column ProductKey
+		dataType: int64
+		isHidden
+		isKey
+		isNullable: false
+		summarizeBy: none
+		sourceColumn: ProductKey
+		lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000031
+
+	column Product
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Product
+		lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000032
+
+	column Family
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Family
+		lineageTag: 5c0e0005-1a2b-4c3d-8e4f-000000000033
+
+	partition Product = m
+		mode: import
+		source =
+				#table(type table [ProductKey = Int64.Type, Product = text, Family = text],
+				    {{1, "Steel Bracket", "Brackets"}, {2, "Alloy Hinge", "Hinges"}, {3, "Brass Hinge", "Hinges"}})

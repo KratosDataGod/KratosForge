@@ -23,6 +23,10 @@ Rows earned under another version of the study guide are never rewritten. They c
 only through the certification's ``crosswalk`` (``{old version: {old objective: [new objectives]}}``);
 without one they're listed as earlier work and left out of the measures.
 
+A pack that declares ``knowledge_weights`` (registry.py) also gets ``knowledge_estimate``: the share of question
+points right in each domain, rolled up by those weights over the domains with questions answered, and how much
+of the weight that covers. Objective scores don't change. A pack without weights gets None.
+
 The result is KratosForge's own estimate. It is labelled so and never presented as the vendor's score
 or as a prediction of passing (``note()``).
 """
@@ -138,8 +142,29 @@ def readiness(profile: dict[str, Any], pack_id: str = "dp-700") -> dict[str, Any
               "platform_label": plat["label"], "label": ESTIMATE_LABEL, "note": note(cert["platform"]),
               "objectives": out, "domains": domains, "earlier_version_rows": earlier,
               "next": next_exercises(out, pack_id)}
+    result["knowledge_estimate"] = knowledge_estimate(out, registry.pack(pack_id).get("knowledge_weights"))
     result["dashboard"] = dashboard(result)
     return result
+
+
+def knowledge_estimate(objective_states: list[dict[str, Any]], weights: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Knowledge by domain, rolled up by the pack's declared weights (None without them). ``share`` (0 to 1, 3
+    places) is over the domains with questions answered only, and ``weight_covered`` says how much of the weight
+    those are; None while nothing is answered. Labelled as the readiness estimate, never a vendor score."""
+    if not weights:
+        return None
+    domains = []
+    for d, w in weights.items():
+        mine = [o["measures"]["knowledge"] for o in objective_states if o["domain"] == str(d)]
+        correct, answered = round(sum(float(k["correct"]) for k in mine), 2), sum(int(k["answered"]) for k in mine)
+        domains.append({"id": str(d), "weight": w, "correct": correct, "answered": answered,
+                        "share": round(correct / answered, 3) if answered else None})
+    total = sum(float(x["weight"]) for x in domains)
+    seen = [x for x in domains if x["answered"]]
+    covered = sum(float(x["weight"]) for x in seen)
+    share = round(sum(float(x["weight"]) * x["correct"] / x["answered"] for x in seen) / covered, 3) if covered else None
+    return {"label": ESTIMATE_LABEL, "share": share, "weight_covered": round(covered / total, 3) if total else 0.0,
+            "domains": domains}
 
 
 def knowledge_met(k: dict[str, Any]) -> bool:
@@ -200,7 +225,12 @@ def report(r: dict[str, Any], title: str, today: str) -> str:
     lines = [f"# {cell(title)}: {r['label']}", "", f"Exported {today}. Study guide of {r['version']}.", "", r["note"], "",
              f"- Objectives proved: {sum(o['state'] == 'shown' for o in objs)} of {len(objs)}",
              f"- Started, not proved yet: {sum(o['state'] == 'practised' for o in objs)}",
-             f"- Still to do: {dash['todo']['objectives']}", "", "## By domain", "",
+             f"- Still to do: {dash['todo']['objectives']}"]
+    est = r.get("knowledge_estimate")
+    if est and est["share"] is not None:
+        lines.append(f"- Knowledge, weighted by the study guide's domain weights: {round(est['share'] * 100)}% of question "
+                     f"points right, over domains holding {round(est['weight_covered'] * 100)}% of the weight")
+    lines += ["", "## By domain", "",
              "| Domain | " + " | ".join(names[m] for m in MEASURES) + " |", "|" + " --- |" * (len(MEASURES) + 1)]
     titles = {d["id"]: d["title"] for d in r["domains"]}
     for d in dash["domains"]:
@@ -228,7 +258,7 @@ def report(r: dict[str, Any], title: str, today: str) -> str:
 def next_exercises(objective_states: list[dict[str, Any]], pack_id: str = "dp-700", limit: int = 3) -> list[dict[str, Any]]:
     """Published exercises for objectives not yet shown: the domain with the fewest shown first, then in
     published order, skipping exercises already passed."""
-    live = {e["id"]: e for e in exercises.exercises(pack_id, include_drafts=False)}
+    live = {e["id"]: e for e in exercises.exercises(pack_id, include_drafts=False) if e.get("extra") is not True}
     shown_by_domain: dict[str, int] = {}
     for x in objective_states:
         shown_by_domain[x["domain"]] = shown_by_domain.get(x["domain"], 0) + (x["state"] == "shown")

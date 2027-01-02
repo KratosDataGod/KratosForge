@@ -61,7 +61,7 @@ test("only the last code cell can be marked, and it shows the badge", { skip }, 
   assert.strictEqual(await page().evaluate(() => !!state.notebook.cells[0].meta.fabric_step), false);
   await menu(1, "Run on Fabric (Spark)");
   await cell(1).getByText("Runs on Fabric · Spark").waitFor();
-  assert.match(await cell(1).locator(".fabric-step-tag").innerText(), /Preview/);
+  assert.strictEqual((await cell(1).locator(".fabric-step-tag").innerText()).trim(), "Runs on Fabric · Spark");
 });
 
 test("Insert V-Order cell ticks the tables the notebook names and writes OPTIMIZE ... VORDER", { skip }, async () => {

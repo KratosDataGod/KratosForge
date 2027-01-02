@@ -18,6 +18,7 @@ Nothing here runs code, reads data or writes files: ``verify.py`` runs a block's
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 from dataclasses import dataclass
@@ -33,15 +34,24 @@ ENGINES = {
     "duckdb": "DuckDB",
     "pyspark": "PySpark",
 }
-# Where code can run. Status per block comes from verification.json (recorded runs) and the
-# block's own ``partial``/``unsupported`` notes; anything else is "unverified".
+# Where code can run, grouped by platform. Status per block comes from verification.json (recorded runs)
+# and the block's own ``partial``/``unsupported`` notes; anything else is "unverified". A runtime a block
+# doesn't list in its block.json is still shown for its engine (unverified), so every block says how it
+# carries to each platform. KratosForge writes the code; each platform runs it.
+PLATFORMS = {"this_pc": "This PC", "fabric": "Microsoft Fabric", "databricks": "Databricks", "snowflake": "Snowflake"}
 RUNTIMES = {
-    "local_polars": {"label": "This PC: Polars", "engine": "polars", "cloud": False},
-    "local_duckdb": {"label": "This PC: DuckDB", "engine": "duckdb", "cloud": False},
-    "local_spark": {"label": "This PC: Apache Spark 4.1 (if installed)", "engine": "pyspark", "cloud": False},
-    "fabric_python": {"label": "Fabric Python notebook", "engine": "polars|duckdb", "cloud": True},
-    "fabric_spark": {"label": "Fabric Spark (Runtime 2.0)", "engine": "pyspark", "cloud": True},
-    "databricks_spark": {"label": "Databricks (classic or serverless)", "engine": "pyspark", "cloud": True},
+    "local_polars": {"label": "This PC: Polars", "engine": "polars", "platform": "this_pc", "cloud": False},
+    "local_duckdb": {"label": "This PC: DuckDB", "engine": "duckdb", "platform": "this_pc", "cloud": False},
+    "local_spark": {"label": "This PC: Apache Spark 4.1 (if installed)", "engine": "pyspark", "platform": "this_pc", "cloud": False},
+    "fabric_python": {"label": "Fabric Python notebook", "engine": "polars|duckdb", "platform": "fabric", "cloud": True},
+    "fabric_spark": {"label": "Fabric Spark (Runtime 2.0)", "engine": "pyspark", "platform": "fabric", "cloud": True},
+    "databricks_python": {"label": "Databricks notebook, Python (%pip install the engine)", "engine": "polars|duckdb",
+                          "platform": "databricks", "cloud": True},
+    "databricks_spark": {"label": "Databricks (classic or serverless)", "engine": "pyspark", "platform": "databricks", "cloud": True},
+    "snowflake_python": {"label": "Snowflake Notebook on Container Runtime (pip install the engine; needs an external "
+                                  "access integration)", "engine": "polars|duckdb", "platform": "snowflake", "cloud": True},
+    "snowflake_spark": {"label": "Snowflake, Snowpark Connect for Spark (not every PySpark API is supported)",
+                        "engine": "pyspark", "platform": "snowflake", "cloud": True},
 }
 STATUSES = ("verified", "partial", "unverified", "unsupported")
 CATEGORIES = {
@@ -326,6 +336,9 @@ def generate(block_id: str, config: dict[str, Any], engine: str, columns: list[s
     for p in b.params:  # derived: whether a column list has more than one column
         if p["type"] == "columns":
             values[f"{p['name']}__many"] = len(full.get(p["name"]) or []) > 1
+    clashes = _name_clashes(b, values)
+    if clashes:
+        raise ValueError("; ".join(f"{k}: {v}" for k, v in clashes.items()))
     body = _render.render(b.templates[engine], values, b.options()).strip("\n") + "\n"
     head = (f"{MARKER}id={b.id} version={b.version} engine={engine} "
             f"config={_render._json_comment(full)}\n"
@@ -342,6 +355,112 @@ def generate(block_id: str, config: dict[str, Any], engine: str, columns: list[s
         "cells": [{"type": "markdown", "source": md, "meta": {}},
                   {"type": "code", "source": code, "meta": {"forge_block": {"id": b.id, "version": b.version, "engine": engine}}}],
     }
+
+
+_WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_SQL_CALLS = {"sql", "query", "execute"}
+
+
+def _name_steps(code: str) -> tuple[list[tuple[set[str], set[str], set[str]]], list[tuple[set[str], set[str]]]]:
+    """(names read, names bound, words in SQL text) at notebook level for each top-level statement,
+    in order, and (names local to a function or comprehension, names it reads) for each of those.
+    SQL text can read notebook variables by name (DuckDB), and its words are kept apart
+    because most of them (aliases, keywords) aren't variables.
+    A function's free names count as read where it is called. Names that live only inside a function
+    or a comprehension stay there."""
+    def names(node: ast.AST, reads: set[str], binds: set[str], sql: set[str]) -> None:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda,
+                             ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            inner_r: set[str] = set()
+            inner_b: set[str] = set()
+            for child in ast.iter_child_nodes(node):
+                names(child, inner_r, inner_b, sql)
+            local = inner_b | _args(node)
+            scopes.append((local, inner_r))
+            outside = inner_r - local
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                binds.add(node.name)
+                free[node.name] = outside  # read when it is called
+            else:
+                reads |= outside
+            return
+        if isinstance(node, ast.Name):
+            (binds if isinstance(node.ctx, ast.Store) else reads).add(node.id)
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in _SQL_CALLS:
+            for arg in node.args[:1]:
+                for part in ast.walk(arg):
+                    if isinstance(part, ast.Constant) and isinstance(part.value, str):
+                        sql.update(_WORD.findall(part.value))
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            binds.update((a.asname or a.name).split(".")[0] for a in node.names)
+        for child in ast.iter_child_nodes(node):
+            names(child, reads, binds, sql)
+
+    def _args(fn: ast.AST) -> set[str]:
+        a = getattr(fn, "args", None)
+        if not isinstance(a, ast.arguments):
+            return set()
+        extra = [x for x in (a.vararg, a.kwarg) if x]
+        return {x.arg for x in (a.posonlyargs + a.args + a.kwonlyargs + extra)}
+
+    free: dict[str, set[str]] = {}
+    scopes: list[tuple[set[str], set[str]]] = []
+    steps = []
+    for stmt in ast.parse(code).body:
+        reads: set[str] = set()
+        binds: set[str] = set()
+        sql: set[str] = set()
+        names(stmt, reads, binds, sql)
+        for f in list(reads):
+            reads |= free.get(f, set())
+        steps.append((reads, binds, sql))
+    return steps, scopes
+
+
+def _name_clashes(b: Block, values: dict[str, Any]) -> dict[str, str]:
+    """{parameter: problem} for a data or result name that would mix with a name the block's own code
+    uses, or that two results share. The code is drawn with stand-in names, and a name is refused when
+    some read would find the other one's value (your data or result after the code's own value
+    replaced it, or the code's own value after your result replaced it), when the code replaces your
+    result, when a result hides a module the code imports, or when a helper's own variable hides your
+    data. Each would make the result wrong without any error. A result may take its own input's name
+    (orders = dedupe(orders)) when nothing reads the input after the result is written. Every engine is
+    checked, so a name that works keeps working after an engine switch."""
+    named = [p for p in b.params if p["type"] in ("dataframe", "variable") and values.get(p["name"])]
+    stand_in = {p["name"]: f"_fb_name_{i}_" for i, p in enumerate(named)}
+    problems: dict[str, str] = {}
+    seen: dict[str, str] = {}
+    for p in named:
+        v = values[p["name"]]
+        if p["type"] == "variable" and v in seen:  # two results, one name
+            problems[p["name"]] = f"{seen[v]} already uses the name {v!r}. Pick another name."
+        if p["type"] == "variable":
+            seen.setdefault(v, p.get("label", p["name"]))
+    for text in b.templates.values():
+        try:
+            code = _render.render(text, {**values, **stand_in}, b.options())
+            steps, local_scopes = _name_steps(code)
+        except SyntaxError:
+            continue  # the tests catch code that doesn't parse
+        imported = {(n.asname or n.name).split(".")[0] for node in ast.walk(ast.parse(code))
+                    if isinstance(node, (ast.Import, ast.ImportFrom)) for n in node.names}
+        for p in named:
+            real, x = values[p["name"]], stand_in[p["name"]]
+            # another data or result setting with the same name counts as the code's own name here
+            own = {real} | {stand_in[q["name"]] for q in named if q is not p and values[q["name"]] == real}
+            binds = [(i, who) for i, (_, w, _) in enumerate(steps) for who, ns in (("own", own), ("you", {x})) if ns & w]
+            # a word in SQL text counts as the code reading its own variable only when the code binds one
+            own_sql = any(w == "own" for _, w in binds)
+            reads = [(i, who) for i, (r, _, q) in enumerate(steps) for who, ns in (("own", own), ("you", {x}))
+                     if ns & r or (real in q and (who == "you" or own_sql)) or (who == "you" and x in q)]
+            # a statement reads before it binds, so a read sees the last bind of an earlier statement
+            mixed = any([w for i, w in binds if i < j][-1:] not in ([], [who]) for j, who in reads)
+            lost = any(w == "you" for _, w in binds) and binds[-1][1] != "you"  # your result overwritten
+            hides = real in imported and any(w == "you" for _, w in binds)  # later cells would lose the module
+            shadowed = any(real in local and x in used for local, used in local_scopes)  # a helper's own variable
+            if mixed or lost or hides or shadowed:
+                problems.setdefault(p["name"], f"This block's code uses the name {real!r} for its own work. Pick another name.")
+    return problems
 
 
 def read_marker(code: str) -> dict[str, Any] | None:
@@ -362,6 +481,38 @@ def read_marker(code: str) -> dict[str, Any] | None:
     return {"id": m.group(1), "version": m.group(2), "engine": m.group(3), "config": config}
 
 
+_RANK = {"verified": 3, "partial": 2, "unverified": 1, "unsupported": 0}
+
+
+def portability(block_id: str) -> dict[str, dict[str, Any]]:
+    """{platform: {"status", "engines": {engine: status}, "runtimes": [...]}}: how a block carries to each
+    platform. A platform's status is its best runtime's, so "verified" on Fabric means some Fabric runtime
+    has a recorded green run; each engine's own status is listed beside it."""
+    out: dict[str, dict[str, Any]] = {p: {"label": label, "status": "unsupported", "engines": {}, "runtimes": []}
+                                      for p, label in PLATFORMS.items()}
+    for engine, rows in compatibility(block_id).items():
+        for rt, row in rows.items():
+            slot = out[row["platform"]]
+            slot["runtimes"].append({"runtime": rt, "engine": engine, **row})
+            best = slot["engines"].get(engine)
+            if best is None or _RANK[row["status"]] > _RANK[best]:
+                slot["engines"][engine] = row["status"]
+            if _RANK[row["status"]] > _RANK[slot["status"]]:
+                slot["status"] = row["status"]
+    return out
+
+
+def matrix() -> list[dict[str, Any]]:
+    """Every block's portability, one row per block: {"id", "name", "category", platform: status, ...}."""
+    rows = []
+    for item in catalog():
+        p = portability(item["id"])
+        rows.append({"id": item["id"], "name": item["name"], "category": item["category"],
+                     **{plat: p[plat]["status"] for plat in PLATFORMS},
+                     "engines": {plat: p[plat]["engines"] for plat in PLATFORMS}})
+    return rows
+
+
 @cache
 def _verification() -> dict[str, Any]:
     path = resources.files(__package__) / "verification.json"
@@ -373,21 +524,30 @@ def _verification() -> dict[str, Any]:
 
 
 def compatibility(block_id: str) -> dict[str, dict[str, dict[str, Any]]]:
-    """{engine: {runtime: {"status", "label", "note"}}}: verified only where a recorded test run passed
-    on that runtime; partial or unsupported where the block says so; unverified everywhere else."""
+    """{engine: {runtime: {"status", "label", "platform", "note"}}}: verified only where a recorded test run
+    passed on that runtime; partial where a run is recorded and the block states a difference there;
+    unsupported where the block says so; unverified everywhere else, including every runtime of the engine
+    the block doesn't list."""
     b = get(block_id)
     recorded = _verification().get(f"{b.id}@{b.version}", {})
     out: dict[str, dict[str, dict[str, Any]]] = {}
     for engine, impl in b.data["implementations"].items():
         rows: dict[str, dict[str, Any]] = {}
-        for rt in impl["runtimes"]:
-            row = {"label": RUNTIMES[rt]["label"], "status": "unverified", "note": "Not run on this runtime yet."}
+        listed = list(impl["runtimes"])
+        others = [rt for rt, r in RUNTIMES.items() if engine in str(r["engine"]).split("|") and rt not in listed]
+        for rt in listed + others:
+            row = {"label": RUNTIMES[rt]["label"], "platform": RUNTIMES[rt]["platform"], "status": "unverified",
+                   "note": "Not run on this runtime yet."}
+            rec = recorded.get(engine, {}).get(rt)
+            ran = bool(rec and rec.get("status") == "verified")
             if rt in impl.get("unsupported", {}):
                 row.update(status="unsupported", note=impl["unsupported"][rt])
             elif rt in impl.get("partial", {}):
-                row.update(status="partial", note=impl["partial"][rt])
-            rec = recorded.get(engine, {}).get(rt)
-            if rec and rec.get("status") == "verified" and row["status"] == "unverified":
+                # A stated difference becomes "partial" only once a run there is recorded; until then the
+                # runtime stays unverified and the note says what to expect.
+                row.update(status="partial" if ran else "unverified",
+                           note=impl["partial"][rt] if ran else f"Not run on this runtime yet. Expected difference: {impl['partial'][rt]}")
+            elif ran:
                 row.update(status="verified", note=f"{rec.get('tests', 0)} tests passed on {rec.get('engine_version', '?')} ({rec.get('date', '?')}).")
             rows[rt] = row
         out[engine] = rows

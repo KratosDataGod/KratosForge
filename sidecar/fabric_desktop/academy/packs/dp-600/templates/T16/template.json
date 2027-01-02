@@ -1,0 +1,24 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T16",
+  "title": "Gross margin",
+  "objectives": [
+    "3.1.4"
+  ],
+  "files": [
+    "README.md",
+    "relationships.tmdl",
+    "tables/Date.tmdl",
+    "tables/Product.tmdl",
+    "tables/Sales.tmdl"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/dax/sumx-function-dax",
+    "https://learn.microsoft.com/en-us/dax/averagex-function-dax",
+    "https://learn.microsoft.com/en-us/dax/best-practices/dax-divide-function-operator",
+    "https://learn.microsoft.com/en-us/dax/best-practices/dax-variables",
+    "https://learn.microsoft.com/en-us/power-bi/guidance/star-schema",
+    "https://learn.microsoft.com/en-us/analysis-services/tmdl/tmdl-overview"
+  ],
+  "label": "Native local: TMDL files you copy into a Power BI project"
+}

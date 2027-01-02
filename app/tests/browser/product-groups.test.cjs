@@ -84,7 +84,7 @@ test("the products list says what each offers, badges it with its model's endors
   await openList();
   assert.deepStrictEqual(await page().$$eval(".product-offer-filters .seg button", (bs) => bs.map((b) => b.textContent)),
     ["All", "Has tables", "Has models", "Has reports"]);
-  assert.ok(await page().$(".product-offer-filters .preview-tag"), "the filters are tagged Preview");
+  assert.strictEqual(await page().$(".product-offer-filters .preview-tag"), null, "the filters carry no Preview tag (WR-1375)");
   const row = (name) => `.mesh-products tr:has(a.product-open:has-text("${name}"))`;
   assert.strictEqual((await page().textContent(`${row("customer_360")} .product-offer-summary`)).trim(), "3 tables, 1 model, 2 reports");
   assert.strictEqual((await page().textContent(`${row("orders")} .product-offer-summary`)).trim(), "2 tables, 1 model");
@@ -106,7 +106,7 @@ test("a product's page groups its tables, semantic models and reports, each item
   admin = false;
   await openProduct();
   const group = (g) => `.product-offer [data-group="${g}"]`;
-  assert.ok(await page().$(".product-offer .preview-tag"));
+  assert.strictEqual(await page().$(".product-offer .preview-tag"), null);
   assert.match(await page().textContent(`${group("tables")} .product-offer-head`), /Tables\s*3/);
   assert.match(await page().textContent(`${group("SemanticModel")} .product-offer-head`), /Semantic models\s*1/);
   assert.match(await page().textContent(`${group("Report")} .product-offer-head`), /Reports\s*2/);

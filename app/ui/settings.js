@@ -22,11 +22,29 @@ function clientIdNote(source) {
 // Shown under the app ID when nothing set one.
 const MICROSOFT_SIGN_IN = "Microsoft's Fabric sign-in (no app registration)";
 
+// Settings > Help and about: the workspaces IT keeps in Fabric (keep_in_fabric.py summary), by name where
+// the workspace list knows it.
+function keptInFabricRows(k) {
+  if (!k?.active) return null;
+  const names = (k.workspace_ids || []).map((id) => (state.workspaces || []).find((w) => String(w.id).toLowerCase() === id)?.displayName || id);
+  const text = k.unreadable ? "Every workspace, until the problems below are fixed"
+    : k.every ? "Every workspace"
+    : `${names.length} workspace${names.length === 1 ? "" : "s"}, ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]}`;
+  return [h("dt", {}, "Kept in Fabric (policy)"),
+    h("dd", {}, text, h("div", { class: "muted-text small" }, "People can't change this list in Settings."))];
+}
+
 async function loadSettings() {
   state.settings = await rpc("app_settings").catch(() => state.settings || null);
   applyMotion();  // motion.js
   applyAppearance();  // features.js
   applyEditorPrefs();  // editorprefs.js
+  // Nothing is in Preview (WR-1375) and Settings no longer has the switch that hid those features, so a
+  // person's own earlier choice to hide them is put back here: only the organization's policy turns them off.
+  if (state.settings?.show_preview?.source === "user" && state.settings.show_preview.value === false) {
+    const back = await rpc("save_app_settings", { changes: { show_preview: true } }).catch(() => null);
+    if (back) state.settings = back;
+  }
   if (!skinState.list) loadSkins().then(() => typeof render === "function" && render());  // skins.js: once; the rail then takes the skin's order
   return state.settings;
 }
@@ -226,7 +244,7 @@ function accountMenu(anchor) {
     ? [{ info: `Signed in as ${state.user}` }]
     : [{ label: "Sign in", icon: "person", action: () => signIn().then((ok) => ok && render()) }];
   items.push(
-    previewShown() ? { label: "Profile (Preview)", icon: "person", action: () => { profilePage.tab = "overview"; go("profile"); } } : null,
+    previewShown() ? { label: "Profile", icon: "person", action: () => { profilePage.tab = "overview"; go("profile"); } } : null,
     { label: "Settings", icon: "settings", action: () => go("settings") },
     { label: "Help and user guide", icon: "help", action: () => invoke("open_doc", { page: "user-guide.md" }).catch(() => {}) },
     { label: "Report a problem", icon: "bug", action: reportProblem },
@@ -311,11 +329,16 @@ function diagnostics() {
   ].map((line) => redactReport(line)).join("\n");
 }
 
+// With no support contact set by IT, Send opens a new issue on KratosForge's public GitHub repository, so
+// the dialog says that before anything opens, and the diagnostics stay out unless the person adds them.
+// An organization's own contact (support_url) gets them by default, as before.
 function reportProblem() {
-  const what = h("textarea", { rows: 3, placeholder: "What were you doing, and what went wrong?" });
-  const info = h("textarea", { rows: 9, class: "mono", readonly: true }, diagnostics());
   const support = state.settings?.support_url?.value || "";
-  const report = () => redactReport(`${what.value.trim() || "(no description)"}\n\n${info.value}`);
+  const what = h("textarea", { rows: 3, placeholder: "What were you doing, and what went wrong?" });
+  const info = h("textarea", { rows: support ? 9 : 3, class: "mono", readonly: true }, diagnostics());
+  const add = h("input", { type: "checkbox" });
+  add.checked = !!support;
+  const report = () => redactReport(`${what.value.trim() || "(no description)"}${add.checked ? `\n\n${info.value}` : ""}`);
   const send = async () => {
     const text = report();
     if (support.startsWith("mailto:")) {
@@ -328,14 +351,24 @@ function reportProblem() {
     }
     closeDialog();
   };
+  const details = "(no data, file contents, passwords, email addresses or IDs)";
   showDialog("Report a problem", h("div", { class: "setup" },
+    support ? null : h("p", { class: "callout git-warn small", role: "note" },
+      h("span", {}, h("strong", {}, "This opens a public issue on GitHub that anyone can read. "),
+        "Don't write anything private, such as names, data or file contents.")),
     h("label", { class: "field" }, "What happened", what),
-    h("label", { class: "field" }, "Sent with it (no data, file contents, passwords, email addresses or ids)", info),
+    support
+      ? h("label", { class: "field" }, `Sent with it ${details}`, info)
+      : [h("label", { class: "field" }, `Details you can add ${details}`, info),
+        h("label", { class: "check" }, add, h("span", {}, "Add these details to the issue"))],
     h("p", { class: "muted-text small" }, support
       ? "Send copies all of this and opens your organization's support contact. Paste it there if it isn't filled in."
-      : "Send copies all of this and opens a new issue on GitHub. Paste it there.")),
+      : [h("strong", {}, "Open public issue"), " copies what you wrote and opens a new issue on GitHub. Paste it there."])),
   [btn("Copy only", null, () => copyText(report(), "Report"), "tool outline"), h("span", { class: "spacer" }),
-    btn("Cancel", null, closeDialog, "tool outline"), btn("Send", null, send, "tool primary")]);
+    btn("Cancel", null, closeDialog, "tool outline"), btn(support ? "Send" : "Open public issue", null, send, "tool primary")]);
+  // The warning is the dialog's description (describeDialog), read with its name. Start on Close, as
+  // before, not on the checkbox showDialog would pick as the first input.
+  document.querySelector("#dialog-root .dialog-head [aria-label=Close]")?.focus();
 }
 
 // ---------- Save support bundle (PB-062) ----------
@@ -642,6 +675,12 @@ function renderUpdateBanner() {
 
 // ---------- What's new ----------
 
+// Whether this PC has started KratosForge before: the build it last announced (or, on its first
+// start, quietly marked) is kept in fd.whatsnew.seen. Unreadable storage counts as an earlier start.
+function whatsNewSeen() {
+  try { return !!localStorage.getItem("fd.whatsnew.seen"); } catch { return true; }
+}
+
 // After an update, the release notes of the build now running, once. From the account menu,
 // whenever asked. Below the notes, everything that reached main in the 30 days before the build
 // (version.json "history", newest first): the 10 newest show, the rest behind Show more.
@@ -729,6 +768,10 @@ function showRenameSplash(then = () => {}, asked = false) {
   try { seen = localStorage.getItem(RENAME_SEEN) === "1"; } catch { /* show it */ }
   if (seen && !asked) return false;
   try { localStorage.setItem(RENAME_SEEN, "1"); } catch { /* shown again next start */ }
+  // A first start on this PC is an install, not an update: someone new never knew the old name and
+  // has nothing "where you left it", so it stays quiet, as the update splash does. Every start after
+  // the first has fd.whatsnew.seen (showUpdateSplash keeps it).
+  if (!asked && !whatsNewSeen()) return false;
   const done = () => { closeDialog(); then(); };
   forgeSplash({
     kicker: [h("s", {}, "Fabric Desktop"), " is now"],
@@ -1042,14 +1085,10 @@ async function renderSettings() {
   const display = s.motion_level ? motionSettingsCard(s, locked) : null;
   const editor = s.editor_word_wrap ? editorSettingsCard(s, locked) : null;  // editorprefs.js
 
-  // Preview features
-  const previews = h("section", { class: "card pad" }, h("h2", {}, "Preview features"),
-    settingRow("Show features in preview",
-      `These work but haven't been tried on many Fabric tenants yet, so they may change: ${Object.entries(PREVIEW_FEATURES).filter(([id]) => !PREVIEW_ALWAYS_SHOWN.includes(id)).map(([, name]) => name).join(", ")}. `
-        + `${PREVIEW_ALWAYS_SHOWN.map((id) => PREVIEW_FEATURES[id]).join(", ")} are core steps: they stay visible, tagged Preview, either way.`,
-      h("label", { class: "switch" }, h("input", { type: "checkbox", checked: previewShown() ? true : null, disabled: locked("show_preview") ? true : null,
-        onchange: async (e) => { if (await saveSettings({ show_preview: e.target.checked })) render(); } }), h("span", {}, previewShown() ? "On" : "Off")),
-      s.show_preview.source === "policy" ? "policy" : null));
+  // Nothing is in Preview (WR-1375), so there is no switch here. Only the organization's policy can still
+  // turn off the features that were (features.js PREVIEW_FEATURES); this says so when it does.
+  const previews = previewShown() ? null : h("section", { class: "card pad" }, h("h2", {}, "Turned off by your organization"),
+    h("p", { class: "muted-text" }, `Your organization's policy turns these off: ${Object.entries(PREVIEW_FEATURES).filter(([id]) => !PREVIEW_ALWAYS_SHOWN.includes(id)).map(([, name]) => name).join(", ")}. Ask your IT team if you need one of them.`));
 
   // A limit from Settings: a fixed list, plus the current value when the policy file set another.
   function limitRow(key, title, help, options) {
@@ -1096,6 +1135,7 @@ async function renderSettings() {
         // The nil GUID alone is the engine's "no tenant" (app_settings.NO_TENANT): the file can't be read.
         h("dd", {}, s.allowed_tenants.value.includes("00000000-0000-0000-0000-000000000000")
           ? "No account, until the problems below are fixed" : "Only your organization's own work accounts")] : null,
+      keptInFabricRows(s.keep_in_fabric),
       s.policy_problems?.length ? [h("dt", {}, "Problems in your organization's settings"),
         h("dd", {}, h("ul", { class: "plain" }, s.policy_problems.map((p) => h("li", {}, p))))] : null));
 
@@ -1104,7 +1144,7 @@ async function renderSettings() {
   // Environment (kf-environment.js) is the KratosForge Environment this PC uses (CP-010).
   // Platform parity (platform-parity.js, PAR-004) is a tab as well: the rail stays at 8.
   const tabIds = [["general", "General"], ["connections", "Connections"], ["environment", "Environment"], ["integrations", "Integrations"],
-    ["parity", "Platform parity"], companion?.available ? ["companion", "Mobile companion"] : null].filter(Boolean);
+    ["parity", "Platform parity"], ["editions", "Editions"], companion?.available ? ["companion", "Mobile companion"] : null].filter(Boolean);
   const tab = previewShown() && tabIds.some(([id]) => id !== "general" && id === state.settingsTab) ? state.settingsTab : "general";
   const tabs = previewShown() ? h("div", { class: "subtabs", role: "tablist", "aria-label": "Settings" },
     tabIds.map(([id, label]) =>
@@ -1115,6 +1155,8 @@ async function renderSettings() {
   const environment = h("div", { class: "kf-environment" });
   const parity = h("div", { class: "parity-tab" });
   const companionBox = h("div", { class: "companion" });
+  // Editions (editions.js, WR-906/907): My KratosForge, View as and Compare editions. Reads only.
+  const editions = h("div", { class: "editions-tab" });
   // The platform is set up in one place, Platform > Settings (UX-009); Settings only points there.
   const platform = previewShown() ? h("section", { class: "card pad platform-link" },
     h("div", { class: "row" }, h("div", { class: "grow" }, h("h2", {}, "Platform ", previewTag()),
@@ -1124,7 +1166,7 @@ async function renderSettings() {
   if (state.view !== "settings") return;
   setView(settingsPageView(pageIntro("How KratosForge signs in, updates and talks to you. ", learnMore("settings")),
     tabs, tab === "integrations" ? integrations : tab === "connections" ? connections : tab === "environment" ? environment
-      : tab === "parity" ? parity : tab === "companion" ? companionBox : [account, updates, display, editor, previews, usage, platform, notify, about, advanced].filter(Boolean)));
+      : tab === "parity" ? parity : tab === "editions" ? editions : tab === "companion" ? companionBox : [account, updates, display, editor, previews, usage, platform, notify, about, advanced].filter(Boolean)));
   if (tab === "integrations") {
     renderIntegrationsTab(integrations);
     return;
@@ -1139,6 +1181,10 @@ async function renderSettings() {
   }
   if (tab === "parity") {
     renderParityTab(parity);
+    return;
+  }
+  if (tab === "editions") {
+    renderEditionsTab(editions);
     return;
   }
   if (tab === "companion") {
@@ -1199,7 +1245,15 @@ function advancedSection(s, locked, limitRow) {
   return foldable("settings.advanced", h("h2", {}, "Advanced"), [
     h("p", { class: "muted-text small" }, "Most people never need these: your own app registration, and the limits notebooks and SQL queries run with on this PC. ",
       learnMore("advanced-settings")),
-    signInGroup, kernel, onelake, exerciseSandboxSection(), sql].filter(Boolean), { start: true, cls: "card pad advanced" });
+    signInGroup, kernel, onelake, exerciseSandboxSection(), sql,
+    // Find (Ctrl+K) on every platform (find-lists.js, PB-149): its own switch, which IT can fix (find_platforms).
+    s.find_platforms && previewShown() ? settingRow("Find tables on every platform",
+      "Find (Ctrl+K) also lists Databricks, Snowflake and OneLake tables and items that this PC has already read. When it's off, Find shows only pages, notebooks and commands.",
+      h("label", { class: "switch" }, h("input", { type: "checkbox", checked: s.find_platforms.value !== false ? true : null, disabled: locked("find_platforms") ? true : null,
+        "aria-label": "Find tables on every platform",
+        onchange: async (e) => { if (await saveSettings({ find_platforms: e.target.checked })) render(); } }),
+      h("span", {}, s.find_platforms.value !== false ? "On" : "Off")),
+      fixedBy(s, "find_platforms")) : null].filter(Boolean), { start: true, cls: "card pad advanced" });
 }
 
 // PB-131: Academy exercise scripts run in a Windows AppContainer, which KratosForge lets read its
@@ -1324,6 +1378,9 @@ const SQL_SETTINGS = [
   ["sql_result_retention_hours", "Keep results", "Hours a finished query's result stays for paging and export. 0 keeps it until the app closes.", 0, 168, "hours"],
 ];
 
+// UX's wording (WR-449), shown under Temp folder when it isn't on a drive inside this PC.
+const TEMP_AWAY = "This folder isn't on a drive inside this PC. Large query results that don't fit in memory are written here, and anyone who can open this location may be able to read them. To keep them private, choose a folder on this PC's own drive.";
+
 function sqlSettingsSection(s, locked) {
   const inputs = {};
   const rows = SQL_SETTINGS.map(([key, title, help, min, max, unit]) => {
@@ -1334,8 +1391,27 @@ function sqlSettingsSection(s, locked) {
   });
   const temp = h("input", { value: s.sql_temp_dir.value || "", spellcheck: "false", "aria-label": "Temp folder",
     placeholder: "Empty: the app's data folder", readonly: locked("sql_temp_dir") ? true : null, "aria-readonly": locked("sql_temp_dir") ? "true" : null });
+  // WR-449: a folder that isn't on a drive inside this PC (a share, a mapped or removable drive) gets a
+  // warning under the field; it still saves. None when IT sets the folder: the policy note says so.
+  const tempNote = h("p", { id: "sql-temp-note", class: "callout git-warn small", hidden: true });
+  const tempLive = h("span", { class: "sr-only", "aria-live": "polite" });
+  temp.setAttribute("aria-describedby", "sql-temp-note");
+  let tempAsked = 0, tempAnnounced = false, tempTimer = null;
+  const checkTemp = async (typing) => {
+    const mine = ++tempAsked;
+    const path = temp.value.trim();
+    const res = path && !locked("sql_temp_dir") ? await rpc("folder_on_this_pc", { path }).catch(() => null) : null;
+    if (mine !== tempAsked) return; // a newer value was typed meanwhile
+    const away = res?.local === false;
+    tempNote.hidden = !away;
+    tempNote.textContent = away ? TEMP_AWAY : "";
+    if (away && typing && !tempAnnounced) { tempLive.textContent = TEMP_AWAY; tempAnnounced = true; }
+    if (!away) { tempLive.textContent = ""; tempAnnounced = false; }
+  };
+  temp.addEventListener("input", () => { clearTimeout(tempTimer); tempTimer = setTimeout(() => checkTemp(true), 300); });
+  checkTemp(false);
   rows.push(settingRow("Temp folder", "Where spilled data and results are kept while you page and export. A fast local drive with free space works best.",
-    folderField(temp, "the temp folder"), fixedBy(s, "sql_temp_dir")));
+    h("div", {}, folderField(temp, "the temp folder"), tempNote, tempLive), fixedBy(s, "sql_temp_dir")));
   // WH-10: off, the Warehouse page only reads; on, each change still asks first (sql_exec.py).
   rows.push(settingRow("Warehouse changes", "Lets the Warehouse page change a warehouse (create, alter, insert, update, delete, run procedures) after you see what it changes and confirm. Off, every warehouse only reads.",
     h("label", { class: "switch" }, h("input", { type: "checkbox", checked: s.sql_warehouse_writes.value ? true : null, disabled: locked("sql_warehouse_writes") ? true : null,
@@ -1449,7 +1525,7 @@ function usageDialog(u) {
 const READY_MARK = { ok: ["ok", "Ready"], fail: ["error", "Needs attention"], warn: ["warning", "Worth a look"],
   wait: ["info", "Not checked yet"] };
 
-function readinessFix(row, rerun) {
+function readinessFix(row, rerun, cls = null) {
   const fixes = {
     sign_in: ["Sign in", async () => { if (await signIn()) render(); }],
     retry: ["Check again", rerun],
@@ -1458,7 +1534,7 @@ function readinessFix(row, rerun) {
     settings: ["Open Settings", () => go("settings")],
   };
   const fix = fixes[row.fix];
-  return fix ? btn(fix[0], null, fix[1], row.status === "fail" ? "tool primary small" : "tool outline small") : null;
+  return fix ? btn(fix[0], null, fix[1], cls || (row.status === "fail" ? "tool primary small" : "tool outline small")) : null;
 }
 
 function readinessRow(row, rerun, extra = null) {
@@ -1533,9 +1609,17 @@ function readinessShown() {
   try { return localStorage.getItem("fd.ready.hidden") !== "1"; } catch { return true; }
 }
 
+// The status strip's one More menu (WR-548): the strip's own actions first, then the page's (more).
+function stripMore(own, more = []) {
+  const items = [...own, ...more];
+  return items.length ? btn("More", "chevronDown", (e) => showMenu(e.currentTarget, items), "tool outline small",
+    { "aria-haspopup": "menu", "aria-expanded": "false", "data-menu-key": "home-strip-more" }) : null;
+}
+
 // Home's status strip (Home simplicity mockup): one line with the sign-in state and each check's
-// mark, then tail (Updated, Refresh, Learn more). Show checks opens the full list below it.
-function readinessCard({ tail = [] } = {}) {
+// mark, then tail (Updated) and one More menu (Show checks, Check again, then more: Refresh and the
+// guide). Show checks opens the full list below it.
+function readinessCard({ tail = [], more = [] } = {}) {
   if (!readinessShown()) return null;
   const box = h("section", { class: "card pad ready home-strip", "aria-labelledby": "ready-title" });
   let open = null;  // null: open only while a check needs attention or is worth a look; a press of Show or Hide checks decides after that
@@ -1550,8 +1634,8 @@ function readinessCard({ tail = [] } = {}) {
     const good = all.filter((r) => r.status === "ok").length;
     if (rows.every((r) => r.status === "ok") && writeRow?.status === "ok") {
       box.replaceChildren(h("div", { class: "row wrap" }, icon("ok", 18), h("b", { id: "ready-title" }, "Ready to work."),
-        h("span", { class: "muted-text small" }, `Checked ${checkedAt}`), btn("Check again", null, run, "tool link small"),
-        btn("Test again", null, retest, "tool link small"), h("span", { class: "grow" }), ...tail));
+        h("span", { class: "muted-text small" }, `Checked ${checkedAt}`), h("span", { class: "grow" }), ...tail,
+        stripMore([{ label: "Check again", action: run }, { label: "Test a write again", action: retest }], more)));
       return;
     }
     const capacityOk = rows.find((r) => r.key === "capacity")?.status === "ok";
@@ -1564,7 +1648,7 @@ function readinessCard({ tail = [] } = {}) {
     // (The line under the strip already says notebooks run on this PC either way.)
     const signedOut = rows.find((r) => r.fix === "sign_in" && r.status !== "ok");
     const lead = signedOut
-      ? [icon("warning", 18), h("b", { id: "ready-title" }, "Not signed in."), readinessFix(signedOut, run)]
+      ? [icon("warning", 18), h("b", { id: "ready-title" }, "Not signed in."), readinessFix(signedOut, run, "tool outline small")]
       : [h("b", { id: "ready-title" }, "Ready to work"), h("span", { class: "muted-text small" }, `${good} of ${rows.length + 1} ready`)];
     const chips = [...rows, write].filter((r) => r !== signedOut).map((r) => {
       const [mark, label] = READY_MARK[r.status] || READY_MARK.wait;
@@ -1572,10 +1656,9 @@ function readinessCard({ tail = [] } = {}) {
         h("span", { class: "ready-mark", role: "img", "aria-label": label }, icon(mark, 14)), r.title);
     });
     const shown = open ?? all.some((r) => (r.status === "fail" || r.status === "warn") && r !== signedOut);
-    const toggle = btn(shown ? "Hide checks" : "Show checks", null, () => { open = !shown; draw(lastRows, checkedAt); },
-      "tool link small", { "aria-expanded": String(shown) });
-    const line = h("div", { class: "row wrap ready-line" }, ...lead, h("span", { class: "ready-chips row wrap" }, ...chips), toggle,
-      h("span", { class: "grow" }), ...tail);
+    const toggle = { label: shown ? "Hide checks" : "Show checks", action: () => { open = !shown; draw(lastRows, checkedAt); } };
+    const line = h("div", { class: "row wrap ready-line" }, ...lead, h("span", { class: "ready-chips row wrap" }, ...chips),
+      h("span", { class: "grow" }), ...tail, stripMore([toggle], more));
     if (!shown) { box.replaceChildren(line); return; }
     const tools = h("div", { class: "row" }, h("span", { class: "grow" }), btn("Check again", null, run, "tool outline small"),
       btn("Hide", null, () => { try { localStorage.setItem("fd.ready.hidden", "1"); } catch { /* */ } box.remove(); }, "tool link small"));
@@ -1590,7 +1673,7 @@ function readinessCard({ tail = [] } = {}) {
   };
   async function run() {
     box.replaceChildren(h("div", { class: "row wrap ready-line" }, h("b", { id: "ready-title" }, "Ready to work"),
-      h("span", { class: "muted-text small" }, "Checking..."), h("span", { class: "grow" }), ...tail));
+      h("span", { class: "muted-text small" }, "Checking..."), h("span", { class: "grow" }), ...tail, stripMore([], more)));
     const rows = await attempt(() => rpc("readiness_check"), "Ready to work");
     if (rows) draw(rows, timeText(new Date()));
   }
@@ -1606,44 +1689,65 @@ function markDone(step) {
 
 // The main starting points, one small tile each, in a card that folds to its header line and
 // remembers that (fd.fold.home.getstarted). Someone who hid the old Get started card starts folded.
-// Tiles tick once tried: a notebook, a lakehouse opened, a metadata project; the rest never tick.
-// Returns { el, first, mark(project, notebookCount) } so Home ticks them once it has read those.
-// It stays open, above Recent notebooks, until this PC has a notebook; from then on it starts folded
-// to one line below the list (first: false), and anyone can open it again (Home simplicity mockup).
+// Three tiles show (WR-548): the hero's New notebook covers running a notebook, and More starting
+// points opens the rest in place (not rendered until then). Tiles tick once tried: a lakehouse opened,
+// a metadata project. Returns { el, first, mark(project, notebookCount) } so Home ticks them once it
+// has read those. It stays open, above Recent notebooks, until this PC has a notebook (fd.done.notebook);
+// from then on it starts folded to one line below the list (first: false), and anyone can open it again.
 function gettingStarted() {
   let hidden = false;
   try { hidden = localStorage.getItem("fd.getstarted.hidden") === "1"; } catch { /* shown */ }
   const done = (step) => { try { return localStorage.getItem(`fd.done.${step}`) === "1"; } catch { return false; } };
   const first = !done("notebook");
   const points = [
-    ["notebook", "notebook", "Run a notebook on this PC", "Python and Spark-style code on your own processor.", "New notebook", () => newNotebook()],
     ["import", "arrowUpload", "Bring your notebooks", "Import from Fabric or Databricks and run them here.", "Import", () => nbfImportDialog()],
     ["lakehouse", "onelake", "Explore OneLake", "Browse lakehouse tables and files, or query them with SQL.", "OneLake catalog", () => go("onelake")],
-    ["project", "metadata", "Build medallion tables", "Describe bronze, silver and gold once, and KratosForge builds and runs them.", "Data mesh", () => go("metadata"),
-      ["New lakehouse", () => newLakehouse()]],
+    ["project", "metadata", "Build medallion tables", "Make a lakehouse for each layer, then describe bronze, silver and gold in Data mesh.", "New lakehouse", () => newLakehouse()],
+  ];
+  const others = [
+    ["mesh", "metadata", "Data mesh", "Describe bronze, silver and gold once, and KratosForge builds and runs them.", "Data mesh", () => go("metadata")],
     ["optimize", "gauge", "Spend less Fabric capacity", "See what uses capacity and what could run on this PC.", "Optimize", () => go("optimize")],
     ["platform", "building", "Set up the platform", "For admins: workspaces, environments, access and governance.", "Platform", () => go("platform")],
   ];
   const tiles = new Map();
-  const grid = h("div", { class: "gs-grid" }, points.map(([key, ic, title, text, verb, run, also]) => {
-    const tile = h("div", { class: `gs-tile${key === "lakehouse" && done("lakehouse") ? " done" : ""}` },
+  const tile = ([key, ic, title, text, verb, run, also]) => {
+    const el = h("div", { class: `gs-tile${key === "lakehouse" && done("lakehouse") ? " done" : ""}` },
       h("div", { class: "row gs-title" }, icon(ic, 16), h("b", { class: "grow" }, title), h("span", { class: "gs-tick", title: "Tried" }, icon("ok", 14))),
       h("div", { class: "muted-text small" }, text),
       h("div", { class: "row gs-acts" }, btn(verb, null, run, "tool link small"), also ? btn(also[0], null, also[1], "tool link small") : null));
-    tiles.set(key, tile);
-    return tile;
-  }));
+    tiles.set(key, el);
+    return el;
+  };
+  // Until this PC has opened a lakehouse, Fabric comes first: a notebook writes no table without one
+  // (WR-1181). Picking one signs in first when needed; Home's status strip is the one Sign in button.
+  // Pick a lakehouse also opens OneLake, so its row stands in for the Explore OneLake tile until then,
+  // which moves under More starting points (Home keeps 10 controls above the fold, WR-548).
+  const fabricFirst = !done("lakehouse");
+  const shown = fabricFirst ? points.filter(([key]) => key !== "lakehouse") : points;
+  if (fabricFirst) others.unshift(points.find(([key]) => key === "lakehouse"));
+  const grid = h("div", { class: "gs-grid" }, shown.map(tile));
+  const connect = !fabricFirst ? null : h("div", { class: "row wrap gs-connect" },
+    h("div", { class: "grow" }, h("b", {}, "Connect to Fabric to write tables"),
+      h("div", { class: "muted-text small" },
+        "Pick a lakehouse with your work account and notebooks write Delta tables straight to OneLake. Code runs on this PC either way.")),
+    btn("Pick a lakehouse", "onelake", async () => { if (await ensureSignedIn()) go("onelake"); }, "tool primary small"));
   const learn = PREVIEW_FEATURES.academy && previewShown()
     ? btn("New to SQL or data work? Try the lessons in Academy", "beaker", () => { if (typeof academyPage === "object") academyPage.open = null; go("academy"); }, "tool link small") : null;
+  // The other starting points: hidden (so not counted or tabbed to) until More starting points opens them.
+  const rest = h("div", { class: "gs-more", id: "gs-more", hidden: true }, h("div", { class: "gs-grid" }, others.map(tile)),
+    h("div", { class: "row wrap gs-foot" }, learn, learnMore("get-started", "Read the user guide")));
+  const toggle = btn("More starting points…", null, () => {
+    rest.hidden = !rest.hidden;
+    toggle.setAttribute("aria-expanded", String(!rest.hidden));
+    toggle.lastChild.textContent = rest.hidden ? "More starting points…" : "Fewer starting points";
+  }, "tool link small gs-more-toggle", { "aria-expanded": "false", "aria-controls": "gs-more" });
   const el = foldable("home.getstarted",
     h("span", { class: "row gs-head" }, h("h2", {}, "Getting started with KratosForge"),
       h("span", { class: "muted-text small gs-again" }, "Open it again any time.")),
-    h("div", { class: "gs-body" }, grid,
-      h("div", { class: "row wrap gs-foot" }, learn, learnMore("get-started", "Read the user guide"))),
+    h("div", { class: "gs-body" }, connect, grid, h("div", { class: "row wrap gs-foot" }, toggle), rest),
     { cls: "card pad get-started", start: hidden || !first });
   const mark = (project, notebookCount) => {
     if (notebookCount > 0) markDone("notebook");  // the next Home folds this card below the list
-    tiles.get("notebook").classList.toggle("done", notebookCount > 0);
     tiles.get("project").classList.toggle("done", !!project?.path);
   };
   return { el, first, mark };

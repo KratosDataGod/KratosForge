@@ -12,7 +12,8 @@ include the relevant tests and user documentation.
   permission scopes, localhost API access, update provenance, signing, and
   installer behavior. New scopes must be documented in docs/permissions.md.
 - Check the behavior users actually receive: engine packaging must include
-  required modules, untested Fabric integrations must retain Preview labeling,
+  required modules, untested Fabric integrations must stay in PREVIEW_FEATURES
+  and the docs' not-yet-tried list,
   and workflows must preserve deployment isolation and channel behavior.
 
 ## Review routing

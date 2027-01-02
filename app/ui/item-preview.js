@@ -140,6 +140,7 @@ async function drawPreview(panel) {
   }
   const d = result.data;
   if (t.kind === "item") return drawNotebookPreview(panel, body, d);
+  if (d.kind === "kept_in_fabric") return drawKeptPreview(body, t, d);
   if (d.kind === "other") { body.replaceChildren(h("p", { class: "muted-text" }, "This kind of file can't be previewed. Data files (CSV, Parquet, JSON) and text files can.")); return; }
   if (d.kind === "too_big") { body.replaceChildren(h("p", { class: "muted-text" }, `This file is ${sizeText(d.size)}, too big to download for a preview.`)); return; }
   if (d.kind === "text") {
@@ -147,6 +148,24 @@ async function drawPreview(panel) {
     return;
   }
   drawRowsPreview(panel, body, d);
+}
+
+// A table whose workspace is kept in Fabric by policy (keep_in_fabric.py): its columns, where this PC already
+// knows them, beside a panel that says why the rows aren't shown, with the way to see them in Fabric.
+function drawKeptPreview(body, t, d) {
+  const columns = d.columns || [];
+  const schema = columns.length ? h("div", { class: "kept-schema" },
+    h("table", { class: "list preview-grid" },
+      h("thead", {}, h("tr", {}, h("th", {}, "Column"), h("th", {}, "Type"))),
+      h("tbody", {}, columns.map((c) => h("tr", {}, h("td", {}, c.name), h("td", { class: "muted-text" }, c.type)))))) : null;
+  const why = d.unreadable
+    ? "Your organization's \"Keep in Fabric\" setting couldn't be read, so no table's rows are shown on this PC until IT fixes it."
+    : `Rows from ${t.ref.workspace_name || "this workspace"} aren't shown on this PC. Open the table in Fabric to see them.`;
+  const panel = h("div", { class: "kept-empty" }, icon(d.unreadable ? "warning" : "lock", 28),
+    h("b", {}, d.unreadable ? "Couldn't read your organization's setting" : "Kept in Fabric by your organization"),
+    h("span", {}, why),
+    btn("Open in Fabric", "open", () => openInFabric(fabricItemLink({ type: "Lakehouse", workspace_id: t.ref.workspace_id, item_id: t.ref.lakehouse_id })), "tool small outline"));
+  body.replaceChildren(h("div", { class: `kept-preview${schema ? "" : " no-schema"}` }, schema, panel));
 }
 
 function drawRowsPreview(panel, body, d) {

@@ -1578,7 +1578,7 @@ class Kernel:
 
         It reads lakehouse tables and the session's temp views; CREATE TABLE AS and INSERT INTO
         write lakehouse tables, and MERGE INTO, UPDATE and DELETE change one (Preview). A change to
-        another lakehouse, or with Preview features off, runs in Fabric. A query's result stays in
+        another lakehouse, or turned off by the organization's policy, runs in Fabric. A query's result stays in
         ``_sqldf`` as a spark DataFrame, as in Databricks, so the next Python cell can use it."""
         if _SQL_IN_PLACE.search(query) and not _change_runs_here(query):
             text = ("This cell changes tables, so it runs in Fabric once the notebook is published. "
@@ -1728,7 +1728,7 @@ class Kernel:
             raise ValueError("%sql needs a query after it, like: df = %sql SELECT * FROM sales")
         if _SQL_IN_PLACE.search(query) and not _change_runs_here(query):
             raise ValueError("This MERGE, UPDATE or DELETE runs in Fabric only: on this PC they change tables of the "
-                             "attached lakehouse, with Preview features on. "
+                             "attached lakehouse, unless your organization's policy turns that off. "
                              "Put the statement in a %%sql cell; it runs once the notebook is published.")
         from . import spark_local
         return spark_local.session().sql(query)
@@ -2869,7 +2869,30 @@ def _cell_metadata(meta: dict[str, Any]) -> dict[str, Any]:
     breakpoints = breakpoints_meta(meta.get("breakpoints"))
     if breakpoints:  # the debugger's breakpoints (debugger.py), kept with the cell
         md.setdefault("fabric_desktop", {})["breakpoints"] = breakpoints
+    depends_on = depends_on_meta(meta.get("depends_on"))
+    if depends_on:  # the cells above it that it is declared to depend on ("Depends on…", deps.js)
+        md.setdefault("fabric_desktop", {})["depends_on"] = depends_on
     return md
+
+
+MAX_DEPENDS_ON = 200
+
+
+def depends_on_meta(value: Any) -> list[str]:
+    """A cell's declared dependencies: cell ids, each once, in the order given, at most MAX_DEPENDS_ON.
+    Anything else (a file another tool edited by hand) is dropped rather than refused, so the notebook
+    still opens; an id no cell has is kept and ignored by the dependency graph."""
+    if not isinstance(value, list):
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for v in value:
+        if isinstance(v, str) and v not in seen and _CELL_ID.fullmatch(v):
+            seen.add(v)
+            out.append(v)
+            if len(out) == MAX_DEPENDS_ON:
+                break
+    return out
 
 
 def breakpoints_meta(value: Any) -> list[int]:
@@ -2942,6 +2965,9 @@ def _cell_meta(md: Any) -> dict[str, Any]:
     breakpoints = breakpoints_meta(own.get("breakpoints"))
     if breakpoints:
         meta["breakpoints"] = breakpoints
+    depends_on = depends_on_meta(own.get("depends_on"))
+    if depends_on:
+        meta["depends_on"] = depends_on
     return meta
 
 
@@ -3256,7 +3282,7 @@ def to_ipynb(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None,
     if compute != "default":
         metadata["fabric_desktop"] = {"compute": compute}
     if workspace and workspace.get("workspace_id"):
-        # Where Publish to OneLake (and Fabric runs and schedules) put this notebook.
+        # Where Publish to Fabric (and Fabric runs and schedules) put this notebook.
         metadata.setdefault("fabric_desktop", {})["workspace"] = {
             "workspace_id": workspace["workspace_id"], "workspace_name": workspace.get("workspace_name", "")}
     if lakehouse:
@@ -3659,7 +3685,7 @@ class NotebookShelf(NotebookStore):
         except (OSError, ValueError) as e:
             dest.unlink(missing_ok=True)
             raise OSError(f"Couldn't copy {name}'s resources to {where} ({e}). The notebook is still where it was.") from None
-        src.unlink()
+        jsonfile.unlink(src, missing_ok=False)
         result: dict[str, Any] = {"name": name, "place": self.place_of(name), "moved": True}
         try:
             notebook_resources.remove_folder(res_src)
@@ -3679,10 +3705,10 @@ def _rename_with_resources(src: Path, dest: Path, new_name: str) -> dict[str, An
     try:
         moved = notebook_resources.rename_folder(res_src, res_dest)
         try:
-            src.rename(dest)
+            jsonfile.rename(src, dest)  # waits out a virus scanner still reading the last autosave
         except OSError:
             if moved:
-                res_dest.rename(res_src)
+                jsonfile.rename(res_dest, res_src)
             raise
     except (OSError, ValueError):
         if made:

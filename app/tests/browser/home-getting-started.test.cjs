@@ -1,5 +1,6 @@
-// Getting started with KratosForge on Home: the main starting points in a card that folds to one
-// line and remembers it, ticking what was tried (see harness.cjs for how to run it).
+// Getting started with KratosForge on Home: three starting points in a card that folds to one line and
+// remembers it, ticking what was tried, and More starting points for the rest (WR-548). See harness.cjs
+// for how to run it.
 const { test, after } = require("node:test");
 const assert = require("node:assert");
 const { playwright, openApp } = require("./harness.cjs");
@@ -15,13 +16,20 @@ async function home(storage = {}, notebooks = []) {
   return app.page;
 }
 
-const titles = (p) => p.$$eval(".get-started .gs-tile b", (els) => els.map((e) => e.textContent));
 
-test("shows the six starting points, open the first time", { skip }, async () => {
+const shownTitles = (p) => p.$$eval(".get-started .gs-tile b", (els) => els.filter((e) => e.offsetParent).map((e) => e.textContent));
+
+test("shows Pick a lakehouse and two starting points, open the first time, and the rest aren't drawn", { skip }, async () => {
   const p = await home();
   assert.match(await p.textContent(".get-started .fold-toggle"), /Getting started with KratosForge/);
-  assert.deepStrictEqual(await titles(p), ["Run a notebook on this PC", "Bring your notebooks", "Explore OneLake",
-    "Build medallion tables", "Spend less Fabric capacity", "Set up the platform"]);
+  // Until a lakehouse is opened, Pick a lakehouse stands in for the Explore OneLake tile (WR-1181).
+  assert.ok(await p.isVisible('.get-started .gs-connect button:has-text("Pick a lakehouse")'));
+  assert.deepStrictEqual(await shownTitles(p), ["Bring your notebooks", "Build medallion tables"]);
+  assert.strictEqual(await p.getAttribute(".get-started .gs-more-toggle", "aria-expanded"), "false");
+  assert.ok(await p.$eval("#gs-more", (e) => e.hidden));
+  for (const label of ["Data mesh", "Optimize", "Platform", "Read the user guide"]) {
+    assert.ok(!(await p.isVisible(`.get-started :text-is("${label}")`)), label);
+  }
   assert.ok(await p.isVisible(".get-started .gs-grid"));
   assert.strictEqual(await p.locator(".get-started .gs-tile.done").count(), 0);
   assert.deepStrictEqual(app.errors, []);
@@ -46,18 +54,38 @@ test("someone who hid the old Get started card sees it folded, not gone", { skip
   assert.ok(!(await p.isVisible(".get-started .gs-grid")));
 });
 
-test("ticks a notebook and an opened lakehouse, and each tile opens its place", { skip }, async () => {
+test("More starting points opens the rest in place, and Fewer starting points hides them again", { skip }, async () => {
+  const p = await home();
+  await p.click(".get-started .gs-more-toggle");
+  assert.strictEqual(await p.getAttribute(".get-started .gs-more-toggle", "aria-expanded"), "true");
+  assert.match(await p.textContent(".get-started .gs-more-toggle"), /Fewer starting points/);
+  assert.deepStrictEqual(await shownTitles(p), ["Bring your notebooks", "Build medallion tables",
+    "Explore OneLake", "Data mesh", "Spend less Fabric capacity", "Set up the platform"]);
+  assert.ok(await p.isVisible('.get-started a:has-text("Read the user guide")'));
+  await p.click('.get-started button:text-is("Data mesh")');
+  await p.waitForFunction(() => state.view === "metadata");
+  const again = await home();
+  await again.click(".get-started .gs-more-toggle");
+  await again.click(".get-started .gs-more-toggle");
+  assert.ok(await again.$eval("#gs-more", (e) => e.hidden));
+  assert.match(await again.textContent(".get-started .gs-more-toggle"), /More starting points…/);
+});
+
+test("ticks an opened lakehouse, and each tile opens its place", { skip }, async () => {
   const p = await home({ "fd.done.lakehouse": "1" }, [{ name: "Orders", modified: 1760000000 }]);
-  await p.waitForSelector(".get-started .gs-tile.done >> nth=1");
+  await p.waitForSelector(".get-started .gs-tile.done");
   const done = await p.$$eval(".get-started .gs-tile.done b", (els) => els.map((e) => e.textContent));
-  assert.deepStrictEqual(done, ["Run a notebook on this PC", "Explore OneLake"]);
+  assert.deepStrictEqual(done, ["Explore OneLake"]);
+  // With a lakehouse opened, the tile is back among the three and Pick a lakehouse is gone.
+  assert.deepStrictEqual(await shownTitles(p), ["Bring your notebooks", "Explore OneLake", "Build medallion tables"]);
+  assert.strictEqual(await p.locator(".get-started .gs-connect").count(), 0);
   await p.click('.get-started .gs-tile:has-text("Explore OneLake") button');
   await p.waitForFunction(() => state.view === "onelake");
 });
 
-test("a notebook with no modified time still ticks, with no errors", { skip }, async () => {
-  const p = await home({}, [{ name: "Transform orders" }]);
-  await p.waitForSelector('.get-started .gs-tile.done:has-text("Run a notebook on this PC")');
+test("a notebook with no modified time still counts toward folding, with no errors", { skip }, async () => {
+  await home({}, [{ name: "Transform orders" }]);
+  await app.page.waitForFunction(() => localStorage.getItem("fd.done.notebook") === "1");
   assert.deepStrictEqual(app.errors, []);
 });
 
@@ -78,8 +106,20 @@ test("once this PC has a notebook, the next Home folds it below Recent notebooks
   assert.ok(below, "Getting started comes after Recent notebooks");
 });
 
-test("the lessons link opens Academy", { skip }, async () => {
+test("the lessons link opens Academy from More starting points", { skip }, async () => {
   const p = await home();
+  await p.click(".get-started .gs-more-toggle");
   await p.click('.get-started button:has-text("Try the lessons in Academy")');
   await p.waitForFunction(() => state.view === "academy");
+});
+
+test("with no notebooks, Recent notebooks is a plain title with nothing to fold", { skip }, async () => {
+  const p = await home();
+  const recent = p.locator("section.foldable", { has: p.locator('h2:text-is("Recent notebooks")') });
+  await p.waitForFunction(() => ![...document.querySelectorAll(".fold-toggle")].some((b) => b.textContent.includes("Recent notebooks")));
+  assert.strictEqual(await recent.locator(".fold-toggle").count(), 0);
+  assert.ok(!(await recent.getAttribute("class")).includes("folded"));
+  const again = await home({}, [{ name: "Orders", modified: 1760000000 }]);
+  await again.waitForSelector(".home-notebooks, .home-list, table", { timeout: 20000 }).catch(() => {});
+  assert.strictEqual(await again.locator('.fold-toggle:has(h2:text-is("Recent notebooks"))').count(), 1);
 });

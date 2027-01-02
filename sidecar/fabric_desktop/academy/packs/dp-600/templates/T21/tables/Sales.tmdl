@@ -1,0 +1,142 @@
+/// Sales fact: one row per order line in Jan and Feb 2026. Each month sums to 500, so the year sums to 1,000.
+table Sales
+	lineageTag: 21bb2121-1c2d-4e3f-8a4b-000000000020
+
+	measure 'Sales Amount' = SUM(Sales[Amount])
+		formatString: #,##0.00
+		lineageTag: 21bb2121-1c2d-4e3f-8a4b-000000000021
+
+	/// The product's share of the sales of all selected products.
+	measure 'Sales Share' =
+			DIVIDE(
+			    [Sales Amount],
+			    CALCULATE([Sales Amount], ALLSELECTED(Product[Product]))
+			)
+		formatString: 0.0%
+		displayFolder: Pareto
+		lineageTag: 21bb2121-1c2d-4e3f-8a4b-000000000022
+
+	/// Running share in sales order, largest first. A product adds up every selected product that sold as much or more. So tied products include each other and get the same share.
+	measure 'Cumulative Share' =
+			VAR CurrentSales = [Sales Amount]
+			VAR SelectedProducts = ALLSELECTED(Product[Product])
+			VAR TotalSales = CALCULATE([Sales Amount], SelectedProducts)
+			VAR CumulativeSales =
+			    SUMX(
+			        FILTER(SelectedProducts, [Sales Amount] >= CurrentSales),
+			        [Sales Amount]
+			    )
+			RETURN
+			    IF(
+			        ISINSCOPE(Product[Product]) && NOT ISBLANK(CurrentSales),
+			        DIVIDE(CumulativeSales, TotalSales)
+			    )
+		formatString: 0.0%
+		displayFolder: Pareto
+		lineageTag: 21bb2121-1c2d-4e3f-8a4b-000000000023
+
+	/// Running share with the WINDOW function. ORDERBY sorts by sales, largest first, then by product name. So a tie is broken by name and the tied products get different shares.
+	measure 'Cumulative Share (WINDOW)' =
+			VAR CurrentSales = [Sales Amount]
+			VAR TotalSales =
+			    CALCULATE([Sales Amount], ALLSELECTED(Product[Product]))
+			VAR CumulativeSales =
+			    SUMX(
+			        WINDOW(
+			            1, ABS,
+			            0, REL,
+			            ALLSELECTED(Product[Product]),
+			            ORDERBY([Sales Amount], DESC, Product[Product], ASC)
+			        ),
+			        [Sales Amount]
+			    )
+			RETURN
+			    IF(
+			        ISINSCOPE(Product[Product]) && NOT ISBLANK(CurrentSales),
+			        DIVIDE(CumulativeSales, TotalSales)
+			    )
+		formatString: 0.0%
+		displayFolder: Pareto
+		lineageTag: 21bb2121-1c2d-4e3f-8a4b-000000000024
+
+	/// A up to 80 percent of cumulative share, B up to 95 percent, C for the rest. Based on Cumulative Share, so tied products share a class.
+	measure 'ABC Class' =
+			VAR Share = [Cumulative Share]
+			RETURN
+			    SWITCH(
+			        TRUE(),
+			        ISBLANK(Share), BLANK(),
+			        Share <= 0.80, "A",
+			        Share <= 0.95, "B",
+			        "C"
+			    )
+		displayFolder: Pareto
+		lineageTag: 21bb2121-1c2d-4e3f-8a4b-000000000025
+
+	/// How many selected products are in class A. Works at any grain, including the total. The share logic is inlined so it doesn't depend on ISINSCOPE inside an iterator.
+	measure 'Class A Products' =
+			VAR SelectedProducts = ALLSELECTED(Product[Product])
+			VAR TotalSales = CALCULATE([Sales Amount], SelectedProducts)
+			VAR WithSales =
+			    ADDCOLUMNS(SelectedProducts, "@Sales", [Sales Amount])
+			VAR WithShare =
+			    ADDCOLUMNS(
+			        WithSales,
+			        "@Share",
+			            VAR ThisSales = [@Sales]
+			            RETURN
+			                DIVIDE(
+			                    SUMX(FILTER(WithSales, [@Sales] >= ThisSales), [@Sales]),
+			                    TotalSales
+			                )
+			    )
+			RETURN
+			    COUNTROWS(
+			        FILTER(WithShare, NOT ISBLANK([@Sales]) && [@Share] <= 0.80)
+			    ) + 0
+		formatString: 0
+		displayFolder: Pareto
+		lineageTag: 21bb2121-1c2d-4e3f-8a4b-000000000026
+
+	column SalesLine
+		dataType: string
+		summarizeBy: none
+		sourceColumn: SalesLine
+		lineageTag: 21bb2121-1c2d-4e3f-8a4b-000000000027
+
+	column OrderDate
+		dataType: dateTime
+		isHidden
+		summarizeBy: none
+		sourceColumn: OrderDate
+		lineageTag: 21bb2121-1c2d-4e3f-8a4b-000000000028
+
+	column ProductKey
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: ProductKey
+		lineageTag: 21bb2121-1c2d-4e3f-8a4b-000000000029
+
+	column Amount
+		dataType: decimal
+		isHidden
+		summarizeBy: none
+		sourceColumn: Amount
+		lineageTag: 21bb2121-1c2d-4e3f-8a4b-00000000002a
+
+	partition Sales = m
+		mode: import
+		source =
+				#table(type table [SalesLine = text, OrderDate = date, ProductKey = Int64.Type, Amount = Currency.Type],
+				    {{"SL-01", #date(2026, 1, 6), 1, 250},
+				     {"SL-02", #date(2026, 1, 13), 2, 100},
+				     {"SL-03", #date(2026, 1, 20), 4, 100},
+				     {"SL-04", #date(2026, 1, 27), 3, 50},
+				     {"SL-05", #date(2026, 2, 3), 1, 150},
+				     {"SL-06", #date(2026, 2, 6), 2, 150},
+				     {"SL-07", #date(2026, 2, 10), 3, 100},
+				     {"SL-08", #date(2026, 2, 13), 5, 40},
+				     {"SL-09", #date(2026, 2, 17), 6, 40},
+				     {"SL-10", #date(2026, 2, 20), 7, 15},
+				     {"SL-11", #date(2026, 2, 24), 8, 5}})

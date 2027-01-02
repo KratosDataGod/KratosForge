@@ -1,0 +1,66 @@
+/// Sales fact in US dollars: one row per order, by date.
+table Sales
+	lineageTag: 0f17aa10-1c2d-4e3f-8a4b-000000000020
+
+	measure 'Sales USD' = SUM(Sales[Amount])
+		formatString: $#,0.00
+		displayFolder: Currency conversion
+		lineageTag: 0f17aa10-1c2d-4e3f-8a4b-000000000021
+
+	/// Converts each day's sales at that day's rate, then sums. With no currency or several selected, it shows US dollars.
+	measure 'Converted Sales' =
+			VAR OneCurrency = HASONEVALUE(Currency[Code])
+			RETURN
+			    IF(
+			        OneCurrency,
+			        SUMX(VALUES('Date'[Date]), [Sales USD] * [Daily Rate]),
+			        [Sales USD]
+			    )
+		displayFolder: Currency conversion
+		lineageTag: 0f17aa10-1c2d-4e3f-8a4b-000000000022
+
+		formatStringDefinition = SELECTEDVALUE(Currency[Format], "$#,0.00")
+
+	/// The shortcut to avoid. Total sales times the average rate over every day in context. It drifts from Converted Sales above the day level.
+	measure 'Converted Sales (Average Rate)' =
+			VAR OneCurrency = HASONEVALUE(Currency[Code])
+			RETURN
+			    IF(
+			        OneCurrency,
+			        [Sales USD] * AVERAGE('Exchange Rate'[Rate]),
+			        [Sales USD]
+			    )
+		displayFolder: Currency conversion
+		lineageTag: 0f17aa10-1c2d-4e3f-8a4b-000000000023
+
+		formatStringDefinition = SELECTEDVALUE(Currency[Format], "$#,0.00")
+
+	/// How far the shortcut is off.
+	measure 'Conversion Gap' = [Converted Sales] - [Converted Sales (Average Rate)]
+		displayFolder: Currency conversion
+		lineageTag: 0f17aa10-1c2d-4e3f-8a4b-000000000024
+
+		formatStringDefinition = SELECTEDVALUE(Currency[Format], "$#,0.00")
+
+	column OrderDate
+		dataType: dateTime
+		isHidden
+		summarizeBy: none
+		sourceColumn: OrderDate
+		lineageTag: 0f17aa10-1c2d-4e3f-8a4b-000000000025
+
+	column Amount
+		dataType: decimal
+		isHidden
+		summarizeBy: none
+		sourceColumn: Amount
+		lineageTag: 0f17aa10-1c2d-4e3f-8a4b-000000000026
+
+	partition Sales = m
+		mode: import
+		source =
+				#table(type table [OrderDate = date, Amount = Currency.Type],
+				    {{#date(2026, 1, 5), 1000},
+				     {#date(2026, 1, 20), 3000},
+				     {#date(2026, 2, 10), 2000},
+				     {#date(2026, 3, 25), 500}})

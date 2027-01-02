@@ -29,6 +29,23 @@ QUIET_SIGN_IN = {"serve", "mcp", "integrations", "agent", "run-schedule", "run-n
 _identity_said = False
 
 
+def _unattended(args: argparse.Namespace) -> bool:
+    """--yes with no terminal to answer in (a CI runner, a remote session): nobody is there to finish a sign-in
+    window, and Windows sign-in waits for its window with no limit. Such a run opens none: a token it can't get
+    without one fails its step at once and says to sign in first."""
+    stdin = sys.stdin
+    return bool(getattr(args, "yes", False)) and not (stdin is not None and not stdin.closed and stdin.isatty())
+
+
+def _sign_in_options(args: argparse.Namespace, tenant: str | None) -> dict[str, Any]:
+    """The Authenticator's options for a tenant command: the organization picked in Settings, and no windows
+    for an unattended run."""
+    options: dict[str, Any] = {"tenant": tenant} if tenant else {}
+    if _unattended(args):
+        options["interactive"] = False
+    return options
+
+
 def _say_identity(credential: Any) -> None:
     """Before a command's first Fabric call, one line on stderr naming the account and tenant it uses.
     Windows sign-in can sign in with no window at all, even with an empty data folder."""
@@ -286,7 +303,40 @@ def main(argv: list[str] | None = None) -> None:
                                            "and keep it on this PC; --out also writes it there")
     p.add_argument("--out", help="also write the package to this file, such as one a CI job reads with --package")
     p.add_argument("--project", help="the metadata project's folder (default: the project open in the app)")
-    nb = sub.add_parser("nb", help="notebooks: check an .ipynb file on this PC (nothing runs)")
+    ci = sub.add_parser("ci", help="a team's CI pipeline: run a project's checks and a deploy plan from files "
+                                   "(nothing signs in or calls Fabric)")
+    ci_sub = ci.add_subparsers(dest="ci_command", required=True)
+    p = ci_sub.add_parser("check", help="run the save gate, the project's tests, governance and a deploy plan; "
+                                        "exit 0 passed, 1 a check failed, 2 couldn't check")
+    p.add_argument("--project", help="a metadata project's folder: runs its save gate and its tests/test_*.py")
+    p.add_argument("--package", help="a policy package file: also runs governance check against it")
+    p.add_argument("--expect-sha256", metavar="HASH",
+                   help="refuse the package unless its SHA-256 is this (default: KRATOSFORGE_POLICY_PACKAGE_SHA256)")
+    p.add_argument("--require-pin", action="store_true",
+                   help="run governance and refuse it when no SHA-256 is given, so a missing CI variable can't pass")
+    p.add_argument("--max-age", type=float, metavar="DAYS", help="refuse a package taken more than this many days ago")
+    p.add_argument("--deploy-env", metavar="ENV",
+                   help="also plan a deploy: apply parameter.yml for this environment (as TEST) to the Fabric Git folder")
+    p.add_argument("--repo", default=".", help="with --deploy-env: the repository's folder (default: this folder)")
+    p.add_argument("--deploy-folder", default="", metavar="PATH",
+                   help="with --deploy-env: the items' folder inside the repository (default: its root)")
+    p.add_argument("--workspace-id", default="", metavar="GUID",
+                   help="with --deploy-env: the target workspace's id, for $workspace.$id and the other-workspace check "
+                        "(a pipeline variable; Fabric is read only with --compare-workspace)")
+    p.add_argument("--workspace-name", default="", metavar="NAME", help="with --deploy-env: for $workspace.$name")
+    p.add_argument("--compare-workspace", choices=("items", "definitions"), default="",
+                   help="with --deploy-env and --workspace-id: also compare the plan with the workspace, signed in as "
+                        "the pipeline's own identity through the Azure CLI it signed in (azure/login or AzureCLI@2). "
+                        "items: list its items (Viewer role); definitions: also read each matching item's definition "
+                        "(Contributor role). Only reads are sent; no token is written")
+    p.add_argument("--part", choices=("all", "policy", "code"), default="all",
+                   help="policy: governance and the deploy plan, importing none of the project's Python; code: the "
+                        "save gate and tests, which import it, in a child process. Run each in its own required job "
+                        "(default: both, in that order)")
+    p.add_argument("--report", metavar="FILE", help="also write the JSON report to this file")
+    p.add_argument("--json", action="store_true", help="print the JSON report instead of lines")
+    nb = sub.add_parser("nb", help="notebooks: check an .ipynb file (validate and open run nothing), or run one with "
+                                   "no screen or sign-in, for CI (run)")
     nb_sub = nb.add_subparsers(dest="nb_command", required=True)
     p = nb_sub.add_parser("validate", help="list what Validate finds, one line per finding as file:line:column: "
                                            "severity: message; exit 1 if there are errors")
@@ -300,6 +350,17 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("path", nargs="?", help="an .ipynb file in the notebooks folder or a notebooks repository")
     p.add_argument("--path-from-env", metavar="NAME", help="read the file's path from this environment variable")
     p.add_argument("--print", action="store_true", help="print the link instead of opening it")
+    p = nb_sub.add_parser("run", help="run an .ipynb file from start to end in a separate process, with no screen and no "
+                                      "sign-in (for CI); exit 0 every cell ran, 1 a cell failed, 2 it couldn't run")
+    p.add_argument("path", help="an .ipynb file; it runs from the folder you run this in")
+    p.add_argument("--param", action="append", default=[], metavar="NAME=VALUE",
+                   help="set a variable after the cell tagged parameters (before the first cell if none is); a value "
+                        "that reads as JSON is that value, anything else is text. Repeat for more")
+    p.add_argument("--keep-outputs", metavar="FILE", help="also write the notebook with each cell's outputs to this .ipynb")
+    p.add_argument("--timeout", type=float, default=3600.0, metavar="SECONDS",
+                   help="stop the run, and everything it started, after this many seconds (default 3600)")
+    p.add_argument("--report", metavar="FILE", help="also write the JSON report to this file")
+    p.add_argument("--json", action="store_true", help="print the JSON report instead of lines")
     tpl = sub.add_parser("templates", help="enterprise notebook templates: Silver, Gold dimensions and facts "
                                            "(nothing runs and nothing reaches a platform)")
     tpl_sub = tpl.add_subparsers(dest="templates_command", required=True)
@@ -329,6 +390,10 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--search", default="", help="only blocks whose name, description or tags hold these words")
     p.add_argument("--category", default="", help="only this category (quality, keys, incremental, ...)")
     p.add_argument("--json", action="store_true", help="print the whole result as JSON")
+    p = fb_sub.add_parser("matrix", help="where each block's code runs: This PC, Microsoft Fabric, Databricks and "
+                                         "Snowflake (verified only where a recorded test run passed)")
+    p.add_argument("--json", action="store_true", help="print each platform's runtimes and notes as JSON")
+    p.add_argument("block", nargs="?", help="one block id (default: all)")
     p = fb_sub.add_parser("show", help="a block's parameters, inputs, outputs, limits and compatibility")
     p.add_argument("block", help="the block id, for example quality.required_fields")
     p = fb_sub.add_parser("generate", help="write a block's code for one engine from a configuration")
@@ -381,11 +446,15 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit(_pipeline(args))
     if args.command == "governance":
         raise SystemExit(_governance(args))
+    if args.command == "ci":
+        raise SystemExit(_ci_check(args))
     if args.command == "templates":
         raise SystemExit(_templates(args))
     if args.command == "blocks":
         raise SystemExit(_blocks(args))
     if args.command == "nb":
+        if args.nb_command == "run":
+            raise SystemExit(_nb_run(args))
         raise SystemExit(_nb_open(args) if args.nb_command == "open" else _nb_validate(args))
     if args.command == "serve":
         serve()
@@ -663,7 +732,7 @@ def _smoke_test(args: argparse.Namespace) -> int:
         return 0
     client_id = app_settings.value("client_id")
     tenant = app_settings.value("sign_in_tenant")
-    credential = Authenticator(client_id, **({"tenant": tenant} if tenant else {}))
+    credential = Authenticator(client_id, **_sign_in_options(args, tenant))
     fabric = FabricClient(credential.fabric_token)
 
     def live(out: Path) -> livetest.LiveTest:
@@ -699,7 +768,8 @@ def _smoke_test(args: argparse.Namespace) -> int:
     test = smoketest.SmokeTest(args.workspace, credential, fabric, Path(args.out), live_test=live,
                                run_in_fabric=args.run_in_fabric, client_id=client_id,
                                platform_test=platform if args.platform else None,
-                               warehouse_check=warehouse if args.warehouse else None)
+                               warehouse_check=warehouse if args.warehouse else None,
+                               progress=lambda line: print(line, flush=True))
     print("The smoke test will:")
     for step in test.plan():
         print(f"  - {step}")
@@ -1127,7 +1197,7 @@ def _live_test(args: argparse.Namespace) -> int:
         from . import app_settings
         from .auth import Authenticator
         tenant = app_settings.value("sign_in_tenant")
-        credential = Authenticator(app_settings.value("client_id"), **({"tenant": tenant} if tenant else {}))
+        credential = Authenticator(app_settings.value("client_id"), **_sign_in_options(args, tenant))
     fabric = FabricClient(credential.fabric_token)
     if args.cleanup:
         result = livetest.cleanup_from_ledger(Path(args.cleanup), fabric, credential)
@@ -1257,6 +1327,21 @@ def _blocks(args: argparse.Namespace) -> int:
                 shown = ", ".join(f"{e} ({_compat_word(fb, b['compatibility'][e])})" for e in b["engines"])
                 print(f"{b['id']:<34} {b['name']}  [{shown}]")
             return 0
+        if args.blocks_command == "matrix":
+            if args.block:
+                print(json.dumps(fb.portability(args.block), indent=2))
+                return 0
+            rows = fb.matrix()
+            if args.json:
+                print(json.dumps(rows, indent=2))
+                return 0
+            plats = list(fb.PLATFORMS)
+            print(f"{'block':<34} " + " ".join(f"{fb.PLATFORMS[p]:<17}" for p in plats).rstrip())
+            for r in rows:
+                print(f"{r['id']:<34} " + " ".join(f"{r[p]:<17}" for p in plats).rstrip())
+            print("verified = a recorded test run passed there. unverified = the code is written for it but no run "
+                  "is recorded yet.")
+            return 0
         if args.blocks_command == "show":
             print(json.dumps(fb.describe(args.block), indent=2))
             return 0
@@ -1274,8 +1359,10 @@ def _blocks(args: argparse.Namespace) -> int:
             for a in library.list_assets(Path(args.folder), args.search):
                 flags = " ".join(f for f, on in (("favorite", a.get("favorite")), ("customized", a.get("customized")),
                                                  ("update available", a.get("upgrade_available")),
-                                                 ("untrusted", a.get("trusted") is False), ("damaged", a.get("damaged"))) if on)
-                print(f"{a['id']}  {a.get('name')}  v{a.get('version')}  {a.get('block') or ''}  {flags}".rstrip())
+                                                 ("untrusted", a.get("trusted") is False), ("damaged", a.get("damaged")),
+                                                 ("not read (listing size limit)", a.get("unread"))) if on)
+                version = f"v{a['version']}" if a.get("version") else ""
+                print("  ".join(str(x) for x in (a["id"], a.get("name"), version, a.get("block") or "", flags) if x))
             return 0
         if args.blocks_command == "verify":
             from .forge_blocks import verify as fv
@@ -1542,6 +1629,87 @@ def unexcepted_errors(result: dict) -> list[dict]:
             if f.get("severity") == "Error" and not f.get("excepted")]
 
 
+def _ci_check(args: argparse.Namespace) -> int:
+    """ci check (PB-145): the checks a pull request gates on, read from files on the runner, as one report.
+    0 every check passed, 1 one failed, 2 one couldn't check (or there was nothing to check)."""
+    from . import ci
+
+    if args.max_age is not None and not 0 <= args.max_age < float("inf"):
+        print("--max-age: a number of days, at least 0")
+        return 2
+    expect = args.expect_sha256 or os.environ.get("KRATOSFORGE_POLICY_PACKAGE_SHA256", "")
+    run_governance = bool(args.package or args.require_pin or expect.strip())
+    if not (args.project or args.deploy_env):
+        print("Nothing to check: give --project (save gate, tests and governance) or --deploy-env (a deploy plan).")
+        return 2
+    if run_governance and not args.project:
+        print("Governance checks a metadata project: give --project too.")
+        return 2
+    policy, code = args.part in ("all", "policy"), args.part in ("all", "code")
+    if args.compare_workspace and not (args.deploy_env and args.workspace_id.strip() and policy):
+        print("--compare-workspace compares the deploy plan with a workspace: give --deploy-env and --workspace-id, "
+              "and run it in the policy part.")
+        return 2
+    if args.compare_workspace and code:
+        print("--compare-workspace signs in, so run it with --part policy, in a job that runs none of the pull "
+              "request's code.")
+        return 2
+    if args.part == "code" and not args.project:
+        print("--part code runs the project's save gate and tests: give --project.")
+        return 2
+    checks: list[dict[str, Any]] = []
+    folder = ""
+    fabric: Any = None
+    if args.project:
+        folder = str(Path(args.project).resolve())
+        if not (Path(folder) / "layers.toml").exists():
+            print(f"{folder} isn't a metadata project folder (it has no layers.toml).")
+            return 2
+    if policy:
+        # The policy part imports none of the project's Python: the pull request's code can't reach it.
+        ci.drop_working_folder()
+        if run_governance:
+            try:
+                project = ci.open_project_without_its_code(folder)
+            except Exception as exc:  # noqa: BLE001  # silent-ok: reported as the run's refused check, with the error named
+                checks.append(ci.refused("project", exc))
+            else:
+                checks.append(ci.guarded("governance", lambda: ci.governance(
+                    lambda: _ci_governance(project, args, expect), unexcepted_errors)))
+        if args.deploy_env:
+            fabric = ci.fabric_reader() if args.compare_workspace else None
+            checks.append(ci.guarded("deploy_plan", lambda: ci.deploy_plan(
+                Path(args.repo).resolve(), args.deploy_folder, args.deploy_env, args.workspace_id.strip(),
+                args.workspace_name.strip(), fabric=fabric, compare=args.compare_workspace)))
+    if code and folder:
+        # Last, and in a child process: the save gate and the tests import the pull request's code.
+        checks += ci.code_checks(folder)
+    rep = ci.report(checks, folder, signed_in=bool(fabric is not None and fabric.signed_in()))
+    print(json.dumps(rep, indent=2, default=str) if args.json else "\n".join(ci.text(rep)))
+    if args.report:
+        try:
+            from . import jsonfile
+
+            jsonfile.write_text(Path(args.report), json.dumps(rep, indent=2, default=str) + "\n", newline="\n")
+        except OSError as exc:  # the pipeline keeps a report it was promised: without it, the run can't pass
+            print(f"--report: couldn't write {args.report} ({exc.strerror or exc}), so the run is refused (exit 2).",
+                  file=sys.stderr)
+            return 2
+    return int(rep["exit_code"])
+
+
+def _ci_governance(project: Any, args: argparse.Namespace, expect: str) -> dict[str, Any]:
+    """governance check from the package, as `governance check` runs it, for ci check's project."""
+    if args.require_pin and not expect.strip():
+        raise LookupError("--require-pin: no SHA-256 to check the package against. Set --expect-sha256 or "
+                          "KRATOSFORGE_POLICY_PACKAGE_SHA256.")
+    service = Service(headless=True)
+    service._project = lambda: project  # type: ignore[method-assign]  # this command's project, not the app's
+    result = service.governance_check_from_package(package=args.package or "", expect_sha256=expect,
+                                                   max_age_days=args.max_age)
+    return dict(result) | {"pinned": bool(expect.strip())}
+
+
 def _governance(args: argparse.Namespace) -> int:
     """governance check: 0 nothing fails, 1 an Error finding isn't excepted, 2 refused (no project, or no usable
     package). It reads only the package and the project's files; it calls no platform, Fabric or OneLake.
@@ -1699,7 +1867,7 @@ def _pipeline_run(args: argparse.Namespace) -> int:
     from . import audit
     from .orchestration import load
     from .orchestration.definition import DefinitionError
-    from .orchestration.runner import PipelineRun, RunRefused
+    from .orchestration.runner import PipelineRun, RunRefused, real_note
 
     params = dict(item.partition("=")[::2] for item in args.param)
     call = {"path": args.path, "parameters": params, "mocks": args.mocks,
@@ -1803,6 +1971,7 @@ def _pipeline_run(args: argparse.Namespace) -> int:
             err = f": {a['error']['message']}" if isinstance(a.get("error"), dict) else ""
             print(f"{a['state']:<10} {a['name']}{where}{how}{err}")
         print(f"run {record['run_id']}: {record['state']} in {record['seconds']} s")
+        print(real_note(record["real"]))
     return 0 if run.state == "succeeded" else 1
 
 
@@ -1867,6 +2036,30 @@ def _run_schedule(schedule_id: str, trigger: str) -> None:
         print(f"audit: {type(exc).__name__}: {exc}")
     print(json.dumps(result, default=str))
     raise SystemExit(0 if result["status"] != "failed" else 1)
+
+
+def _nb_run(args: argparse.Namespace) -> int:
+    """nb run: the notebook in a child process (nb_run), its report printed, exit 0, 1 or 2."""
+    from . import jsonfile, nb_run
+
+    if not 0 < args.timeout < float("inf"):
+        print("--timeout: a number of seconds, more than 0")
+        return 2
+    try:
+        params = nb_run.parse_params(args.param)
+    except nb_run.RunError as exc:
+        print(exc)
+        return 2
+    rep = nb_run.run(args.path, params, keep_outputs=args.keep_outputs or "", seconds=args.timeout)
+    print(json.dumps(rep, indent=2, default=str) if args.json else "\n".join(nb_run.text(rep)))
+    if args.report:
+        try:
+            jsonfile.write_text(Path(args.report), json.dumps(rep, indent=2, default=str) + "\n", newline="\n")
+        except OSError as exc:  # the pipeline keeps a report it was promised: without it, the run can't pass
+            print(f"--report: couldn't write {args.report} ({exc.strerror or exc}), so the run is refused (exit 2).",
+                  file=sys.stderr)
+            return 2
+    return int(rep["exit_code"])
 
 
 def _run_notebooks(args: argparse.Namespace) -> None:

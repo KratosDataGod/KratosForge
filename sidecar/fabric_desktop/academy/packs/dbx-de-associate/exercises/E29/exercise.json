@@ -1,0 +1,136 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "pipeline.json",
+  "reset": "Reset puts the original pipeline.json back.",
+  "id": "E29",
+  "title": "A declarative pipeline: bronze, silver and gold datasets",
+  "objectives": [
+    "3.6",
+    "3.7"
+  ],
+  "mode": "guided",
+  "minutes": 30,
+  "difficulty": 2,
+  "prerequisites": [
+    "E28"
+  ],
+  "objective_text": "Build bronze, silver and gold datasets in a declarative pipeline, with streaming tables, a materialized view and a data quality expectation.",
+  "scenario": "JSON order files land in /Volumes/main/landing/orders/ once a night. The team is replacing three notebooks with one pipeline that writes to main.sales: bronze keeps every file's rows, silver cleans them and must never hold a row with no order_id (the data team wants those dropped and counted), and gold totals revenue per day for a dashboard. A first draft of the pipeline settings has no dataset types yet and runs continuously.",
+  "engine_label": "A model of a declarative pipeline's datasets and settings, checked on this PC",
+  "verifies": [
+    "Your pipeline model ingests files into a bronze streaming table, cleans them into a silver streaming table with an expectation that drops rows with no order_id, aggregates them in a gold materialized view, and runs as a triggered pipeline, as the Databricks pipeline docs describe, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the pipeline's SQL or Python runs: no pipeline runs here, and the queries in the document are only shown, not checked.",
+    "Auto Loader options, schema evolution, the event log, or full refreshes."
+  ],
+  "expected": {
+    "description": "orders_bronze and orders_silver are streaming tables read as streams; silver has valid_order_id (order_id IS NOT NULL) with action drop; daily_revenue is a materialized view read as a batch; the pipeline is triggered (continuous false) into main.sales."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "Bronze ingests new files incrementally.",
+      "fail": "orders_bronze wouldn't pick up only the new files.",
+      "rules": [
+        {
+          "path": "datasets.orders_bronze.type",
+          "equals": "streaming_table",
+          "why": "Streaming tables are for ingestion: each new file's rows are processed once. A materialized view over read_files would recompute from every file."
+        },
+        {
+          "path": "datasets.orders_bronze.read",
+          "equals": "stream",
+          "why": "A streaming table is defined against a streaming source: STREAM read_files(...) in SQL, spark.readStream in Python."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Silver cleans bronze incrementally and drops rows with no order_id.",
+      "fail": "orders_silver isn't incremental, isn't published, or keeps rows with no order_id.",
+      "rules": [
+        {
+          "path": "datasets.orders_silver.type",
+          "equals": "streaming_table",
+          "why": "Bronze only grows, so silver can read it as a stream and process each row once. Analysts query silver too, so it must be published to the catalog; a temporary view isn't."
+        },
+        {
+          "path": "datasets.orders_silver.read",
+          "equals": "stream",
+          "why": "Read bronze with STREAM(orders_bronze), or spark.readStream.table, so only new rows are processed."
+        },
+        {
+          "path": "datasets.orders_silver.expectations",
+          "count": 1,
+          "where": {
+            "name": "valid_order_id",
+            "constraint": "order_id IS NOT NULL",
+            "action": "drop"
+          },
+          "why": "The data team wants rows with no order_id dropped from silver, with a count of how many: ON VIOLATION DROP ROW."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Gold recomputes the aggregate from silver.",
+      "fail": "daily_revenue isn't a materialized view over a batch read of silver.",
+      "rules": [
+        {
+          "path": "datasets.daily_revenue.type",
+          "equals": "materialized_view",
+          "why": "An aggregation updates earlier days' totals; that's an update, not an append, so it suits a materialized view, which keeps its result consistent with silver."
+        },
+        {
+          "path": "datasets.daily_revenue.read",
+          "equals": "batch",
+          "why": "A materialized view reads its sources with batch semantics: FROM orders_silver, not STREAM(orders_silver)."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The pipeline runs when triggered, into main.sales.",
+      "fail": "The pipeline settings don't match a nightly run into main.sales.",
+      "rules": [
+        {
+          "path": "pipeline.continuous",
+          "equals": false,
+          "why": "Files land once a night, so a triggered pipeline, started by the nightly job, processes what's new and stops. Continuous mode keeps compute running all day."
+        },
+        {
+          "path": "pipeline.catalog",
+          "equals": "main"
+        },
+        {
+          "path": "pipeline.schema",
+          "equals": "sales"
+        },
+        {
+          "path": "datasets.orders_bronze.source",
+          "equals": "read_files('/Volumes/main/landing/orders/', format => 'json')"
+        }
+      ]
+    }
+  ],
+  "explanation": "A pipeline is declared, not scripted: you define each dataset with a query, and the pipeline works out the order and how to update each one. Bronze reads new files with read_files as a stream into a streaming table, so each file is processed once. Silver reads bronze as a stream too, because bronze only grows; its expectation drops rows with no order_id and logs how many it dropped. Gold is an aggregation, and a new order changes a day's total, which is an update rather than an append, so it is a materialized view that reads silver as a batch and keeps its result consistent. A temporary view would only exist inside the pipeline; silver is queried by analysts, so it is published as a table. Triggered mode processes what's new and stops; continuous mode keeps the pipeline running, which costs compute all day for files that arrive once a night.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/ldp/",
+    "https://docs.databricks.com/aws/en/ldp/expectations"
+  ],
+  "hints": [
+    "Which datasets only ever get new rows appended, and which ones change earlier results?",
+    "Streaming tables are for ingestion and incremental processing of growing data. Materialized views are for aggregations and joins whose results change as their sources change.",
+    "A streaming table reads a stream: STREAM read_files(...) or STREAM(orders_bronze). A materialized view reads its sources as a batch.",
+    "The expectation is {\"name\": \"valid_order_id\", \"constraint\": \"order_id IS NOT NULL\", \"action\": \"drop\"}. Files arrive once a night: does the pipeline need to run all day?"
+  ],
+  "cleanup": "Remove the exercise's workspace folder. Nothing was created outside it."
+}

@@ -77,7 +77,7 @@ Status checked against `main` on 2026-11-07. Merged PRs are listed so the remain
 | OPT-006 | Offline queue and sync status | Merged (#1726, #1733) |
 | OPT-010 | Opportunities: Effort column and Dismiss for this PC's findings (approved action-first mockup) | Merged (#1834, #1876) |
 | OPT-011 | Estate X-ray: an action for every finding, and empty, DataflowsStaging and FUAM lakehouses handled | Planned, mockup first (new guides on the page) |
-| OPT-007 | Multiple lakehouses: the rest | Planned |
+| OPT-007 | Multiple lakehouses: the rest | In review (Check all, Upgrade, waiting rows with Discard) |
 | OPT-003 (part 2) | Local execution: metadata runs and measured proof runs (engine) | Merged (#2040); the Share button waits for a mockup |
 | OPT-004 | Measurements and savings rows | Planned |
 | OPT-012 | Optimize motion events | Merged (#2147); the savings effect waits for Measured savings |

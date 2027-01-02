@@ -1,0 +1,135 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E113",
+  "version": 1,
+  "status": "draft",
+  "title": "Cut model size: high-cardinality columns and split date-times",
+  "objectives": [
+    "3.2.1"
+  ],
+  "objective_text": "Shrink an imported fact table by removing columns no report uses, splitting a date-time into a date key and an hour, and storing money as a fixed decimal.",
+  "scenario": "Harbor Outfitters' Sales table is about 300 million rows and the model no longer fits its capacity. Nobody reports on Row GUID or Order Comment. Reports group by day and, for the operations team, by hour of the day, but never by minute or second, yet OrderDateTime is stored to the second. Amount is a floating-point number.",
+  "prerequisites": [],
+  "minutes": 25,
+  "mode": "guided",
+  "difficulty": 3,
+  "class": "local_verified",
+  "adapter": "model_lab",
+  "engine_label": "Your model definition read with KratosForge's TMDL reader on this PC; nothing in it runs",
+  "lesson": "lesson.md",
+  "starter": "changes.tmdl",
+  "files": [
+    "Harbor.pbip",
+    "model.pbism",
+    "model.tmdl",
+    "relationships.tmdl",
+    "report.pbir",
+    "table-date.tmdl",
+    "table-product.tmdl",
+    "table-sales.tmdl"
+  ],
+  "definition": {
+    "Harbor.Report/definition.pbir": "report.pbir",
+    "Harbor.SemanticModel/definition.pbism": "model.pbism",
+    "Harbor.SemanticModel/definition/model.tmdl": "model.tmdl",
+    "Harbor.SemanticModel/definition/relationships.tmdl": "relationships.tmdl",
+    "Harbor.SemanticModel/definition/tables/Date.tmdl": "table-date.tmdl",
+    "Harbor.SemanticModel/definition/tables/Product.tmdl": "table-product.tmdl",
+    "Harbor.SemanticModel/definition/tables/Sales.tmdl": "table-sales.tmdl",
+    "Harbor.pbip": "Harbor.pbip"
+  },
+  "datasets": [],
+  "parity": null,
+  "verifies": [
+    "Your change set removes Row GUID, Order Comment and OrderDateTime from Sales, adds OrderDateKey related to Date and Order Hour, and leaves no floating-point column, non-integer key or visible foreign key, read from the model definition on this PC."
+  ],
+  "does_not_verify": [
+    "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
+    "That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.",
+    "How much smaller the model gets. No data is loaded, so sizes aren't measured.",
+    "The Power Query steps that would compute OrderDateKey and Order Hour from the source."
+  ],
+  "expected": {
+    "description": "Sales columns: OrderDateKey (int64, hidden), Order Hour (int64), ProductKey (hidden), Quantity, Amount (decimal). relationships.tmdl adds Sales.OrderDateKey to Date.DateKey."
+  },
+  "validation": [
+    {
+      "kind": "definition_reads",
+      "pass": "Every file in the definition reads, with nothing left out.",
+      "fail": "Part of the definition doesn't read; Run lists the line."
+    },
+    {
+      "kind": "objects_present",
+      "objects": [
+        {
+          "kind": "column",
+          "table": "Sales",
+          "name": "OrderDateKey"
+        },
+        {
+          "kind": "column",
+          "table": "Sales",
+          "name": "Order Hour"
+        },
+        {
+          "kind": "column",
+          "table": "Sales",
+          "name": "Amount"
+        }
+      ],
+      "absent": [
+        {
+          "kind": "column",
+          "table": "Sales",
+          "name": "Row GUID"
+        },
+        {
+          "kind": "column",
+          "table": "Sales",
+          "name": "Order Comment"
+        },
+        {
+          "kind": "column",
+          "table": "Sales",
+          "name": "OrderDateTime"
+        }
+      ],
+      "pass": "Sales has the date key and hour, and the unused and high-cardinality columns are gone.",
+      "fail": "A column that should be gone is still on Sales, or the date key or hour is missing."
+    },
+    {
+      "kind": "relationship",
+      "from": "Sales.OrderDateKey",
+      "to": "Date.DateKey",
+      "cardinality": "many_to_one",
+      "cross_filter": "single",
+      "active": true,
+      "pass": "Sales relates to Date on OrderDateKey.",
+      "fail": "Sales isn't related to Date on OrderDateKey many-to-one."
+    },
+    {
+      "kind": "no_findings",
+      "rules": [
+        "SM002",
+        "SM003",
+        "SM004"
+      ],
+      "pass": "Keys are integers, no column is floating point and foreign keys are hidden.",
+      "fail": "A model rule still finds a problem; Check names it."
+    }
+  ],
+  "hints": [
+    "Every column you don't report on costs memory: remove the ones no report uses.",
+    "A date-time to the second has close to one distinct value per row. A date key and an hour have a few thousand and 24.",
+    "double is a floating-point type; decimal is the fixed decimal number type that suits money."
+  ],
+  "explanation": "Import models compress columns by their distinct values, so high-cardinality columns cost the most. Row GUID is unique on every row and Order Comment is free text, and no report uses either, so they go. A date-time stored to the second is close to unique too, but reports only need the day and the hour, so it's split into a whole-number date key related to Date and an Order Hour with 24 values, which the operations team can still slice by. Fixed decimal suits money better than floating point, and the rules confirm integer keys and hidden foreign keys.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/guidance/import-modeling-data-reduction"
+  ],
+  "reset": "Reset puts the starter change set back. The project you start from comes from the exercise.",
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11 (power-bi/guidance/import-modeling-data-reduction, stored copy of 2026-11-27): remove unnecessary columns; optimize column data types, with the most gain for unique or high-cardinality columns; text uses hash encoding.",
+    "Not confirmed on that page: splitting a date-time into a date and a time part. The page has no guidance on it; the exercise grades only the columns and relationship it asks for."
+  ]
+}

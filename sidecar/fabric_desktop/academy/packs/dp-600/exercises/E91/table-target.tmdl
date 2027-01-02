@@ -1,0 +1,17 @@
+/// Monthly sales targets per product category, from Finance.
+table Target
+	/// Product category the target is set for.
+	column Category
+		dataType: string
+		sourceColumn: Category
+	/// First day of the target's month.
+	column MonthStart
+		dataType: dateTime
+		sourceColumn: MonthStart
+	/// Sales target for the category and month.
+	column TargetAmount
+		dataType: decimal
+		sourceColumn: TargetAmount
+	partition Target = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Target"]}[Data] in T

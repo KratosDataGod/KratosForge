@@ -3,10 +3,14 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-31 11:50 UTC, main 2845079c.** Covers the PRs merged from #135 to #4218.
+**Product check of 2027-01-01 23:42 UTC, main 1e3dfa2d.** Covers the PRs merged from #135 to #4255.
 
 ## Summary
 
+- Evening check, 2027-01-01: 36 PRs merged after eee10d68. 3 were product data or operations, and the other 33 were linked by title.
+  PB-115 Fabric Best Practice Analyzer live is Accepted with Documented Limitations (the product owner's card, 19:21Z): live run 3 passed 19 of 19 checks and returned 26 findings on a model the app built, and a rule semantic-link-labs fails on is listed as not evaluated (#4147). Also: Home has one main action (PB-113), Editions has View as, Compare and License (PB-142), notebooks run headless in CI (PB-145), T-SQL decimals past 38 digits are exact (PB-106), and Academy gained Databricks questions and capstones, DP-600 and DP-700 labs and offline certificates (PB-135, PB-128).
+- Evening check, 2026-12-31: 13 PRs merged after 2845079c. 2 were product data or the weekly review, and the other 11 were linked by title.
+  No backlog item changed state. One Monitor's build merged (PB-144): Monitor lists Databricks job runs and Lakeflow updates, and Snowflake tasks, dynamic tables and loads, read only; it needs a live read and acceptance. The SQL page runs on files on this PC with no sign-in (PB-140), rows can be edited in the result grid on a Fabric warehouse (PB-106), where-to-run advice sits beside Runs on (PB-104), and first-run copy leads with the next step (PB-113).
 - Morning check, 2026-12-31: 25 PRs merged after 786b7fba. 2 were product data or the weekly review, and the other 23 were linked by title.
   Three gap items move to In progress as their builds merged: PB-149 Find across Databricks, Snowflake and Fabric (#4200), PB-150 Running now and Stop on a warehouse's Monitoring tab (#4140), and PB-151 query history and templates on the lakehouse SQL page (#4095, #4096). Each needs a live read and acceptance; a live stop on a warehouse needs its own card. Also: the Deploy tab in Source control (PB-041), the Metrics across models card (PB-110), Databricks Jobs writes with confirms (PB-140), Keep in Fabric for IT (PB-124), the licence issuer's sandbox adapter (PB-142), and more T-SQL and Spark SQL answers that match the platforms.
 - Evening check, 2026-12-30: 45 PRs merged after 2cd67587. 5 were product data or docs, and the other 40 were linked by title.

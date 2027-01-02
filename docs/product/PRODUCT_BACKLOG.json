@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated": "2026-12-31",
+  "updated": "2027-01-01",
   "scoring": {
     "benefit_weights": {
       "developer_value": 0.25,
@@ -2786,7 +2786,8 @@
         "Settings actions found with Ctrl+K (#3775, WR-519); Power BI find box keeps focus (#3776, WR-520); no page shows null or undefined as text (#3789, WR-524) on main at c4b71696",
         "No stray null under Quiet hours (#3798, WR-523); axe checks a lakehouse table's menu (#3815, WR-527) on main at aff1deb3",
         "Keyboard and focus gaps in the debugger and notebook runs (#4070, WR-539..542) on main at 2cd67587",
-        "Narrator checklist covers the developer-flag Settings tab and the Catalog tree arrow (#3621) on main at 2845079c"
+        "Narrator checklist covers the developer-flag Settings tab and the Catalog tree arrow (#3621) on main at 2845079c",
+        "Keyboard, focus and screen-reader fixes on the SQL page and Academy (#4106, WR-543..546) and in Monitor, Prove and Academy (#4149, WR-1109, WR-1168) on main at 1e3dfa2d"
       ],
       "features": [
         "FEAT-SHL-07",
@@ -2866,7 +2867,9 @@
         3789,
         3798,
         3815,
-        4070
+        4070,
+        4106,
+        4149
       ],
       "issues": [
         880,
@@ -4827,7 +4830,9 @@
         "DAX readers timed on the reading thread (#4104, WR-1018); a local run that hits an unexpected error ends failed, and NotStarted Fabric runs stay listed (#4073, WR-1009) on main at 5f1caa06",
         "Schedules show a missed PC run (#4103, WR-1011), find a run's thread by the whole run id (#4118, WR-1028) and keep wall-clock deadlines across daylight saving (#4082, WR-1010); the Workloads view reads each table's own runs (#4114, WR-1027); timeouts and shutdown waits never read above their limit (#4112, #4126); SQLite failures carry the extended code (#4130); run records change only under the run's lock (#4117); timing tests pause garbage collection (#4107); signed out, Monitor's pipeline runs ask to sign in (#4139); the pillow advisory exception to 2027-01-21 (#4134) on main at 2cd67587",
         "The weekly review issue is titled by the week's Monday and closes earlier weeks' issues (#4125, WR-1190); a stopped pipeline run stops its running activities first (#4154, WR-1192); Monitor never shows pipeline runs read for another account (#4185, WR-1195); New lakehouse skips workspaces with no capacity (#4171, WR-1196); unattended tests never open a sign-in window (#4193, WR-1199); Windows engine tests on a self-hosted runner for trusted code (#4176) and on a shared PC (#4210); deployment docs on the update channel (#4144, WR-1106); mutation batches 860-866 (#4087) on main at 786b7fba",
-        "Timing tests keep the garbage collector out of thread_time measurements (#4217, WR-1202) on main at 2845079c"
+        "Timing tests keep the garbage collector out of thread_time measurements (#4217, WR-1202) on main at 2845079c",
+        "Two flaky tests fixed (#4229, WR-1197); the authorization matrix regenerated after a batch (#4222) on main at eee10d68",
+        "Coverage for the SQL platforms page and Spark set and array typing (#4241, WR-1108; #4242, WR-1026); backup and restore commands tested end to end (#4232); workspace rows test (#4240, WR-1203); mutation batch 811 (#4097) on main at 1e3dfa2d"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5678,6 +5683,7 @@
         4080,
         4082,
         4087,
+        4097,
         4103,
         4104,
         4107,
@@ -5698,7 +5704,13 @@
         4185,
         4193,
         4210,
-        4217
+        4217,
+        4222,
+        4229,
+        4232,
+        4240,
+        4241,
+        4242
       ],
       "issues": [
         910,
@@ -5730,7 +5742,8 @@
         "The Monitor run banner is back in the Forge Activity view (#2809) on main at 80cebf61",
         "Header art is back on every tab (#2936) on main at 7be2906d",
         "Home has one status strip, no Start something row, and Getting started folds once you have a notebook (#3420) on main at 26c78c04",
-        "Every feature moved out of Preview (#4178, WR-1375); unproven features are now marked by verification and the Stable gate's live journeys, not a Preview tag on main at 786b7fba"
+        "Every feature moved out of Preview (#4178, WR-1375); unproven features are now marked by verification and the Stable gate's live journeys, not a Preview tag on main at 786b7fba",
+        "UI copy uses an ellipsis character (#4160, WR-535); Report a problem says it opens a public issue (#4198) on main at 1e3dfa2d"
       ],
       "features": [
         "FEAT-SHL-04",
@@ -5828,7 +5841,9 @@
         2809,
         2936,
         3420,
-        4178
+        4160,
+        4178,
+        4198
       ],
       "issues": [
         928,
@@ -5909,7 +5924,8 @@
         "PySpark functions DuckDB's Spark API lacks added to notebook F (#4077, WR-1051); skewness, kurtosis, corr and array_agg over a window and in groups (#4067, WR-1060); an interval in a set operation beside a star's text (#4086, WR-1081) on main at 5f1caa06",
         "Set operation and call types from fuzz round 7 typed as Spark (#4119); createDataFrame and F functions answer as Spark on DuckDB 1.x (#4109, WR-1150, WR-1151); bround and the Spark SQL branch type as Spark (#4084); F.from_json, schema_of_json, from_csv and schema_of_csv (#4081, WR-1052); pmod with a literal divisor (#4101, WR-1084) on main at 2cd67587",
         "Spark SQL answers as Spark for concat_ws, PIVOT, regr, JSON, split, regexp_extract and more (#4177, WR-1157); F.transform and other higher-order functions over a Python lambda (#4132, WR-1053); Publish names its setup cell for KratosForge and exports Spark-only Fabric notebooks (#4153, WR-1156), and shows what Fabric will get, cell by cell, before sending (#4186, WR-1363) on main at 786b7fba",
-        "Spark SQL compares decimal text, text against numbers and dates against text as Spark does (#4209), and typeof names intervals as Spark does (#4212, WR-1364, WR-1365) on main at 2845079c"
+        "Spark SQL compares decimal text, text against numbers and dates against text as Spark does (#4209), and typeof names intervals as Spark does (#4212, WR-1364, WR-1365) on main at 2845079c",
+        "Silent DataFrame wrong answers from fuzz round 8 fixed (#4206, WR-1055..1059, WR-1311..1316); more PySpark functions and Spark 4.0 SQL answers (#4156, WR-1054) on main at 1e3dfa2d"
       ],
       "features": [
         "FEAT-NB-04",
@@ -6278,8 +6294,10 @@
         4119,
         4132,
         4153,
+        4156,
         4177,
         4186,
+        4206,
         4209,
         4212
       ]
@@ -6312,7 +6330,8 @@
         "A one-file table's V-Order is read from its file, and Optimize isn't advised where it can't help (#3799, WR-677) on main at aff1deb3",
         "A one-file table's V-Order footer is read once, through the table already loaded (#3891, WR-691) on main at b5de4a5f",
         "Optimize says Skipped, not Failed, for a table it started nothing on (#3966, WR-957) on main at bad58eec",
-        "Optimize: a Skipped pill (neutral), a table not in OneLake is Skipped, and the local toast names a failure first (#3975, WR-960; #3980, WR-963) on main at 7daff588"
+        "Optimize: a Skipped pill (neutral), a table not in OneLake is Skipped, and the local toast names a failure first (#3975, WR-960; #3980, WR-963) on main at 7daff588",
+        "Where-to-run advice beside Runs on (#4157, WR-1022, OPT-013) on main at eee10d68"
       ],
       "features": [
         "FEAT-ADM-01"
@@ -6391,7 +6410,8 @@
         3891,
         3966,
         3975,
-        3980
+        3980,
+        4157
       ]
     },
     {
@@ -6528,7 +6548,9 @@
         "datetime2(n) and time(n) keep n digits of a second (#4075, WR-800); text comparisons built with + and T-SQL int types for LEN, CASE, COALESCE (#4074, WR-801, WR-802, WR-804); DELETE with a second FROM refused as a Fabric Warehouse does (#4066, WR-1031) on main at 5f1caa06",
         "HASHBYTES gives T-SQL's bytes on the local engine (#4116, WR-1032) on main at 2cd67587",
         "Silent wrong answers in T-SQL arithmetic types fixed (#4155, WR-1035..1039); warehouse SQL and Monitoring tokens through the Azure CLI sign-in app, approved by the product owner on 2026-12-21 (#4100) on main at 786b7fba",
-        "Binary CAST and CONVERT, padded CHAR(n) and trailing spaces in grouping and set operations (#4120, WR-1111, WR-1112, WR-803); eight string functions checked against Learn (#4083, WR-1030); text joined with + around LEFT, RIGHT, REPLACE, STUFF and ISNULL (#4218, WR-1163) on main at 2845079c"
+        "Binary CAST and CONVERT, padded CHAR(n) and trailing spaces in grouping and set operations (#4120, WR-1111, WR-1112, WR-803); eight string functions checked against Learn (#4083, WR-1030); text joined with + around LEFT, RIGHT, REPLACE, STUFF and ISNULL (#4218, WR-1163) on main at 2845079c",
+        "Rows can be edited in the SQL result grid on a Fabric warehouse (#4219, WR-1371) on main at eee10d68",
+        "T-SQL decimal math past 38 digits worked out exactly (#4204, WR-1330..1332); a DELETE naming a quoted [top] alias with a second FROM is refused (#4148, WR-1034) on main at 1e3dfa2d"
       ],
       "features": [
         "FEAT-FAB-11",
@@ -6715,8 +6737,11 @@
         4100,
         4116,
         4120,
+        4148,
         4155,
-        4218
+        4204,
+        4218,
+        4219
       ],
       "mandatory": "none",
       "state": "In progress",
@@ -6743,7 +6768,9 @@
         "DF-1 engine merged as #640",
         "Mockup waits on Chris",
         "Open in Fabric goes to the dataflow itself (#1798) on main at 9b7848eb",
-        "A generated local pipeline coverage list, checked in CI (#1936) on main at de881016"
+        "A generated local pipeline coverage list, checked in CI (#1936) on main at de881016",
+        "A mocked activity no longer fails a local run's child pipeline (#4224, WR-1291) on main at eee10d68",
+        "Local pipeline runs say how many activities ran for real (#4231, WR-1290) on main at 1e3dfa2d"
       ],
       "features": [
         "FEAT-FAB-10",
@@ -6811,7 +6838,9 @@
         2042,
         2043,
         2183,
-        2214
+        2214,
+        4224,
+        4231
       ],
       "mandatory": "none",
       "state": "In progress",
@@ -7191,7 +7220,9 @@
       "evidence": [
         "AF-1 merged as #722",
         "New-user walkthrough fixes: new installs skip the rename splash and What's new (#4099); Home asks to sign in once and setup errors skip replay bundles (#4111, WR-1184, WR-1185); the first notebook's no-lakehouse error offers Add data items (#4121, WR-1181) on main at 2cd67587",
-        "Home's Your workloads card doesn't ask to sign in twice (#4173, WR-547); release titles say KratosForge and the notes say which exe to take (#4180, WR-1186) on main at 786b7fba"
+        "Home's Your workloads card doesn't ask to sign in twice (#4173, WR-547); release titles say KratosForge and the notes say which exe to take (#4180, WR-1186) on main at 786b7fba",
+        "First-run copy: Fabric errors lead with the next step, an empty catalog offers New lakehouse, and Publish to Fabric (#4202, WR-1169) on main at eee10d68",
+        "Home has one main action, a More menu and fewer starting points (#4179, WR-548) on main at 1e3dfa2d"
       ],
       "features": [
         "FEAT-SHL-04"
@@ -7227,7 +7258,9 @@
         4111,
         4121,
         4173,
-        4180
+        4179,
+        4180,
+        4202
       ],
       "mandatory": "none",
       "state": "In progress",
@@ -7287,7 +7320,7 @@
     {
       "id": "PB-115",
       "title": "Run the Fabric Best Practice Analyzer live",
-      "state": "In progress",
+      "state": "Accepted",
       "category": "Data Governance and Quality",
       "mandatory": "none",
       "confidence": "Medium",
@@ -7315,7 +7348,10 @@
         "The smoke test says it leaves out model.bpa, and two share rules are pinned in tests (#3409) on main at 42631cfc",
         "Live run d5a5fbc4f2cd on kf_tenant_test from Chris's PC, 2026-12-14, main 7dbf5841: 17 of 18 checks passed (tokens, workspace, lakehouse, OneLake read and write, Delta write, append, merge, error handling, notebook publish, Run in Fabric) and cleanup removed everything; the BPA step could not start because the test workspace has no semantic model",
         "Live runs on kf_tenant_test from the product owner's PC with a throwaway Direct Lake model (cards 2026-12-27 13:53Z and 2026-12-28 18:00Z): run 199ea83fe695 and run f463897fb067 on main 5f1caa06 passed 17 of 18 checks; the best practices check failed both times inside semantic-link-labs (check_fallback_reason, np.vectorize on an empty result) on a model that was never refreshed; the second run's refresh was refused because the app's sign-in reads semantic models only; both models and lakehouses were deleted and the workspace matched its 9-item baseline. #4147 (WR-1271) reports a rule that fails in semantic-link-labs as not evaluated; a further run follows it",
-        "Best practice rules agree with their own advice (#4094, WR-1120..1128); SQL parentheses flattened in one pass (#4194) on main at 786b7fba"
+        "Best practice rules agree with their own advice (#4094, WR-1120..1128); SQL parentheses flattened in one pass (#4194) on main at 786b7fba",
+        "Live run 3 f44c67f153af on kf_tenant_test from the product owner's PC, main 5494752 with #4147 (card 2027-01-01 18:58Z): 19 of 19 checks passed; semantic-link-labs 0.17.1 returned 26 findings on a throwaway Direct Lake model built by the app (0 errors, 5 warnings, 21 info); 'Avoid using views when using Direct Lake mode' was reported as not evaluated; the model and lakehouse were deleted and the workspace matched its 22-item baseline",
+        "Accepted with Documented Limitations (product owner 'Accept with limits', 2027-01-01 19:21Z): the best practices check runs live in Fabric; a rule that semantic-link-labs fails on, today 'Avoid using views when using Direct Lake mode', is listed as not evaluated",
+        "A rule that fails in semantic-link-labs is reported as not evaluated (#4147, WR-1271) on main at 1e3dfa2d"
       ],
       "features": [
         "FEAT-GOV-09",
@@ -7339,6 +7375,7 @@
         3257,
         3409,
         4094,
+        4147,
         4194
       ],
       "depends_on": [
@@ -7985,7 +8022,10 @@
         3847,
         3887,
         4036,
-        4122
+        4122,
+        4146,
+        4187,
+        4188
       ],
       "problem": "Learn v1 covers the first rule catalog and paths only.",
       "capability": "New rule batches, Profile v2 and the professional report (LX-11 to LX-16); the platform comparison lessons moved to PB-126.",
@@ -7995,7 +8035,8 @@
         "Profile v2 started: Impact tab, goals with a development roadmap and the report as PDF (#1722) on main at 9b7848eb",
         "Forge Blocks: program docs (#3828, WR-850) and an engine with 8 tested blocks, generated code, an asset library and a CLI (#3829, WR-851) on main at 2cd67587",
         "Forge Blocks screens: the notebook Blocks panel, Library page and Academy exercise to notebook (#3847, WR-852..854); totals reconcile, profile, bridge table and periodic snapshot blocks (#4036, WR-867, WR-868) on main at 786b7fba",
-        "Forge Blocks cleansing, transformation and quality batches (#3887, WR-866; #3842, WR-867); rename and fix in Impact (#4122, WR-1167) on main at 2845079c"
+        "Forge Blocks cleansing, transformation and quality batches (#3887, WR-866; #3842, WR-867); rename and fix in Impact (#4122, WR-1167) on main at 2845079c",
+        "Forge Blocks: watermark, latest change and late records blocks (#4146, WR-869); name clash refusals (#4187); optional marketplace fields and an integrity hash in the library (#4188, WR-918) on main at 1e3dfa2d"
       ],
       "features": [
         "FEAT-DEV-04"
@@ -8087,7 +8128,8 @@
         "Policy audit records name the settings they leave out (#4063) on main at f1ad9e11",
         "A trust-widening Group Policy list that can't be read as a list counts as unknown (#4102, WR-456) on main at 2cd67587",
         "IT policy for tenant-wide admin writes and where Fabric runs may go (#4174, WR-457); an audit actions page and collector recipe (#4172, WR-458); an opt-in policy to refuse sign-in while the tenant list can't be read (#4175, WR-459) on main at 786b7fba",
-        "Keep in Fabric: an IT policy that keeps chosen workspaces' data off the PC (#4199) on main at 2845079c"
+        "Keep in Fabric: an IT policy that keeps chosen workspaces' data off the PC (#4199) on main at 2845079c",
+        "Group Policy shows each setting by a written name (#4225) on main at eee10d68"
       ],
       "features": [
         "FEAT-SHL-01"
@@ -8407,7 +8449,8 @@
         4172,
         4174,
         4175,
-        4199
+        4199,
+        4225
       ],
       "issues": [],
       "computed": {
@@ -8748,8 +8791,14 @@
         4010,
         4022,
         4145,
+        4152,
+        4161,
+        4167,
+        4195,
+        4203,
         4211,
-        4215
+        4215,
+        4227
       ],
       "problem": "Learn teaches concepts, but people preparing for DP-700 or the Databricks Data Engineer Associate exam can't practise each exam objective, get graded on what they build, or see how ready they are.",
       "capability": "An Academy over Learn: objective registries per certification, exercises graded on the tables and files a learner writes on this PC, practice exams on one exam engine, and readiness by objective (docs/academy/).",
@@ -8794,7 +8843,8 @@
         "DP-600 questions for Maintain a data analytics solution (#3841, WR-884) on main at f1ad9e11",
         "DP-600 coverage matrix and curriculum plan (#3837, WR-880); DP-600 questions for semantic models, Prepare data and Query and analyze data (#3844, #3888, #3889); 21 draft DP-600 DAX exercises (#3943, WR-891); Academy Path: choose a certification (#3866, WR-756); the DP-700 study guide change (#4004) on main at 2cd67587",
         "DP-600 Domain 2 SQL labs, 31 draft exercises (#3898, WR-886); Academy says a certification's exercises are drafts (#4145, WR-1107); each PySpark exercise answer tested on its own (#4211, WR-1200) on main at 786b7fba",
-        "DP-600 simulation, Git and knowledge exercises (#3890, WR-887); Academy Home study plan and week view (#3868, WR-757); a replaced learner package folder is granted again (#4215, WR-1201) on main at 2845079c"
+        "DP-600 simulation, Git and knowledge exercises (#3890, WR-887); Academy Home study plan and week view (#3868, WR-757); a replaced learner package folder is granted again (#4215, WR-1201) on main at 2845079c",
+        "Certification picker in the header (#4227); DP-700 twelve draft labs (#4152); DP-600 templates T01-T22 and T37-T50 (#4161) and Python, Delta, PySpark and project labs (#4203, WR-886); fixed practice exam forms (#4167, WR-894); completion certificates checked offline (#4195, WR-1242) on main at 1e3dfa2d"
       ],
       "features": [
         "FEAT-DEV-04",
@@ -9197,7 +9247,9 @@
         2529,
         2541,
         2566,
-        3029
+        3029,
+        4141,
+        4142
       ],
       "problem": "People preparing for the Databricks Data Engineer Associate exam can't practise every objective yet: 7 of its 33 objectives name exercises that aren't built and have no recorded gap.",
       "capability": "The Databricks Data Engineer Associate pack in Academy (packs/dbx-de-associate) on the same exam engine, graders and sandbox as DP-700, with an exercise or a recorded gap for every objective (docs/academy/databricks/).",
@@ -9206,7 +9258,8 @@
         "Scores set by the Databricks parity lead (track owner) on 2026-11-09: developer value 3 (engineers preparing for the Databricks Data Engineer Associate), CU reduction 2 (practice and grading run on this PC and start no Databricks or Fabric compute), enterprise value 3 (per-objective readiness evidence for mixed Databricks and Fabric teams, not a rollout condition), differentiation 3 (exercise-first local practice on the same engine as DP-700; the vendor has its own training), strategic alignment 3 (part of Databricks parity, beside the Fabric loop), complexity 3 (reuses PB-128's registry, graders, sandbox and exam engine; the work is content), risk 3 (content accuracy and vendor drift in a fast-renamed product, 'not the vendor's exam or score' wording)",
         "Exercises E01, E16, E41 and E17 for objectives 1.1, 2.6, 4.4 and 2.7 (#2301), and E14, E46 and E48 for 2.5, 5.2 and 5.4 (#2304): every objective has a built exercise or a recorded gap",
         "Databricks Associate exercises E01, E14, E16, E17, E41, E46 and E48 (#2301, #2304); objective statuses tied to built exercises (#2299); E14 runs as delta_lab (#2318) on main at d5a867c0",
-        "Academy PySpark lab runs replaceWhere as the notebook runner does (#3029) on main at ad1ac4cf"
+        "Academy PySpark lab runs replaceWhere as the notebook runner does (#3029) on main at ad1ac4cf",
+        "330 new practice questions, 15 per objective (#4142, WR-1231); 44 new Associate exercises and 3 capstones covering all 33 objectives (#4141, WR-1230) on main at 1e3dfa2d"
       ],
       "features": [
         "FEAT-DEV-04"
@@ -9548,7 +9601,9 @@
         "The SQL page runs on Databricks SQL and Snowflake warehouses, sending only reads (#4054, WR-1091, Preview; #4051, WR-1090) on main at 5f1caa06",
         "Native command inventory with states A to G for Fabric, Databricks and Snowflake (#4136, WR-1250); Stop just before a platform query starts, FOR SHARE wording and explorer tab keys (#4151, WR-1092); Create's SQL query tile asks where the query runs (#4131, WR-1182); Snowflake fuzz round 6 fixes and nesting time tests (#4098, WR-1072..1077; #4127, WR-1166; #4159) on main at 2cd67587",
         "Snowflake DDL, sequences, FLATTEN RECURSIVE, PIVOT ANY, VARIANT text and array fixes (#4168, WR-1044..1049, WR-1078, WR-1079, WR-1162); Databricks SQL typing fixes (#4158, #4169); Snowflake row locks refused as locks (#4165, WR-1093); the saved-query list keeps the newest answer (#4192, WR-1198); native New and Run menus per platform skin (#4138, WR-1251; #4184, WR-1252) on main at 786b7fba",
-        "Databricks Jobs: validate, create paused and run now, each write confirmed (#3704, DBX-003) on main at 2845079c"
+        "Databricks Jobs: validate, create paused and run now, each write confirmed (#3704, DBX-003) on main at 2845079c",
+        "The SQL page runs on files on this PC with no sign-in (#4183, WR-1094); Databricks SQL conv past an unsigned long and unbase64 of non-base64 text as Spark with ANSI on (#4220, WR-1217) on main at eee10d68",
+        "Snowflake NUMBER arithmetic stays exact (#4205, WR-1170..1178); Snowflake GET reads one key and VARIANT indexes read as in Snowflake (#4253, WR-1386); hex reads its value once in Spark and Databricks SQL (#4228, WR-1218) on main at 1e3dfa2d"
       ],
       "features": [
         "FEAT-EXT-05"
@@ -9690,8 +9745,13 @@
         4165,
         4168,
         4169,
+        4183,
         4184,
-        4192
+        4192,
+        4205,
+        4220,
+        4228,
+        4253
       ],
       "computed": {
         "benefit": 3.8,
@@ -9762,7 +9822,8 @@
         "Started on Chris's master prompt (2026-12-11 19:08Z, 'begin Phase 1 immediately'); commercial catalog, feature registry and entitlement interface, Community Preview with nothing gated (#3880, WR-900 to WR-903); the six WR-904 inventory rows mapped in the catalog (#3899) on main at 44fd4347",
         "Commercial readiness evidence report (#3936, WR-912) on main at 99893e08",
         "Signed licence documents and the billing boundary (#4135, WR-913, WR-914) on main at 2cd67587",
-        "Licence issuer: Paddle sandbox adapter and Azure Functions entry point (#4208, WR-1241) on main at 2845079c"
+        "Licence issuer: Paddle sandbox adapter and Azure Functions entry point (#4208, WR-1241) on main at 2845079c",
+        "Settings > Editions: View as, Compare and License (#3882, WR-905..907, WR-913) on main at 1e3dfa2d"
       ],
       "features": [],
       "acceptance": [
@@ -9790,6 +9851,7 @@
       "state": "In progress",
       "prs": [
         3880,
+        3882,
         3899,
         3936,
         4135,
@@ -9875,7 +9937,8 @@
         "Capability gap review for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake, 2026-12-20 (product check lane, on request during max pace); new feature, so building it needs the product owner's card",
         "Monitor > Runs (FEAT-OPS-03, app/ui/runs.js) has no Databricks or Snowflake rows; Databricks runs are on app/ui/dbx-monitor.js",
         "Approved for a mockup only on the product owner's card, 2026-12-21 00:30Z (Chris 'Yes, mock up PB-144'); building it needs a later card",
-        "Build open: Monitor > Runs lists Databricks job runs and Lakeflow updates (#4105, WR-1101, open PR, Preview); the product owner took it out of draft on a card, 2026-12-21 (Chris 'Yes, ready')"
+        "Build open: Monitor > Runs lists Databricks job runs and Lakeflow updates (#4105, WR-1101, open PR, Preview); the product owner took it out of draft on a card, 2026-12-21 (Chris 'Yes, ready')",
+        "Build merged: Monitor > Runs lists Databricks job runs and Lakeflow updates (#4105, WR-1101), and Monitor > Snowflake shows Tasks, Dynamic tables and Loads, read only (#4182, WR-1096); needs a live read and the product owner's acceptance on main at eee10d68"
       ],
       "features": [
         "FEAT-OPS-03"
@@ -9890,7 +9953,8 @@
         "Capability gap review 2026-12-20"
       ],
       "prs": [
-        4105
+        4105,
+        4182
       ],
       "depends_on": [],
       "computed": {
@@ -9926,7 +9990,8 @@
         "Approved to plan and build on the product owner's card, 2026-12-21 00:30Z (Chris 'Yes, plan and build PB-145'); any new screen gets a mockup and card first",
         "Build open: project checks and a deploy plan in a team's CI pipeline, stage 1 (#4093, open PR)",
         "Stage 1 merged: project checks and a deploy plan in a team's CI pipeline (#4093, WR-1102); stages 2 and 3 to follow on main at 2cd67587",
-        "Stage 2 merged: the CI deploy plan is compared with the workspace as the pipeline's own identity (#4162) on main at 786b7fba"
+        "Stage 2 merged: the CI deploy plan is compared with the workspace as the pipeline's own identity (#4162) on main at 786b7fba",
+        "fabric-desktop nb run runs a notebook headless in CI (#4196) on main at 1e3dfa2d"
       ],
       "features": [
         "FEAT-EXT-01",
@@ -9943,7 +10008,8 @@
       ],
       "prs": [
         4093,
-        4162
+        4162,
+        4196
       ],
       "depends_on": [],
       "computed": {
@@ -10123,7 +10189,8 @@
         "Second capability gap review, 2026-12-21, for teams that build and test their daily work in KratosForge before carrying it to Fabric, Databricks or Snowflake; new feature, so building it needs the product owner's card",
         "openPalette (app/ui/features.js) lists pages and commands only; the 12-19 UI parity review ranked cross-platform search among its gaps",
         "Approved for a mockup only on the product owner's card, 2026-12-21 00:35Z (Chris 'Yes, mock up PB-149'); building it needs a later card",
-        "Build merged on the product owner's build card (2026-12-27): Find (Ctrl+K) finds tables and items on Databricks, Snowflake and Fabric (#4200); needs a live read and acceptance on main at 2845079c"
+        "Build merged on the product owner's build card (2026-12-27): Find (Ctrl+K) finds tables and items on Databricks, Snowflake and Fabric (#4200); needs a live read and acceptance on main at 2845079c",
+        "Find (Ctrl+K) finds Snowflake tasks by name (#4237, WR-1222) on main at 1e3dfa2d"
       ],
       "features": [
         "FEAT-ONE-01",
@@ -10139,7 +10206,8 @@
         "Capability gap review 2026-12-21"
       ],
       "prs": [
-        4200
+        4200,
+        4237
       ],
       "depends_on": [],
       "computed": {

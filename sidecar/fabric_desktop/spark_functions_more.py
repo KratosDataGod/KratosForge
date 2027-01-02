@@ -24,13 +24,22 @@ from duckdb.experimental.spark.sql.column import Column
 
 # Kinds of argument: "c" a Column or a column name; "n" that, or a Python number (a literal); "l" a Python value
 # (a literal) or a Column; "*c" any number of Columns or names.
-_Param = tuple[str, str, bool]  # name, kind, optional (None leaves it out)
+_Param = tuple[str, str, bool | str]  # name, kind, optional (None leaves it out; _NULLABLE: no default)
+_NULLABLE = "nullable"  # a parameter PySpark takes first and allows None in (convert_timezone's sourceTz)
 
 _C, _N, _L, _MANY = "c", "n", "l", "*c"
+_IGNORE = "ignore"  # nth_value's ignoreNulls: False, the default, only (WR-1054)
+_ZERO = "zero"  # make_dt_interval's parts: a column, a number, or None for 0, as PySpark gives lit(0)
+_IGNORE_NULLS = ("{fn}(..., ignoreNulls=True) doesn't run on this PC yet, so nothing ran. Write it as "
+                 "F.expr(\"{fn}(col, n) IGNORE NULLS\").over(window).")
+# PySpark's own values for arguments left out before one that is given, as it fills them: F.mask("s",
+# digitChar=F.lit("D")) is mask(s, 'X', 'x', 'D', NULL), not mask(s, 'D')
+_FILLED: dict[str, dict[str, str | None]] = {
+    "mask": {"upperChar": "X", "lowerChar": "x", "digitChar": "n", "otherChar": None}}
 _SCHEMA, _OPTIONS = "schema", "options"  # a DataType, DDL text or a Column (WR-1052); a dict of reader options
 
 
-def _p(name: str, kind: str = _C, optional: bool = False) -> _Param:
+def _p(name: str, kind: str = _C, optional: bool | str = False) -> _Param:
     return (name, kind, optional)
 
 
@@ -109,6 +118,36 @@ SPECS: dict[str, tuple[str, list[_Param]]] = {
     "regr_sxx": ("regr_sxx", [_p("y"), _p("x")]), "regr_syy": ("regr_syy", [_p("y"), _p("x")]),
     "regr_sxy": ("regr_sxy", [_p("y"), _p("x")]),
     "regr_slope": ("regr_slope", [_p("y"), _p("x")]), "regr_intercept": ("regr_intercept", [_p("y"), _p("x")]),
+    # WR-1054 candidates
+    "timestamp_seconds": ("timestamp_seconds", [_p("col")]),
+    "timestamp_millis": ("timestamp_millis", [_p("col")]),
+    "timestamp_micros": ("timestamp_micros", [_p("col")]),
+    "make_timestamp": ("make_timestamp", [_p("years"), _p("months"), _p("days"), _p("hours"), _p("mins"), _p("secs"), _p("timezone", _C, True)]),
+    "make_timestamp_ltz": ("make_timestamp_ltz", [_p("years"), _p("months"), _p("days"), _p("hours"), _p("mins"), _p("secs"), _p("timezone", _C, True)]),
+    "make_dt_interval": ("make_dt_interval", [_p("days", _ZERO, True), _p("hours", _ZERO, True), _p("mins", _ZERO, True),
+                                              _p("secs", _ZERO, True)]),
+    "nth_value": ("nth_value", [_p("col"), _p("offset", _L), _p("ignoreNulls", _IGNORE, True)]),
+    "first_value": ("first_value", [_p("col"), _p("ignoreNulls", _L, True)]),
+    "last_value": ("last_value", [_p("col"), _p("ignoreNulls", _L, True)]),
+    "mask": ("mask", [_p("col"), _p("upperChar", _C, True), _p("lowerChar", _C, True), _p("digitChar", _C, True), _p("otherChar", _C, True)]),
+    "make_ym_interval": ("make_ym_interval", [_p("years", _ZERO, True), _p("months", _ZERO, True)]),
+    "sentences": ("sentences", [_p("string"), _p("language", _C, True), _p("country", _C, True)]),
+    "convert_timezone": ("convert_timezone", [_p("sourceTz", _C, _NULLABLE), _p("targetTz"), _p("sourceTs")]),
+    "to_binary": ("to_binary", [_p("col"), _p("format", _C, True)]),
+    "try_to_binary": ("try_to_binary", [_p("col"), _p("format", _C, True)]),
+    "try_mod": ("try_mod", [_p("left"), _p("right")]),
+    "dayname": ("dayname", [_p("col")]),
+    "monthname": ("monthname", [_p("col")]),
+    "nullifzero": ("nullifzero", [_p("col")]),
+    "current_database": ("current_database", []), "current_schema": ("current_schema", []),
+    "current_catalog": ("current_catalog", []), "current_user": ("current_user", []),
+    "user": ("user", []), "session_user": ("session_user", []), "localtimestamp": ("localtimestamp", []),
+    "try_url_decode": ("try_url_decode", [_p("str")]),
+    "try_parse_url": ("try_parse_url", [_p("url"), _p("partToExtract"), _p("key", _C, True)]),
+    "timestamp_add": ("timestampadd", [_p("unit", _L), _p("quantity"), _p("ts")]),
+    "timestamp_diff": ("timestampdiff", [_p("unit", _L), _p("start"), _p("end")]),
+    "string_agg": ("string_agg", [_p("col"), _p("delimiter", _C, True)]),
+    "listagg": ("listagg", [_p("col"), _p("delimiter", _C, True)]),
     # refused on this PC as in SQL (the SQL refusal says why)
     "xpath": ("xpath", [_p("xml"), _p("path")]), "xpath_string": ("xpath_string", [_p("xml"), _p("path")]),
     "xpath_boolean": ("xpath_boolean", [_p("xml"), _p("path")]),
@@ -118,6 +157,23 @@ SPECS: dict[str, tuple[str, list[_Param]]] = {
     "xpath_int": ("xpath_int", [_p("xml"), _p("path")]), "xpath_long": ("xpath_long", [_p("xml"), _p("path")]),
     "xpath_short": ("xpath_short", [_p("xml"), _p("path")]),
     "reflect": ("reflect", [_p("cols", _MANY)]), "java_method": ("java_method", [_p("cols", _MANY)]),
+}
+
+# Functions DuckDB's Spark API has but answers wrong on DuckDB 1.5 (the version this app ships), written the same way
+# so they answer as the Spark SQL function does on this PC (WR-1310): date_diff took its dates the wrong way round,
+# concat_ws wrote an array's text, array_distinct/array_min/array_join/array_intersect dropped or mishandled NULL
+# elements, array_union sorted and levenshtein counted bytes. DuckDB 2.0's own versions of most are right; these
+# replace both. (negative and array_max already answer as Spark on this PC.)
+REPLACING: dict[str, tuple[str, list[_Param]]] = {
+    "date_diff": ("date_diff", [_p("end"), _p("start")]),
+    "datediff": ("datediff", [_p("end"), _p("start")]),
+    "concat_ws": ("concat_ws", [_p("sep", _L), _p("cols", _MANY)]),
+    "array_distinct": ("array_distinct", [_p("col")]),
+    "array_min": ("array_min", [_p("col")]),
+    "array_join": ("array_join", [_p("col"), _p("delimiter", _L), _p("null_replacement", _L, True)]),
+    "array_intersect": ("array_intersect", [_p("col1"), _p("col2")]),
+    "array_union": ("array_union", [_p("col1"), _p("col2")]),
+    "levenshtein": ("levenshtein", [_p("left"), _p("right"), _p("threshold", _L, True)]),
 }
 
 # Spark's column name where it isn't the function's own name over its arguments ({args}, or {0}, {1}...).
@@ -325,7 +381,19 @@ def _make(fn_name: str, sql_name: str, params: list[_Param]) -> Callable[..., Co
                     parts.append(hole(item))
                     shown.append(_as_shown(parts[-1]))
                 continue
+            if kind == _ZERO and value is None:
+                value = 0  # PySpark gives lit(0) for an argument left out
+            if value is None and name in _FILLED.get(fn_name, {}):
+                parts.append(_literal(_FILLED[fn_name][name]))
+                shown.append(_shown(_FILLED[fn_name][name]))
+                continue
             if value is None and optional:
+                continue
+            if kind == _IGNORE:
+                if not isinstance(value, bool):
+                    raise TypeError(f"{fn_name}()'s {name} takes True or False, not {value!r}.")
+                if value:
+                    raise NotImplementedError(_IGNORE_NULLS.format(fn=fn_name))
                 continue
             if kind == _OPTIONS:
                 parts.append(_options(fn_name, value))
@@ -337,7 +405,7 @@ def _make(fn_name: str, sql_name: str, params: list[_Param]) -> Callable[..., Co
                 parts.append(_literal(value if isinstance(value, str) else _ddl(fn_name, value)))
                 shown.append(parts[-1])
                 continue
-            if isinstance(value, Column) or (kind in (_C, _N) and isinstance(value, str)):
+            if isinstance(value, Column) or (kind in (_C, _N, _ZERO) and isinstance(value, str)):
                 parts.append(hole(value))
                 shown.append(_as_shown(parts[-1]))
             elif kind == _C:
@@ -353,7 +421,8 @@ def _make(fn_name: str, sql_name: str, params: list[_Param]) -> Callable[..., Co
 
     signature = inspect.Signature([
         inspect.Parameter(name, inspect.Parameter.VAR_POSITIONAL) if kind == _MANY else
-        inspect.Parameter(name, inspect.Parameter.POSITIONAL_OR_KEYWORD, default=None if optional else inspect.Parameter.empty)
+        inspect.Parameter(name, inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                          default=None if optional is True else inspect.Parameter.empty)
         for name, kind, optional in params])
     call.__name__ = fn_name
     call.__qualname__ = fn_name
@@ -366,6 +435,11 @@ def _make(fn_name: str, sql_name: str, params: list[_Param]) -> Callable[..., Co
 def functions() -> dict[str, Callable[..., Column]]:
     """Each function in SPECS, by its PySpark name."""
     return {name: _make(name, sql_name, params) for name, (sql_name, params) in SPECS.items()}
+
+
+def replacing() -> dict[str, Callable[..., Column]]:
+    """Each function in REPLACING, by its PySpark name."""
+    return {name: _make(name, sql_name, params) for name, (sql_name, params) in REPLACING.items()}
 
 
 def higher_order(array_sort: Callable[..., Column]) -> dict[str, Callable[..., Column]]:

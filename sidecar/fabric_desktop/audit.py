@@ -41,8 +41,11 @@ GENESIS = audit_chain.GENESIS
 # Calls that only read or watch. Everything else is recorded, so a new call is audited unless it
 # is added here on purpose. academy_run and learn_lab_run run a learner's code, but in a sandbox
 # whose writes are rolled back, so they change nothing a person would audit; pbi_embed_token is
-# left off because it issues a credential.
+# left off because it issues a credential. optimize_check_all writes nothing to any lakehouse; it
+# only refreshes this PC's own registry notes (schema version, access, last check). That local
+# bookkeeping is the only write allowed here: never list a call that writes elsewhere.
 READ_ONLY = frozenset("""
+commercial_status commercial_view_as commercial_compare commercial_matrix commercial_licence_check commercial_licence_order academy_certificates academy_certificate_request academy_certificate_check
 skins_list native_commands_list parity_matrix access_platform_grants databricks_catalog databricks_catalog_item databricks_compute databricks_job_validate databricks_jobs_named access_cache access_find_person access_lakehouse access_review access_who_can_read agents_list all_schedules cached_schemas app_settings
 editor_pending editor_status telemetry_status support_bundle_preview folder_on_this_pc benchmark_notebooks capacity_health catalog catalog_tables cost_report endorsements environment fabric_runs
 governance_applicability governance_overview governance_policy governance_resolve history
@@ -75,7 +78,7 @@ usage_preview companion_status
 risk_check meta_risk_gate risk_settings meta_optimize_check
 model_bpa_status model_bpa_risk model_bpa_share_preview model_semantic_share_preview
 incidents_board incidents_for_me incident_sla_policy incidents_history incident_impact
-optimize_discover optimize_findings optimize_recommendations optimize_status optimization_assess optimization_share_preview excellence_assess
+optimize_discover optimize_findings optimize_recommendations optimize_status optimize_check_all optimize_upgrade_plan optimization_assess optimization_share_preview excellence_assess
 cp_status cp_discover cp_plan cp_adopt_preview cp_check cp_cost cp_inventory cp_upgrade_plan cp_export
 tenant_settings_history
 platform_notify_settings platform_notify_open
@@ -90,7 +93,7 @@ notebook_file_path notebook_disk_stamp notebook_name_for_path notebook_listing n
 notebook_formats_import_check notebook_print_page notebook_report_open notebook_report_page notebook_prod_pending
 profile_get profile_report profile_avatar profile_mastery
 notebook_comments_list
-engine_catalog engine_connections engine_prepare engine_state engine_poll_cell engine_profiles engine_discover databricks_runs databricks_run databricks_billing_last databricks_sync_pairs databricks_sync_compare databricks_bundle_targets databricks_bundle_validate databricks_bundle_plan snowflake_check connection_check snowpark_api_check snowflake_objects snowflake_object snowflake_tasks snowflake_dynamic_tables platform_sql_select
+engine_catalog engine_connections engine_prepare engine_state engine_poll_cell engine_profiles engine_discover databricks_runs databricks_run databricks_billing_last databricks_sync_pairs databricks_sync_compare databricks_bundle_targets databricks_bundle_validate databricks_bundle_plan snowflake_check connection_check snowpark_api_check snowflake_objects snowflake_object snowflake_tasks snowflake_dynamic_tables platform_sql_select snowflake_warehouses
 databricks_volumes databricks_volume_describe databricks_volume_files
 compare_platforms
 learn_catalog learn_module learn_lab_run learn_lab_check learn_lab_hint learn_rule_guides learn_dismissals

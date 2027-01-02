@@ -15,6 +15,7 @@ const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
 const LOCAL = [
   ["r-failed", "pl_failed", "failed"], ["r-running", "pl_running", "running"], ["r-cancelled", "pl_cancelled", "cancelled"],
   ["r-interrupted", "pl_interrupted", "interrupted"], ["r-odd", "pl_odd", "paused"], ["r-empty", "pl_empty", "succeeded"],
+  ["r-real", "pl_real", "succeeded"],
 ].map(([run_id, pipeline, state], i) => ({ run_id, pipeline, state, started: ago(30 + i), seconds: 12, options: { mocked: [] } }));
 
 // pipeline_run_status per run: a record, null, or an error.
@@ -27,6 +28,10 @@ const RECORDS = {
   ] }),
   "r-odd": () => null,
   "r-empty": () => ({ state: "succeeded", activities: [] }),
+  "r-real": () => ({ state: "succeeded", real: { ran: 2, real: 1, mocked: ["Copy orders"], inactive: [] }, activities: [
+    { id: "a1", name: "Wait a bit", type: "Wait", state: "succeeded", executed_by: "adapter", seconds: 1 },
+    { id: "a2", name: "Copy orders", type: "Copy", state: "succeeded", executed_by: "mock", seconds: 0 },
+  ] }),
 };
 
 const WS = "w-sales";
@@ -107,6 +112,14 @@ test("a cancelled run's activities say which were cancelled and which never star
   assert.match(kids[0], /^Cancelled\s+Wait a bit · Wait/);
   assert.match(kids[1], /^Not started\s+Copy orders · Copy data/);
   assert.match(await run("pl_cancelled").innerText(), /1 of 2 activities ran/);
+});
+
+// WR-1290: with the engine's count, the summary says how many of the activities that ran did so for real.
+test("a local run's summary says how many of its activities ran for real", { skip }, async () => {
+  const kids = await open("pl_real");
+  assert.match(kids[1], /^Mocked\s+Copy orders · Copy data/);
+  assert.match(await run("pl_real").innerText(), /2 of 2 activities ran · 1 of 2 ran for real/);
+  assert.doesNotMatch(await run("pl_cancelled").innerText(), /for real/, "a record without the count says nothing about it");
 });
 
 test("Fabric runs show Cancelled, Unknown with what Fabric said, and Running when freshly read", { skip }, async () => {

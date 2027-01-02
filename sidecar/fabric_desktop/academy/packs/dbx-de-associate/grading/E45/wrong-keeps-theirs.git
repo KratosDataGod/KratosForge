@@ -1,0 +1,2 @@
+git status
+git merge -X theirs main -m "Merge main into feature/dedupe"

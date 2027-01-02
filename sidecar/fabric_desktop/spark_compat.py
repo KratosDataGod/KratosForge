@@ -15,6 +15,7 @@ import functools
 import inspect
 import itertools
 import logging
+import json
 import re
 import sys
 import types
@@ -243,6 +244,22 @@ def _typed(kind: str, col: Column, *args: Any) -> Column:
     return col
 
 
+_TO_JSON = "to_json:"  # a _TYPED kind, then the options as JSON text
+
+
+def _typed_to_json(original: Any) -> Any:
+    """F.to_json(col, options), noted so a select writes it by col's type (_typed_sql)."""
+    def to_json(col: Any, options: dict[str, Any] | None = None) -> Column:
+        from . import spark_json
+        if options is not None and not isinstance(options, dict):
+            raise TypeError(f"to_json's options take a dict, such as {{'timestampFormat': 'yyyy-MM-dd'}}, not "
+                            f"{type(options).__name__}.")
+        named = spark_json.named_options({str(k): str(v) for k, v in (options or {}).items()})
+        return _typed(_TO_JSON + json.dumps(named, sort_keys=True), original(col), col)
+    to_json.__doc__ = original.__doc__
+    return to_json
+
+
 def _typed_columns(df: DataFrame, cols: Any, generators: bool = True) -> list[Any]:
     """``cols`` with each function in _TYPED given the form its arguments' types call for: size of a map
     counts its keys, reverse of an array reverses it, sequence of whole numbers counts down, and explode
@@ -257,8 +274,17 @@ def _typed_columns(df: DataFrame, cols: Any, generators: bool = True) -> list[An
             continue
         kind, args = _TYPED[text] if text in _TYPED else ("", ())
         if generators and kind in _GENERATORS:
-            out.extend(_generator_columns(df, kind, args[0]) or [c])
-            continue
+            # The array a generator reads takes its own typed form first: explode(sequence(1, n)) counts down
+            # for a negative n, as sequence(1, n) alone does (WR-1058)
+            a = args[0]
+            for key in found:
+                new = _typed_sql(df, *_TYPED[key]) if key != text else None
+                if new is not None:
+                    a = a.replace(key, new)
+            made_columns = _generator_columns(df, kind, a)
+            if made_columns:
+                out.extend(made_columns)
+                continue
         for key in found:
             new = _typed_sql(df, *_TYPED[key])
             if new is not None:
@@ -294,6 +320,21 @@ def _typed_sql(df: DataFrame, kind: str, args: tuple[str, ...]) -> str | None:
         return f"CASE WHEN {a} IS NULL THEN -1 ELSE CAST(cardinality({a}) AS INTEGER) END"
     if kind == "reverse" and types[0].endswith("[]"):
         return f"list_reverse({a})"
+    if kind.startswith("date_interval_") and types[0] == "DATE":
+        # a date plus or minus days, months or years is a date in Spark (date_add, add_months), where DuckDB gives a
+        # timestamp without a time zone; plus hours, minutes or seconds it is Spark's timestamp (WR-1314)
+        _, _, sign, result = kind.split("_")
+        return f"CAST({a} {'+' if sign == 'plus' else '-'} {args[1]} AS {'DATE' if result == 'date' else 'TIMESTAMPTZ'})"
+    if kind.startswith(_TO_JSON):
+        # to_json written by its argument's type, as spark.sql writes it (spark_json): a NULL struct field is left
+        # out, as Spark leaves it out; DuckDB's to_json wrote "x":null (WR-1316)
+        from . import spark_json
+        options = json.loads(kind[len(_TO_JSON):])
+        body = spark_json.to_json_sql("kf_once.kf_a", exp.DataType.build(types[0], dialect="duckdb"), options)
+        # read and written again as spark.sql writes it, so its lambdas suit this DuckDB (spark_complex._to_json)
+        from . import spark_complex
+        return spark_complex._sql(spark_complex._parse(
+            f"(LIST_TRANSFORM([{{'kf_a': kf_json_value}}], kf_once -> {body}))[1]")).replace("kf_json_value", a, 1)
     if kind == "sequence" and all(t in _WHOLE_TYPES for t in types):
         whole = "BIGINT" if "BIGINT" in types else "INTEGER"
         s, e = args[:2]
@@ -581,6 +622,8 @@ def format_number(col: Any, d: int) -> Column:
     2.675 a little below, so 2.67; 0.125 is exactly a tie, so 0.12). DuckDB's round_even does none of
     this the same on 1.x and 2.0, so it is done on exact decimals by hand and printed from their digits."""
     x, d = _col_sql(col), int(d)
+    if d < 0:  # NULL text in Spark, which answered with the number's digits here (WR-1310)
+        return _sql("CAST(NULL AS VARCHAR)")
     if not 0 <= d <= 18:
         return _sql(f"printf('%,.{max(d, 0)}f', {x})")
     double = f"CAST({x} AS DOUBLE)"
@@ -632,14 +675,15 @@ def _printed(rounded: str, d: int, negative: str) -> str:
 
 
 def to_json(col: Any, options: Any = None) -> Column:
-    if options:
-        print(f"Note: to_json options ({', '.join(options)}) are ignored on this PC.")
+    """DuckDB's to_json; install wraps it (_typed_to_json) so a select writes it as Spark does, options and all."""
     return _call("to_json({0})", col)
 
 
 def substring(str: Any, pos: int, len: int) -> Column:  # noqa: A002
-    """Position 0 counts as 1, as in Spark."""
-    return _call(f"substring({{0}}, {int(pos)}, {int(len)})", str).alias(f"substring({_name_of(str)}, {int(pos)}, {int(len)})")
+    """Position 0 counts as 1, and a negative length takes nothing (WR-1313; DuckDB counted back from pos), as in
+    Spark."""
+    return _call(f"substring({{0}}, {int(pos)}, {max(int(len), 0)})", str).alias(
+        f"substring({_name_of(str)}, {int(pos)}, {int(len)})")
 
 
 def concat(*cols: Any) -> Column:
@@ -688,6 +732,8 @@ def _expr(read: exp.Expression, text: str) -> Column:
     select = spark_sql.spark_legacy_times(spark_sql.spark_fixes(spark_sql.spark_legacy_casts(exp.select(read.copy()))))
     item = cast(exp.Select, select).expressions[0]
     body = item.this if isinstance(item, exp.Alias) else item
+    _typed_sequences(body)
+    _typed_date_intervals(body)
     if isinstance(read, exp.Alias):
         aliased = _sql(spark_sql.duckdb_sql(body)).alias(read.alias)
         aliased._fd_spark, aliased._fd_spark_text = read, text  # type: ignore[attr-defined]  # MISSING_GROUP_BY
@@ -706,6 +752,46 @@ def _expr(read: exp.Expression, text: str) -> Column:
                 return _named(col, literal.this)
             literal.replace(exp.Var(this=literal.this))
     return _named(col, spark_sql.spark_name(shown))
+
+
+def _typed_sequences(body: exp.Expression) -> None:
+    """Each sequence(start, stop[, step]) in an F.expr or selectExpr text, noted as F.sequence notes it, so a
+    select gives it the form its arguments' types call for: generate_series alone counts up only, so
+    sequence(1, a) gave [] for a negative a (WR-1058)."""
+    for node in body.find_all(exp.GenerateSeries):
+        if node.args.get("is_end_exclusive"):
+            continue
+        parts = [node.args[k] for k in ("start", "end", "step") if node.args.get(k) is not None]
+        key = str(duckdb.SQLExpression(spark_sql.duckdb_sql(node)))
+        if len(_TYPED) >= _TYPED_KEPT:
+            _TYPED.pop(next(iter(_TYPED)))
+        _TYPED[key] = ("sequence", tuple(f"({spark_sql.duckdb_sql(p)})" for p in parts))
+
+
+def _interval_unit_result(node: exp.Expression) -> str | None:
+    """"date" or "time" for an INTERVAL n <unit> of one unit (_interval_result's rule), else None."""
+    unit = node.args.get("unit") if isinstance(node, exp.Interval) else None
+    name = unit.name.upper() if isinstance(unit, exp.Var) else ""
+    return "date" if name in _DATE_UNITS else "time" if name in _TIME_UNITS else None
+
+
+def _typed_date_intervals(body: exp.Expression) -> None:
+    """Each date + or - INTERVAL n <unit> inside an F.expr or selectExpr text, noted as Column + F.expr("INTERVAL
+    ...") notes it, so a select types it as Spark does when the other side is a date: F.expr("d + INTERVAL 1 DAY")
+    was DuckDB's timestamp, where Spark gives a date (WR-1317)."""
+    for node in body.find_all(exp.Add, exp.Sub):
+        sign = "minus" if isinstance(node, exp.Sub) else "plus"
+        if result := _interval_unit_result(node.expression):
+            date, interval = node.this, node.expression
+        elif sign == "plus" and (result := _interval_unit_result(node.this)):
+            date, interval = node.expression, node.this
+        else:
+            continue
+        key = str(duckdb.SQLExpression(spark_sql.duckdb_sql(node)))
+        if len(_TYPED) >= _TYPED_KEPT:
+            _TYPED.pop(next(iter(_TYPED)))
+        _TYPED[key] = (f"date_interval_{sign}_{result}",
+                       (f"({spark_sql.duckdb_sql(date)})", f"({spark_sql.duckdb_sql(interval)})"))
 
 
 def to_date(col: Any, format: str | None = None) -> Column:  # noqa: A002 - PySpark's name
@@ -1167,15 +1253,16 @@ def _between(self: Column, lowerBound: Any, upperBound: Any) -> Column:  # noqa:
 
 def _substr(self: Column, startPos: Any, length: Any) -> Column:  # noqa: N803 - PySpark's names
     """Column.substr: ``length`` characters from 1-based ``startPos`` (Spark's substring), both ints or
-    both Columns, as PySpark requires."""
+    both Columns, as PySpark requires; none for a negative length."""
     ints = all(isinstance(v, int) and not isinstance(v, bool) for v in (startPos, length))
     if not ints and not (isinstance(startPos, Column) and isinstance(length, Column)):
         raise TypeError(f"startPos and length must both be ints or both be Columns, got "
                         f"{type(startPos).__name__} and {type(length).__name__}")
     name = f"substring({_spark_text(self)}, {_spark_text(startPos)}, {_spark_text(length)})"
+    # a negative length takes nothing, as in Spark (DuckDB counted back from startPos, WR-1313)
     if ints:
-        return _named(_call(f"substring({{0}}, {startPos}, {length})", self), name)
-    return _named(_call("substring({0}, {1}, {2})", self, startPos, length), name)
+        return _named(_call(f"substring({{0}}, {startPos}, {max(length, 0)})", self), name)
+    return _named(_call("substring({0}, {1}, CASE WHEN {2} < 0 THEN 0 ELSE {2} END)", self, startPos, length), name)
 
 
 def _bitwise(operator: str) -> Any:
@@ -1233,6 +1320,18 @@ def _ordered(name: str, fn: Any) -> Any:
         out = fn(self)
         out._fd_order = _ORDERS[name]
         return out
+    return order
+
+
+def _ordered_function(name: str, fn: Any) -> Any:
+    """``F.desc(x)`` and the other sort-order functions, as ``x.desc()``: a window reads the order from the
+    column, which DuckDB's own functions leave unset."""
+    def order(col: Any) -> Column:
+        if not isinstance(col, (str, Column)):
+            raise TypeError(f"F.{name}() takes a Column or a column name, and this call gives it {col!r}, so nothing "
+                            "ran. Spark stops on it too.")
+        return getattr(F.col(col) if isinstance(col, str) else col, name)()
+    order.__doc__ = fn.__doc__
     return order
 
 
@@ -1971,12 +2070,18 @@ def _fillna(self: DataFrame, value: Any, subset: Any = None) -> DataFrame:
     cols = []
     for c, t in _types(self):
         if c in fills:
-            v = fills[c]
-            # An int into a double column stays a double; a float into an int column is truncated, as in Spark.
-            cols.append(_sql(f"coalesce({_col_sql(c)}, CAST({exp.convert(v).sql('duckdb')} AS {t}))").alias(c))
+            # The value cast as Spark casts it to the column's type: a float into an int column is cut toward
+            # zero, not rounded, and NaN or infinity give what Spark's cast gives (WR-1056)
+            cols.append(F.coalesce(F.col(c), _cast_value(fills[c], t)).alias(c))
         else:
             cols.append(F.col(c))
     return self.select(*cols)
+
+
+def _cast_value(value: Any, dtype: str) -> Column:
+    """``value`` as a column of ``dtype``, through this engine's Spark cast (which cuts a float toward zero
+    for a whole-number type). None is a NULL of that type."""
+    return F.lit(value).cast(dtype)
 
 
 def _types(df: DataFrame) -> list[tuple[str, str]]:
@@ -2006,9 +2111,13 @@ def _replace(self: DataFrame, to_replace: Any, value: Any = None, subset: Any = 
     cols = []
     for c, t in _types(self):
         if c in wanted and _fillable(t, sample):
-            whens = " ".join(f"WHEN {_col_sql(c)} = {exp.convert(k).sql('duckdb')} THEN {exp.convert(v).sql('duckdb')}"
-                             for k, v in mapping.items())
-            cols.append(_sql(f"CASE {whens} ELSE {_col_sql(c)} END").alias(c))
+            # Each new value is cast to the column's type, as in Spark: an int column stays an int column, and
+            # 11.5 into it is 11 (WR-1056)
+            replaced = None
+            for k, v in mapping.items():
+                hit = F.col(c) == F.lit(k)
+                replaced = F.when(hit, _cast_value(v, t)) if replaced is None else replaced.when(hit, _cast_value(v, t))
+            cols.append((replaced.otherwise(F.col(c)) if replaced is not None else F.col(c)).alias(c))
         else:
             cols.append(F.col(c))
     return self.select(*cols)
@@ -2314,6 +2423,10 @@ def _keys_first(df: DataFrame, keys: list[str]) -> DataFrame:
     return DataFrame(rel, df.session)
 
 
+# DuckDB's own name for a frame (not one given with df.alias), which can't be part of another name
+_OWN_ALIAS = re.compile(r"(?:unnamed_relation|arrow_object)_[0-9a-f]+")
+
+
 def _same_self(fn: Any) -> Any:
     """A join of a DataFrame with itself: DuckDB needs the two sides named apart. A join with no
     condition pairs every row with every row, as in Spark (``df.join(df2)``, any ``how``), and
@@ -2333,6 +2446,12 @@ def _same_self(fn: Any) -> Any:
             keys = [on] if isinstance(on, str) else on if isinstance(on, list) and all(isinstance(k, str) for k in on) else []
             if keys:  # a semi or anti join too: the left's keys, then the rest of its columns
                 self = _keys_first(self, keys)
+                if _OWN_ALIAS.fullmatch(other.relation.alias) and other.relation.alias in self.relation.sql_query():
+                    # The right is a frame the left was already joined from (b, after a.join(b.select('id', 'k'),
+                    # 'id')): DuckDB 1.5's semi or anti join then dropped the left's columns from it (k), and a later
+                    # join of the same frame stopped on its name found twice. Joined on names, the right is named
+                    # apart (WR-1311).
+                    other = DataFrame(other.relation.set_alias(f"fd_right_{next(_ids)}"), other.session)
             return fn(self, other, on, how, *args[2:], **kwargs)
         return fn(self, other, *args, **kwargs)
     join.__doc__ = fn.__doc__
@@ -2348,7 +2467,8 @@ def _same(self: DataFrame, *_args: Any, **_kwargs: Any) -> DataFrame:
 
 class PivotedData:
     """``df.groupBy(...).pivot(column, values)`` then an aggregate: one column per value, each the
-    aggregate over that value's rows (``sum(x) FILTER (WHERE column = value)``), NULL for a value with no rows."""
+    aggregate over that value's rows (``sum(x) FILTER (WHERE column IS NOT DISTINCT FROM value)``), NULL for a
+    value with no rows."""
 
     def __init__(self, grouped: GroupedData, column: str, values: list[Any] | None):
         self._grouped, self._column, self._values = grouped, column, values
@@ -2358,18 +2478,21 @@ class PivotedData:
         if len(exprs) == 1 and isinstance(exprs[0], dict):
             exprs = tuple(_dict_agg(df, exprs[0]))
         values = self._values
-        if values is None:  # Spark finds them, sorted
-            values = sorted(r[0] for r in df.select(self._column).distinct().collect() if r[0] is not None)
+        if values is None:  # Spark finds them, sorted, NULL first and named null (WR-1057)
+            found = [r[0] for r in df.select(self._column).distinct().collect()]
+            values = ([None] if None in found else []) + sorted(v for v in found if v is not None)
         # A value with no rows gives NULL, count too, as Spark pivots the grouped results when every aggregate
-        # gives an atomic value; beside one that gives an array (collect_list), it counts with IF(...), so 0 stays.
-        empty_null = not any(re.search(r"\b(collect_list|collect_set|array_agg|list)\s*\(", str(e.expr), re.I)
-                             for e in exprs)
+        # gives an atomic value; beside one that gives an array (collect_list), it counts with IF(...), so 0 stays
+        # (WR-1158).
+        empty_null = all(_atomic_result(df, e) for e in exprs)
         cols = []
         for v in values:
-            where = f"FILTER (WHERE {_col_sql(self._column)} = {exp.convert(v).sql('duckdb')})"
+            # NULL matches NULL, as in Spark's pivot (WR-1057)
+            where = f"FILTER (WHERE {_col_sql(self._column)} IS NOT DISTINCT FROM {exp.convert(v).sql('duckdb')})"
+            label = "null" if v is None else str(v)
             for e in exprs:
-                name = str(v) if len(exprs) == 1 else f"{v}_{e.expr.get_name()}"
-                cell = f"{e.expr} {where}"
+                name = label if len(exprs) == 1 else f"{label}_{vars(e).get('_fd_name') or e.expr.get_name()}"
+                cell = _pivot_cell(str(e.expr), where)
                 if empty_null:
                     cell = f"CASE WHEN count(*) {where} = 0 THEN NULL ELSE {cell} END"
                 cols.append(_sql(cell).alias(name))
@@ -2394,6 +2517,37 @@ class PivotedData:
 
     def count(self) -> DataFrame:
         return self.agg(_sql("count(*)").alias("count"))
+
+
+def _pivot_cell(agg: str, where: str) -> str:
+    """The aggregate ``agg`` (DuckDB SQL) over one pivot value's rows: ``agg FILTER (WHERE ...)``. An aggregate
+    that has a FILTER of its own (collect_list is COALESCE(array_agg(v) FILTER (WHERE v IS NOT NULL), [])) keeps
+    it, ANDed with the pivot value's, where FILTER after it was a parser error."""
+    if "FILTER" not in agg.upper():
+        return f"{agg} {where}"
+    tree = sql_dialects.parse_one(agg, read="duckdb")
+    value = sql_dialects.parse_one(f"count(*) {where}", read="duckdb").find(exp.Filter)
+    assert value is not None
+    condition = value.expression.this
+    for node in list(tree.find_all(exp.IgnoreNulls)):
+        if isinstance(node.this, exp.AnyValue):  # sqlglot reads DuckDB's any_value so; it ignores NULLs anyway
+            node.replace(node.this)
+    for node in list(tree.find_all(exp.Filter)):
+        node.expression.set("this", exp.and_(node.expression.this, condition.copy()))
+    for node in list(tree.find_all(exp.AggFunc)):
+        if not isinstance(node.parent, exp.Filter):
+            node.replace(exp.Filter(this=node.copy(), expression=exp.Where(this=condition.copy())))
+    return spark_sql.duckdb_sql(tree)
+
+
+def _atomic_result(df: DataFrame, e: Column) -> bool:
+    """Whether the aggregate ``e`` gives a single value (not an array, map or struct). Spark pivots those after
+    aggregating, so a cell with no rows is NULL (count's too); collect_list's empty cell stays []."""
+    try:  # binding an aggregate runs nothing
+        kind = str(df.relation.aggregate(str(e.expr)).types[0])
+    except duckdb.Error:
+        return True
+    return not (kind.endswith("]") or kind.startswith(("MAP(", "STRUCT(", "UNION(")))
 
 
 def _pivot(self: GroupedData, pivot_col: str, values: list[Any] | None = None) -> PivotedData:
@@ -2742,10 +2896,42 @@ def _time_cast(original: Any) -> Any:
         # Only text, a date or a timestamp can fail to be one: those give NULL. Anything else (a number)
         # keeps DuckDB's own cast, so it is never NULL without a word.
         value = _col_sql(self)
-        return _sql(f"(LIST_TRANSFORM([{value}], lambda kf_t: CASE WHEN typeof(kf_t) = 'VARCHAR' OR typeof(kf_t) "
+        # 'infinity' text is NULL in Spark, where DuckDB's cast reads it as its own infinity (WR-1315)
+        return _sql(f"(LIST_TRANSFORM([{value}], lambda kf_t: CASE WHEN typeof(kf_t) = 'VARCHAR' AND "
+                    f"lower(trim(CAST(kf_t AS VARCHAR))) IN ({spark_sql._INFINITY_WORDS}) THEN NULL "
+                    f"WHEN typeof(kf_t) = 'VARCHAR' OR typeof(kf_t) "
                     f"IN ({spark_sql._TIME_TYPES}) THEN TRY_CAST(kf_t AS {target}) ELSE CAST(kf_t AS {target}) END))[1]"
                     ).alias(plain.expr.get_name())
     return cast
+
+
+_DATE_UNITS = {"DAY", "DAYS", "WEEK", "WEEKS", "MONTH", "MONTHS", "YEAR", "YEARS"}
+_TIME_UNITS = {"HOUR", "HOURS", "MINUTE", "MINUTES", "SECOND", "SECONDS", "MILLISECOND", "MILLISECONDS",
+               "MICROSECOND", "MICROSECONDS"}
+
+
+def _interval_result(value: Any) -> str | None:
+    """For F.expr's INTERVAL n <unit> (one unit): "date" when a date plus it is a date in Spark (days, weeks, months,
+    years), "time" when it is a timestamp; None for anything else."""
+    read = vars(value).get("_fd_spark") if isinstance(value, Column) else None
+    return _interval_unit_result(read) if isinstance(read, exp.Expression) else None
+
+
+def _date_interval(name: str) -> Any:
+    """Column + or - F.expr("INTERVAL n DAY") (or months, years, hours...), noted so a select types it as Spark
+    does when the column is a date: a date plus days stays a date (WR-1314)."""
+    original = getattr(Column, name)
+
+    def arithmetic(self: Column, other: Any) -> Column:
+        out = original(self, other)
+        sign = "minus" if name == "__sub__" else "plus"
+        if name in ("__add__", "__sub__") and (result := _interval_result(other)):
+            return _typed(f"date_interval_{sign}_{result}", out, self, other)
+        if name in ("__add__", "__radd__") and isinstance(other, Column) and (result := _interval_result(self)):
+            return _typed(f"date_interval_plus_{result}", out, other, self)
+        return cast(Column, out)
+    arithmetic.__doc__ = original.__doc__
+    return arithmetic
 
 
 def _spark_divide(reverse: bool) -> Any:
@@ -2977,6 +3163,8 @@ def install() -> None:
     Column.withField = with_field  # type: ignore[attr-defined]
     Column.dropFields = drop_fields  # type: ignore[attr-defined]
     Column.__getitem__ = _getitem(Column.__getitem__)  # type: ignore[method-assign]
+    for name in ("__add__", "__sub__", "__radd__"):
+        setattr(Column, name, _date_interval(name))
     Column.__truediv__ = Column.__div__ = _spark_divide(False)
     Column.__rtruediv__ = Column.__rdiv__ = _spark_divide(True)
     # Each wraps the other: a whole-number target goes to _int_cast, a date or timestamp to _time_cast.
@@ -2985,6 +3173,8 @@ def install() -> None:
     Column.cast = _text_cast(Column.cast)  # type: ignore[method-assign]
     for name in _ORDERS:
         setattr(Column, name, _ordered(name, getattr(Column, name)))
+        # F.desc(x) sorts the raw expression, so the order set above was lost (WR-1055)
+        setattr(F, name, _ordered_function(name, getattr(F, name)))
     for name, at in _TEXT_ARGS.items():
         if hasattr(F, name):
             setattr(F, name, _text_argument(name, at, getattr(F, name)))
@@ -3047,4 +3237,8 @@ def install() -> None:
         for name in names:
             if hasattr(owner, name):
                 setattr(owner, name, _refusing_struct_edits(getattr(owner, name)))
+    for name, fn in spark_functions_more.replacing().items():  # DuckDB 1.5's own answered wrong (WR-1310)
+        setattr(F, name, fn)
+    # written as Spark writes it, by its argument's type (WR-1316)
+    F.to_json = _typed_to_json(F.to_json)  # type: ignore[attr-defined]
     DataFrame._fd_compat = True  # type: ignore[attr-defined]

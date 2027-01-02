@@ -166,7 +166,7 @@ def test_generated_code_is_portable(block_id, engine):
     tree = ast.parse(gen["code"])
     imported = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
     imported |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
-    assert imported <= {engine, "hashlib", "datetime"}, imported
+    assert imported <= {engine, "hashlib", "datetime", "time", "re", "random", "getpass", "builtins"}, imported
     lowered = gen["code"].lower()
     for word in ("fabric_desktop", "kratosforge import", "password", "secret", "token", "notebookutils", "dbutils"):
         assert word not in lowered.split("\n", 2)[2], word
@@ -591,3 +591,83 @@ def test_every_block_example_and_default_names_pass_the_name_check():
         b = fb.get(item["id"])
         for engine in b.templates:
             fb.generate(b.id, b.data.get("example", {}).get("config", {}), engine)
+
+
+# ---------- operations blocks that run a step function you name ----------
+
+def _flaky(failures, error=ConnectionResetError):
+    """A step that fails ``failures`` times with ``error`` and then returns its input's row count."""
+    calls = []
+
+    def step(df):
+        calls.append(1)
+        if len(calls) <= failures:
+            raise error(f"attempt {len(calls)} failed")
+        return df.height if hasattr(df, "height") else len(df.fetchall())
+    return step, calls
+
+
+@pytest.mark.parametrize("engine", ["polars", "duckdb"])
+def test_retry_recovers_after_named_errors_with_growing_waits(engine):
+    eng = verify.engine(engine)
+    step, calls = _flaky(2)
+    ns = {"df": eng.frame({"columns": {"id": "int"}, "rows": [[1], [2], [3]]}), "fetch": step}
+    config = {"step": "fetch", "retry_on": ["ConnectionError"], "max_attempts": 4, "backoff_seconds": 0.01, "backoff_factor": 2}
+    exec(fb.generate("operations.retry", config, engine)["code"], ns)  # noqa: S102 - our own generated code
+    assert ns["result_df"] == 3 and len(calls) == 3
+    log = ns["retry_log"]
+    assert log["attempts"] == 3 and log["succeeded"] is True and log["waits"] == [0.01, 0.02]
+    assert [e["error_class"] for e in log["errors"]] == ["ConnectionResetError", "ConnectionResetError"]
+
+
+def test_retry_gives_up_after_the_last_attempt_and_records_each():
+    step, calls = _flaky(5, TimeoutError)
+    ns = {"df": verify.engine("polars").frame({"columns": {"id": "int"}, "rows": [[1]]}), "fetch": step}
+    config = {"step": "fetch", "retry_on": ["TimeoutError"], "max_attempts": 3, "backoff_seconds": 0}
+    with pytest.raises(TimeoutError, match="attempt 3 failed"):
+        exec(fb.generate("operations.retry", config, "polars")["code"], ns)  # noqa: S102
+    assert len(calls) == 3 and ns["retry_log"]["attempts"] == 3 and ns["retry_log"]["succeeded"] is False
+
+
+def test_error_handling_raises_the_steps_own_exception():
+    step, _ = _flaky(1, KeyError)
+    ns = {"df": verify.engine("polars").frame({"columns": {"id": "int"}, "rows": [[1]]}), "load": step}
+    with pytest.raises(KeyError, match="attempt 1 failed"):
+        exec(fb.generate("operations.error_handling", {"step": "load"}, "polars")["code"], ns)  # noqa: S102
+    assert ns["step_error"]["error_class"] == "KeyError" and ns["result_df"] is None
+
+
+def test_step_stand_ins_are_fixed_and_fresh_per_test():
+    flaky = verify._step("flaky")
+    with pytest.raises(ConnectionResetError):
+        flaky(1)
+    assert flaky(1) == 1 and verify._step("flaky") is not flaky
+    with pytest.raises(TypeError, match="on purpose"):
+        verify._step("fails")(1)
+    with pytest.raises(ValueError, match="unknown test step"):
+        verify._step("print")
+
+
+@pytest.mark.parametrize("engine", ["polars", "duckdb", "pyspark"])
+def test_synthetic_data_types_each_column_by_its_kind_even_when_all_missing(engine):
+    """Every engine types a synthetic column by its kind, not by its values: with every value missing,
+    DuckDB used to make text, flag and date columns INTEGER (the type of a bare NULL)."""
+    if engine == "pyspark" and not _apache_spark():
+        pytest.skip("Apache Spark isn't installed here")
+    columns = ["id: id", "n: int 1..9", "x: float 0..1", "s: text 3", "c: choice a|b", "b: bool", "d: date 2026-01-01..2026-12-31",
+               "t: timestamp 2026-01-01T00:00:00..2026-01-02T00:00:00", "a b: int 1..2", 'q"uote: text 2']
+    kinds = {"id": "int", "n": "int", "x": "float", "s": "text", "c": "text", "b": "bool", "d": "date", "t": "ts", "a b": "int", 'q"uote': "text"}
+    ns: dict = {}
+    exec(fb.generate("operations.synthetic_data", {"columns": columns, "rows": 3, "null_pct": 100}, engine)["code"], ns)  # noqa: S102
+    df = ns["synthetic_df"]
+    if engine == "polars":
+        got = {k: str(v) for k, v in df.schema.items()}
+        types = {"int": "Int64", "float": "Float64", "text": "String", "bool": "Boolean", "date": "Date", "ts": "Datetime(time_unit='us', time_zone=None)"}
+    elif engine == "duckdb":
+        got = dict(zip(df.columns, map(str, df.types), strict=True))
+        types = {"int": "BIGINT", "float": "DOUBLE", "text": "VARCHAR", "bool": "BOOLEAN", "date": "DATE", "ts": "TIMESTAMP"}
+    else:
+        got = {f.name: f.dataType.simpleString() for f in df.schema.fields}
+        types = {"int": "bigint", "float": "double", "text": "string", "bool": "boolean", "date": "date", "ts": "timestamp_ntz"}
+    assert list(got) == list(kinds)
+    assert got == {n: types[k] for n, k in kinds.items()}

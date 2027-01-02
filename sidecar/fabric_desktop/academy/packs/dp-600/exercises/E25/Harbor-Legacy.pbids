@@ -1,0 +1,16 @@
+{
+  "version": "0.1",
+  "connections": [
+    {
+      "details": {
+        "protocol": "tds",
+        "address": {
+          "server": "harbor-sql.example.net",
+          "database": "HarborDW"
+        }
+      },
+      "options": {},
+      "mode": "Import"
+    }
+  ]
+}

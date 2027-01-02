@@ -178,7 +178,7 @@ Rules 2026.12.20.
 | SFX-000 | Runs only in Snowflake | Anything else sqlglot can't write for DuckDB. |
 | SFD-001 | Runs, with a difference: A column made by an expression keeps DuckDB's name | Snowflake stores and resolves an unquoted name in upper case, and so does this PC (SFX-072, SFX-073). A column made by an expression with no alias (a + 1) gets a name Snowflake writes its own way, and here it keeps DuckDB's. It's raised for CREATE TABLE ... AS and CREATE VIEW, where the name is stored. A query's result shows such a column under DuckDB's name too. |
 | SFD-002 | Runs, with a difference: TIMESTAMP_TZ loses its offset | DuckDB stores TIMESTAMP_TZ as TIMESTAMPTZ, an instant, so the offset Snowflake keeps with each value is lost. Raised for a TIMESTAMP_TZ column, a TIMESTAMP_TZ made from a number, and an INSERT, UPDATE or MERGE that writes a value other than text to a TIMESTAMP_TZ column (or to a timestamp column with a time zone that no Snowflake cell in this session made). TO_TIMESTAMP_TZ, TRY_TO_TIMESTAMP_TZ, a cast to TIMESTAMP_TZ and text written to a TIMESTAMP_TZ column check the offset instead (SFX-071, SFX-074, SFN-071). |
-| SFD-003 | Runs, with a difference: Division returns DOUBLE | DuckDB returns DOUBLE for / of a value whose type the statement doesn't show (a column), where Snowflake returns NUMBER with its own scale rules. Division of numbers written in the query and of casts to NUMBER gives Snowflake's NUMBER (SFX-035). |
+| SFD-003 | Runs, with a difference: Division returns DOUBLE | DuckDB returns DOUBLE for / of a value whose type the statement doesn't show (a function's result, or a column of a table this session didn't make or can't see), where Snowflake returns NUMBER with its own scale rules. Division of numbers written in the query, of casts to NUMBER and of NUMBER columns of tables the session knows gives Snowflake's NUMBER (SFX-035). |
 | SFD-004 | Runs, with a difference: Local time zone is this PC's | TIMESTAMP_LTZ and CURRENT_TIMESTAMP use the session's time zone. ALTER SESSION SET TIMEZONE sets it here as in Snowflake; until a cell sets it, it is this PC's zone, where Snowflake uses the account's TIMEZONE parameter (America/Los_Angeles unless the account changes it). SYSDATE is UTC in both. |
 | SFD-006 | Runs, with a difference: Date arithmetic on a DATE returns a TIMESTAMP | DATEADD and TIMESTAMPADD by a date unit (day and longer), and DATE_TRUNC, of a value whose type isn't known here keep a DATE as a DATE in Snowflake; here the result is a TIMESTAMP at midnight. The date is the same. Raised when the value may be a DATE (a column's type isn't known here); a value that is plainly a DATE (a cast, TO_DATE, CURRENT_DATE) is cast back to DATE instead, and a TIMESTAMP cast or function raises nothing. |
 | SFD-007 | Runs, with a difference: TYPEOF can't always name Snowflake's type | TYPEOF gives Snowflake's type names here (SFX-009). A JSON number with a fraction or an exponent that isn't read from PARSE_JSON of text written in the query stops the query (SFN-072), and so does a timestamp with a time zone whose Snowflake type isn't known (SFN-073). A type with no Snowflake name keeps DuckDB's name (INTERVAL, UUID, STRUCT, MAP). Raised when the value's type isn't known here: a column, a path or a computed value. |
@@ -713,6 +713,25 @@ runs, resumes, suspends or refreshes a task or a dynamic table, and no task's or
   first error.
 - **Text from Snowflake.** Error text has anything that looks like a password or token removed, then is
   cut to 1,000 characters. Lists stop at 1,000 tasks or dynamic tables.
+
+### Snowflake compute
+
+**Workspaces > Snowflake > Compute**, beside Objects, lists the warehouses the connection's role can see
+(`engines/snowflake_compute.py`, read by the `snowflake_warehouses` call). It uses the same Connection
+picker as Objects, and the Snowflake tab opens the view you were last on.
+
+- **Read only, no credits.** One `SHOW WAREHOUSES`, sent as the connection's role with no warehouse, so
+  nothing resumes and no warehouse credits are used. Nothing here starts, stops, resizes or changes a
+  warehouse. Use Snowflake for that. Your role sees only the warehouses it has a privilege on. When it
+  sees none, the page says what to ask for.
+- **The list** shows each warehouse's state, size, type, auto-suspend, auto-resume, queries running and
+  queued now, and owner. Select a name for its clusters and scaling policy, resource monitor and comment.
+  For a Standard warehouse the size shows Snowflake's published credits per hour while it runs, per
+  cluster for a multi-cluster warehouse. Other types are billed at their own rates, so none is shown. What a warehouse used is on Optimize > Cost and
+  savings > Snowflake credits.
+- **Open in SQL editor** is on the connection's own warehouse and opens the SQL page there
+  ([SQL on Databricks and Snowflake](user-guide.md#sql-on-databricks-and-snowflake-preview)). To run on
+  another warehouse, pick it for the connection in Settings > Connections.
 - **Not confirmed yet.** Tested against a fake of the SQL API, not a live account.
 
 ## Snowflake tasks, streams and dynamic tables (Preview)

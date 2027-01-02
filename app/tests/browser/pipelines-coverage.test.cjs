@@ -79,9 +79,10 @@ function runCheck(p) {
   return { ok: !problems.length, problems, pipeline: "Nightly load", mocked: Object.keys(mocks), fabric_differences: [] };
 }
 
+// pipeline_runs' answer: the run the Run dialog starts is added to it.
+const runs = [];
 before(async () => {
   if (skip) return;
-  const runs = [];
   let stopped = false;
   let refuse = true;
   app = await openApp({
@@ -317,6 +318,15 @@ test("the Runs tab lists this pipeline's runs, and a row opens its run", { skip 
   const row = page().locator(".pl-tab tr.click");
   await row.waitFor();
   assert.match((await row.innerText()).replace(/\s+/g, " "), /^Failed .* 9s 1 succeeded, 1 failed, 1 mocked$/);
+  // With the engine's count (WR-1290), the row says how many ran for real instead of how many were mocked.
+  await page().evaluate(() => { plPage.tab = "graph"; render(); });
+  runs[0] = { ...runs[0], real: { ran: 2, real: 1, mocked: ["Notify"], inactive: [] } };
+  await page().locator('[role="tab"]', { hasText: "Runs" }).click();
+  await page().waitForFunction(() => /1 succeeded, 1 failed · 1 of 2 ran for real$/.test(document.querySelector(".pl-tab tr.click")?.innerText.replace(/\s+/g, " ") || ""));
+  delete runs[0].real;
+  await page().evaluate(() => { plPage.tab = "graph"; render(); });
+  await page().locator('[role="tab"]', { hasText: "Runs" }).click();
+  await page().waitForFunction(() => /1 mocked$/.test(document.querySelector(".pl-tab tr.click")?.innerText || ""));
   await row.click();
   await page().locator(".pl-head h1", { hasText: "Cancelled" }).waitFor();
   await page().locator(".pl-actions button", { hasText: "Back to the pipeline" }).click();

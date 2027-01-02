@@ -1,0 +1,172 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "autoloader.json",
+  "reset": "Reset puts the original autoloader.json back.",
+  "id": "E10",
+  "title": "Auto Loader with a schema location and arriving files",
+  "objectives": [
+    "2.3"
+  ],
+  "mode": "guided",
+  "minutes": 25,
+  "difficulty": 1,
+  "prerequisites": [
+    "E08"
+  ],
+  "objective_text": "Use Auto Loader with schema enforcement and schema evolution in batch mode to land data into Unity Catalog-governed tables.",
+  "scenario": "A draft bronze stream for order events reads JSON with the plain file source, borrows the customers stream's checkpoint and runs on a one-minute trigger all day. Turn it into an Auto Loader stream that infers and tracks the schema, keeps its own state and runs as a nightly job, then predict what three runs process.",
+  "engine_label": "A model of an Auto Loader stream's options, checked on this PC",
+  "verifies": [
+    "Your stream reads with the cloudFiles source and cloudFiles.format json, keeps its schema in its own schemaLocation and its progress in its own checkpointLocation, infers column types, runs with trigger availableNow, and your prediction processes each file once and includes the rescued data column, as the Auto Loader docs describe, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the stream runs: no Databricks cluster is used, Auto Loader doesn't run on this PC, and no files are read.",
+    "File discovery: directory listing or file notification mode, and their cost.",
+    "The schema Auto Loader would infer from real files, or what it samples."
+  ],
+  "expected": {
+    "description": "format cloudFiles; cloudFiles.format json; cloudFiles.schemaLocation and checkpointLocation under /Volumes/main/bronze/_state/orders/ (not the customers folder); cloudFiles.inferColumnTypes true; trigger availableNow; runs process o1+o2, nothing, then o3; columns after run 1 include _rescued_data."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "The stream reads with Auto Loader and tracks its schema.",
+      "fail": "The stream isn't an Auto Loader stream that tracks its schema.",
+      "rules": [
+        {
+          "path": "read_stream.format",
+          "equals": "cloudFiles",
+          "why": "Auto Loader is the Structured Streaming source called cloudFiles; format(\"json\") is the plain file source."
+        },
+        {
+          "path": "read_stream.options",
+          "count": 1,
+          "where": {
+            "option": "cloudFiles.format",
+            "value": "json"
+          },
+          "why": "cloudFiles.format names the format of the source files."
+        },
+        {
+          "path": "read_stream.options",
+          "count": 1,
+          "where": {
+            "option": "cloudFiles.schemaLocation",
+            "value": "/Volumes/main/bronze/_state/orders/schema"
+          },
+          "why": "A schemaLocation directory enables schema inference and evolution: Auto Loader keeps the schema there and tracks its changes over time. This stream's goes in its own folder."
+        },
+        {
+          "path": "read_stream.options",
+          "count": 1,
+          "where": {
+            "option": "cloudFiles.inferColumnTypes",
+            "value": "true"
+          },
+          "why": "For JSON, CSV and XML, Auto Loader infers every column as a string unless cloudFiles.inferColumnTypes is \"true\"."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The stream keeps its own checkpoint and runs as a nightly batch.",
+      "fail": "The stream shares state with another stream or runs all day.",
+      "rules": [
+        {
+          "path": "write_stream.options",
+          "count": 1,
+          "where": {
+            "option": "checkpointLocation",
+            "value": "/Volumes/main/bronze/_state/orders/checkpoint"
+          },
+          "why": "The checkpoint holds this stream's progress, including the files it has processed; sharing another stream's checkpoint mixes up their state."
+        },
+        {
+          "path": "write_stream.options",
+          "count": 1,
+          "why": "The write needs only its checkpointLocation here."
+        },
+        {
+          "path": "write_stream.trigger.availableNow",
+          "equals": true,
+          "why": "availableNow processes what is available when the run starts and stops, so a scheduled job doesn't keep compute running."
+        },
+        {
+          "path": "write_stream.trigger.processingTime",
+          "absent": true,
+          "why": "A stream has one trigger; processingTime keeps the stream running."
+        },
+        {
+          "path": "write_stream.toTable",
+          "equals": "main.bronze.orders"
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Your runs process each file once, and the table gets the rescued data column.",
+      "fail": "Your prediction processes a file twice, misses one, or misses a column.",
+      "rules": [
+        {
+          "path": "runs.0.files_processed",
+          "count": 2
+        },
+        {
+          "path": "runs.0.files_processed",
+          "contains": "o1.json"
+        },
+        {
+          "path": "runs.0.files_processed",
+          "contains": "o2.json"
+        },
+        {
+          "path": "runs.1.files_processed",
+          "count": 0,
+          "why": "Auto Loader records the files it discovered in the checkpoint, so each file is processed exactly once; a rerun with nothing new processes nothing."
+        },
+        {
+          "path": "runs.2.files_processed",
+          "count": 1
+        },
+        {
+          "path": "runs.2.files_processed",
+          "contains": "o3.json"
+        },
+        {
+          "path": "table_columns_after_run_1",
+          "count": 5
+        },
+        {
+          "path": "table_columns_after_run_1",
+          "contains": "_rescued_data",
+          "why": "When Auto Loader infers the schema, it adds a rescued data column, _rescued_data, for data that doesn't fit the schema."
+        },
+        {
+          "path": "table_columns_after_run_1",
+          "contains": "amount"
+        }
+      ]
+    }
+  ],
+  "explanation": "Auto Loader is the cloudFiles streaming source. cloudFiles.format says what the files are, and cloudFiles.schemaLocation is where Auto Loader keeps the schema it inferred and tracks how it changes. JSON columns are inferred as strings unless cloudFiles.inferColumnTypes is true. The checkpoint stores the stream's progress, including the files it has discovered, so each file is processed exactly once and a rerun with no new files does nothing; each stream needs its own. With trigger(availableNow=True) the stream takes what has arrived and stops, which suits a nightly job. When Auto Loader infers the schema it adds _rescued_data for data that doesn't fit.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/",
+    "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/schema",
+    "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/patterns",
+    "https://docs.databricks.com/aws/en/structured-streaming/triggers"
+  ],
+  "hints": [
+    "Auto Loader has its own source name; the file format moves into an option.",
+    "Which option turns on schema inference and evolution by giving Auto Loader a directory? Keep it under the team's state folder, apart from customers.",
+    "JSON has no types. Which option makes Auto Loader infer numbers instead of strings?",
+    "The checkpoint remembers which files were processed. Whose checkpoint is the draft using?",
+    "Which trigger takes what has arrived and stops? Then: what does a rerun with nothing new process, and which column does inference add?"
+  ]
+}

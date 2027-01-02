@@ -1,0 +1,206 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "uc.json",
+  "reset": "Reset puts the original uc.json back.",
+  "id": "E61",
+  "title": "Broken: an analyst with SELECT still can't read the table",
+  "objectives": [
+    "7.2"
+  ],
+  "mode": "troubleshoot",
+  "minutes": 20,
+  "difficulty": 1,
+  "prerequisites": [
+    "E60"
+  ],
+  "objective_text": "Configure access controls using the UI and SQL by applying GRANT, REVOKE, and DENY privileges to principals (users, groups, and service principals) at appropriate levels of the security hierarchy.",
+  "scenario": "The finance team granted SELECT on finance.reporting.revenue to the finance_analysts group. The analysts still get a permission error when they query it. Find out why, fix it with the narrowest grants, change nothing else, and record the cause.",
+  "fault": {
+    "summary": "The group has SELECT on the table but no usage privileges on its catalog and schema.",
+    "symptom": "A finance analyst's SELECT on finance.reporting.revenue fails with a permission error, though the table's grants list SELECT for finance_analysts.",
+    "planted": "finance_analysts has SELECT on finance.reporting.revenue but neither USE CATALOG on finance nor USE SCHEMA on finance.reporting."
+  },
+  "engine_label": "A model of Unity Catalog grants, checked on this PC",
+  "verifies": [
+    "Your fix adds USE CATALOG on finance and USE SCHEMA on finance.reporting for finance_analysts, keeps their table-level SELECT, grants nothing broader, leaves data_engineers' grants as they were, and names the cause, as the Unity Catalog privilege docs describe, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the query then runs, or who is in the group: no Unity Catalog metastore is used here.",
+    "Other reasons a query can fail, such as compute access or a row filter."
+  ],
+  "expected": {
+    "description": "finance_analysts: SELECT on finance.reporting.revenue, USE CATALOG on finance, USE SCHEMA on finance.reporting, nothing else; data_engineers unchanged; cause missing_usage_privileges."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "finance_analysts can now reach the table: USE CATALOG and USE SCHEMA are granted.",
+      "fail": "finance_analysts still can't reach the table.",
+      "rules": [
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "finance_analysts",
+            "privilege": "ALL PRIVILEGES"
+          },
+          "why": "ALL PRIVILEGES on the catalog would let the analysts read payroll and change data."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "CATALOG",
+            "securable": "finance",
+            "principal": "finance_analysts",
+            "privilege": "USE CATALOG"
+          },
+          "why": "Reading a table needs USE CATALOG on its catalog. SELECT alone is not enough."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "finance.reporting",
+            "principal": "finance_analysts",
+            "privilege": "USE SCHEMA"
+          },
+          "why": "Reading a table needs USE SCHEMA on its schema. SELECT alone is not enough."
+        },
+        {
+          "path": "grants",
+          "count_min": 1,
+          "where": {
+            "on": "TABLE",
+            "securable": "finance.reporting.revenue",
+            "principal": "finance_analysts",
+            "privilege": "SELECT"
+          },
+          "why": "Keep the SELECT on the table: it is the grant that gives the data."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "The fix is narrow: the analysts still can't read payroll.",
+      "fail": "The fix gives the analysts more than revenue.",
+      "rules": [
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "finance_analysts",
+            "on": "SCHEMA",
+            "privilege": "SELECT"
+          },
+          "why": "SELECT on the schema covers every table in it, payroll included."
+        },
+        {
+          "path": "grants",
+          "count": 0,
+          "where": {
+            "principal": "finance_analysts",
+            "on": "CATALOG",
+            "privilege": "SELECT"
+          },
+          "why": "SELECT on the catalog covers every table in it, payroll included."
+        },
+        {
+          "path": "grants",
+          "count_max": 3,
+          "where": {
+            "principal": "finance_analysts"
+          },
+          "why": "Three grants are enough for the analysts."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "Nothing else changed: data_engineers keeps its grants.",
+      "fail": "The fix changed grants that weren't broken.",
+      "rules": [
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "on": "CATALOG",
+            "securable": "finance",
+            "principal": "data_engineers",
+            "privilege": "USE CATALOG"
+          }
+        },
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "finance.reporting",
+            "principal": "data_engineers",
+            "privilege": "USE SCHEMA"
+          }
+        },
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "finance.reporting",
+            "principal": "data_engineers",
+            "privilege": "SELECT"
+          }
+        },
+        {
+          "path": "grants",
+          "count": 1,
+          "where": {
+            "on": "SCHEMA",
+            "securable": "finance.reporting",
+            "principal": "data_engineers",
+            "privilege": "MODIFY"
+          },
+          "why": "The engineers' grants weren't the cause; leave them."
+        },
+        {
+          "path": "grants",
+          "count_max": 4,
+          "where": {
+            "principal": "data_engineers"
+          },
+          "why": "Leave the engineers' grants as they were."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "You named the cause.",
+      "fail": "The recorded cause isn't what broke the query.",
+      "rules": [
+        {
+          "path": "cause",
+          "equals": "missing_usage_privileges",
+          "why": "Look at what a reader needs besides SELECT on the table."
+        }
+      ]
+    }
+  ],
+  "explanation": "In Unity Catalog, having only SELECT on a table is not enough to read it. A reader also needs USE CATALOG on the table's catalog and USE SCHEMA on its schema. Those usage privileges give no data on their own; they let the principal reach the objects inside. The analysts had SELECT on revenue but neither usage privilege, so the query failed. Granting USE CATALOG on finance and USE SCHEMA on finance.reporting fixes it. Granting SELECT on the schema or catalog instead would also make it work, but would expose payroll, because privileges on a parent apply to every child.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/permissions-concepts",
+    "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/privileges-reference",
+    "https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/"
+  ],
+  "hints": [
+    "SELECT is there. What else must a principal have to reach a table inside a catalog and a schema?",
+    "Look at the engineers' grants: they read the same schema. Which of their grants do the analysts lack?",
+    "Grant the usage privileges on the catalog and on the schema. Don't widen SELECT: payroll is in the same schema."
+  ]
+}

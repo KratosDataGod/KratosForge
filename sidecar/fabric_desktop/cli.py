@@ -335,7 +335,8 @@ def main(argv: list[str] | None = None) -> None:
                         "(default: both, in that order)")
     p.add_argument("--report", metavar="FILE", help="also write the JSON report to this file")
     p.add_argument("--json", action="store_true", help="print the JSON report instead of lines")
-    nb = sub.add_parser("nb", help="notebooks: check an .ipynb file on this PC (nothing runs)")
+    nb = sub.add_parser("nb", help="notebooks: check an .ipynb file (validate and open run nothing), or run one with "
+                                   "no screen or sign-in, for CI (run)")
     nb_sub = nb.add_subparsers(dest="nb_command", required=True)
     p = nb_sub.add_parser("validate", help="list what Validate finds, one line per finding as file:line:column: "
                                            "severity: message; exit 1 if there are errors")
@@ -349,6 +350,17 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("path", nargs="?", help="an .ipynb file in the notebooks folder or a notebooks repository")
     p.add_argument("--path-from-env", metavar="NAME", help="read the file's path from this environment variable")
     p.add_argument("--print", action="store_true", help="print the link instead of opening it")
+    p = nb_sub.add_parser("run", help="run an .ipynb file from start to end in a separate process, with no screen and no "
+                                      "sign-in (for CI); exit 0 every cell ran, 1 a cell failed, 2 it couldn't run")
+    p.add_argument("path", help="an .ipynb file; it runs from the folder you run this in")
+    p.add_argument("--param", action="append", default=[], metavar="NAME=VALUE",
+                   help="set a variable after the cell tagged parameters (before the first cell if none is); a value "
+                        "that reads as JSON is that value, anything else is text. Repeat for more")
+    p.add_argument("--keep-outputs", metavar="FILE", help="also write the notebook with each cell's outputs to this .ipynb")
+    p.add_argument("--timeout", type=float, default=3600.0, metavar="SECONDS",
+                   help="stop the run, and everything it started, after this many seconds (default 3600)")
+    p.add_argument("--report", metavar="FILE", help="also write the JSON report to this file")
+    p.add_argument("--json", action="store_true", help="print the JSON report instead of lines")
     tpl = sub.add_parser("templates", help="enterprise notebook templates: Silver, Gold dimensions and facts "
                                            "(nothing runs and nothing reaches a platform)")
     tpl_sub = tpl.add_subparsers(dest="templates_command", required=True)
@@ -401,6 +413,11 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--config", default="{}", help="the configuration as JSON, or @file.json")
     p.add_argument("--name", required=True, help="the asset's name")
     p.add_argument("--folder", required=True, help="the library folder (a repository's forge-library folder, say)")
+    p = fb_sub.add_parser("compose", help="turn a recipe (several configured blocks, in order) into one notebook; "
+                                          "every step is checked first and nothing runs")
+    p.add_argument("recipe", help="the recipe JSON file (kratosforge/forge-recipe@1)")
+    p.add_argument("--engine", choices=["polars", "duckdb", "pyspark"], help="write it for this engine instead of the recipe's")
+    p.add_argument("--out", help="write a new .ipynb file (it must not exist yet); default: print the code")
     p = fb_sub.add_parser("library", help="list the assets in a library folder")
     p.add_argument("folder", help="the library folder")
     p.add_argument("--search", default="", help="only assets whose name, description or tags hold these words")
@@ -441,6 +458,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "blocks":
         raise SystemExit(_blocks(args))
     if args.command == "nb":
+        if args.nb_command == "run":
+            raise SystemExit(_nb_run(args))
         raise SystemExit(_nb_open(args) if args.nb_command == "open" else _nb_validate(args))
     if args.command == "serve":
         serve()
@@ -1340,6 +1359,8 @@ def _blocks(args: argparse.Namespace) -> int:
                 return 0
             print(json.dumps(gen, indent=2) if args.json else gen["code"], end="" if not args.json else "\n")
             return 0
+        if args.blocks_command == "compose":
+            return _blocks_compose(args)
         if args.blocks_command == "library":
             from .forge_blocks import library
             for a in library.list_assets(Path(args.folder), args.search):
@@ -1397,6 +1418,56 @@ def _compat_word(fb: Any, rows: dict) -> str:
         if word in statuses:
             return f"{word} on {sum(1 for s in statuses if s == word)} of {len(statuses)}" if word == "verified" else word
     return "unverified"
+
+
+def _blocks_compose(args: argparse.Namespace) -> int:
+    """blocks compose: a recipe file to a notebook (printed code, or a new .ipynb file)."""
+    from pathlib import Path
+
+    from .forge_blocks import recipe as fr
+    from .jsonfile import long_path_named
+    from .notebook import to_ipynb
+
+    path = Path(args.recipe)
+    if not path.is_file():
+        print(f"{path} isn't a file. Check the recipe's path.")
+        return 2
+    if path.stat().st_size > 1024 * 1024:
+        print(f"{path} is larger than 1 MB. A recipe is a short list of block settings, so check it's the right file.")
+        return 2
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (ValueError, UnicodeDecodeError, RecursionError) as exc:
+        print(f"{path} isn't valid JSON ({type(exc).__name__}). Fix the file and try again.")
+        return 2
+    if isinstance(data, dict) and args.engine:
+        data["engine"] = args.engine
+    try:
+        nb = fr.compose(data)
+    except fr.RecipeError as exc:
+        print("The recipe can't be composed:")
+        for where, what in exc.problems.items():
+            for line in what:
+                print(f"  {where}: {line}")
+        return 1
+    for w in nb["warnings"]:
+        print(f"Note: {w}")
+    if not args.out:
+        print("\n\n".join(c["source"].rstrip("\n") for c in nb["cells"] if c["type"] == "code"))
+        return 0
+    out = Path(args.out)
+    if out.suffix != ".ipynb":
+        print("The new notebook's name must end in .ipynb. Add it and try again.")
+        return 2
+    text = json.dumps(to_ipynb(nb["cells"], None), indent=1) + "\n"
+    try:
+        with long_path_named(out), open(out, "x", encoding="utf-8", newline="\n") as f:  # "x": never replaces a file
+            f.write(text)
+    except FileExistsError:
+        print(f"{out} already exists. Pick a new name.")
+        return 2
+    print(f"Created {out}: {len(nb['steps'])} steps for {nb['engine']}. Nothing has run yet.")
+    return 0
 
 
 def _templates(args: argparse.Namespace) -> int:
@@ -1853,7 +1924,7 @@ def _pipeline_run(args: argparse.Namespace) -> int:
     from . import audit
     from .orchestration import load
     from .orchestration.definition import DefinitionError
-    from .orchestration.runner import PipelineRun, RunRefused
+    from .orchestration.runner import PipelineRun, RunRefused, real_note
 
     params = dict(item.partition("=")[::2] for item in args.param)
     call = {"path": args.path, "parameters": params, "mocks": args.mocks,
@@ -1957,6 +2028,7 @@ def _pipeline_run(args: argparse.Namespace) -> int:
             err = f": {a['error']['message']}" if isinstance(a.get("error"), dict) else ""
             print(f"{a['state']:<10} {a['name']}{where}{how}{err}")
         print(f"run {record['run_id']}: {record['state']} in {record['seconds']} s")
+        print(real_note(record["real"]))
     return 0 if run.state == "succeeded" else 1
 
 
@@ -2021,6 +2093,30 @@ def _run_schedule(schedule_id: str, trigger: str) -> None:
         print(f"audit: {type(exc).__name__}: {exc}")
     print(json.dumps(result, default=str))
     raise SystemExit(0 if result["status"] != "failed" else 1)
+
+
+def _nb_run(args: argparse.Namespace) -> int:
+    """nb run: the notebook in a child process (nb_run), its report printed, exit 0, 1 or 2."""
+    from . import jsonfile, nb_run
+
+    if not 0 < args.timeout < float("inf"):
+        print("--timeout: a number of seconds, more than 0")
+        return 2
+    try:
+        params = nb_run.parse_params(args.param)
+    except nb_run.RunError as exc:
+        print(exc)
+        return 2
+    rep = nb_run.run(args.path, params, keep_outputs=args.keep_outputs or "", seconds=args.timeout)
+    print(json.dumps(rep, indent=2, default=str) if args.json else "\n".join(nb_run.text(rep)))
+    if args.report:
+        try:
+            jsonfile.write_text(Path(args.report), json.dumps(rep, indent=2, default=str) + "\n", newline="\n")
+        except OSError as exc:  # the pipeline keeps a report it was promised: without it, the run can't pass
+            print(f"--report: couldn't write {args.report} ({exc.strerror or exc}), so the run is refused (exit 2).",
+                  file=sys.stderr)
+            return 2
+    return int(rep["exit_code"])
 
 
 def _run_notebooks(args: argparse.Namespace) -> None:

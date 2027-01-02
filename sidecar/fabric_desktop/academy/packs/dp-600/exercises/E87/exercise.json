@@ -1,0 +1,108 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E87",
+  "version": 1,
+  "status": "draft",
+  "title": "Cardinality and cross-filter direction",
+  "objectives": [
+    "3.1.3"
+  ],
+  "objective_text": "Set each relationship's cardinality from whether its columns hold unique values, and keep filters flowing one way unless a scenario needs both.",
+  "scenario": "Harbor Outfitters' model was built quickly. Product is related to Sales as many-to-many even though ProductKey is unique in Product, so RELATED can't reach product columns and visuals join with inner-join behaviour. Sales filters Customer in both directions for no reason anyone remembers, and the customer slicer has slowed down.",
+  "prerequisites": [
+    "E84"
+  ],
+  "minutes": 15,
+  "mode": "guided",
+  "difficulty": 2,
+  "class": "local_verified",
+  "adapter": "model_lab",
+  "engine_label": "Your model definition read with KratosForge's TMDL reader on this PC; nothing in it runs",
+  "lesson": "lesson.md",
+  "starter": "changes.tmdl",
+  "files": [
+    "Harbor.pbip",
+    "model.pbism",
+    "model.tmdl",
+    "relationships.tmdl",
+    "report.pbir",
+    "table-customer.tmdl",
+    "table-date.tmdl",
+    "table-product.tmdl",
+    "table-sales.tmdl"
+  ],
+  "definition": {
+    "Harbor.Report/definition.pbir": "report.pbir",
+    "Harbor.SemanticModel/definition.pbism": "model.pbism",
+    "Harbor.SemanticModel/definition/model.tmdl": "model.tmdl",
+    "Harbor.SemanticModel/definition/relationships.tmdl": "relationships.tmdl",
+    "Harbor.SemanticModel/definition/tables/Customer.tmdl": "table-customer.tmdl",
+    "Harbor.SemanticModel/definition/tables/Date.tmdl": "table-date.tmdl",
+    "Harbor.SemanticModel/definition/tables/Product.tmdl": "table-product.tmdl",
+    "Harbor.SemanticModel/definition/tables/Sales.tmdl": "table-sales.tmdl",
+    "Harbor.pbip": "Harbor.pbip"
+  },
+  "datasets": [],
+  "parity": null,
+  "verifies": [
+    "Your change set makes Sales to Product and Sales to Customer many-to-one with single-direction filters and leaves Sales to Date many-to-one, single direction and active, read from the model definition on this PC."
+  ],
+  "does_not_verify": [
+    "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
+    "That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.",
+    "That ProductKey and CustomerKey really are unique in their tables. No data is loaded."
+  ],
+  "expected": {
+    "description": "relationships.tmdl: SalesDate, SalesProduct and SalesCustomer, each many-to-one (no cardinality lines) and single direction (no crossFilteringBehavior line)."
+  },
+  "validation": [
+    {
+      "kind": "definition_reads",
+      "pass": "Every file in the definition reads, with nothing left out.",
+      "fail": "Part of the definition doesn't read; Run lists the line."
+    },
+    {
+      "kind": "relationship",
+      "from": "Sales.DateKey",
+      "to": "Date.DateKey",
+      "cardinality": "many_to_one",
+      "cross_filter": "single",
+      "active": true,
+      "pass": "Sales relates to Date many-to-one, one way.",
+      "fail": "Sales to Date isn't many-to-one with a single-direction filter."
+    },
+    {
+      "kind": "relationship",
+      "from": "Sales.ProductKey",
+      "to": "Product.ProductKey",
+      "cardinality": "many_to_one",
+      "cross_filter": "single",
+      "active": true,
+      "pass": "Sales relates to Product many-to-one, one way.",
+      "fail": "Sales to Product isn't many-to-one with a single-direction filter."
+    },
+    {
+      "kind": "relationship",
+      "from": "Sales.CustomerKey",
+      "to": "Customer.CustomerKey",
+      "cardinality": "many_to_one",
+      "cross_filter": "single",
+      "active": true,
+      "pass": "Sales relates to Customer many-to-one, one way.",
+      "fail": "Sales to Customer isn't many-to-one with a single-direction filter."
+    }
+  ],
+  "hints": [
+    "The one side means the column has unique values; the many side means it can repeat.",
+    "In TMDL, many-to-one from fromColumn to toColumn is the default, so remove the fromCardinality and toCardinality lines.",
+    "Single direction is the default too: drop crossFilteringBehavior: bothDirections."
+  ],
+  "explanation": "Cardinality describes the data: a column with unique values is the one side. Because ProductKey is unique in Product, Sales to Product is many-to-one, which makes it a regular relationship: the engine knows the one side, RELATED works and table expansion applies. A many-to-many relationship is limited, joins with inner-join semantics and can't use RELATED. Filtering both ways isn't needed for a fact to dimension relationship and can slow queries and add ambiguous paths, so single direction is the right default.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/transform-model/desktop-relationships-understand"
+  ],
+  "reset": "Reset puts the starter change set back. The project you start from comes from the exercise.",
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11 (power-bi/transform-model/desktop-relationships-understand, stored copy of 2026-12-10): one side means unique values; many-to-many relationships are limited, use INNER JOIN semantics and can't use RELATED; use bi-directional filtering only as needed."
+  ]
+}

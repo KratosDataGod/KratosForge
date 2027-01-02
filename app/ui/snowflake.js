@@ -17,7 +17,10 @@ const sfState = {
   credits: { read: null, error: "", reading: false },
   // Monitor > Snowflake's views beside Queries (Preview sfMonitor): each list from SHOW, each history read
   // only on a click, after the same confirm as query history.
-  monitor: { view: "queries", hours: 24, table: "", lists: {}, runs: {}, errors: {}, reading: "", run: null },
+  // reveal: a task Find (Ctrl+K) opened ("db.schema.name"), shown and focused once its list is drawn.
+  monitor: { view: "queries", hours: 24, table: "", lists: {}, runs: {}, errors: {}, reading: "", run: null, reveal: null },
+  // Workspaces > Snowflake > Compute: the warehouses SHOW WAREHOUSES listed, and the one opened.
+  compute: { read: null, loading: false, pick: "", seq: 0 },
 };
 const SF_NO_ASK = "kf.snowflake.history.noask";   // per account and warehouse, on this PC (the confirm's checkbox)
 
@@ -55,6 +58,7 @@ function sfUse(key) {
   Object.assign(sfState, { open: {}, lists: {}, pick: null, detail: null, notice: null });
   Object.assign(sfState.history, { read: null, error: "", query: null });
   Object.assign(sfState.credits, { read: null, error: "" });
+  Object.assign(sfState.compute, { read: null, loading: false, pick: "" });
 }
 const sfConn = () => (sfState.conns || []).find((c) => c.key === sfState.connection);
 
@@ -83,11 +87,24 @@ function sfReadAt(iso) {
 
 // ---------- Workspaces > Snowflake (SF-004) ----------
 
+// The Snowflake tab of Workspaces opens the view it was last on: Objects, or Compute (Preview).
+let sfLastView = "snowflake_objects";
+function sfViews(active) {
+  sfLastView = active;
+  const views = [["snowflake_objects", "Objects"], ["snowflake_compute", "Compute"]];
+  return h("div", { class: "row dbx-views" },
+    h("div", { class: "seg", role: "tablist", "aria-label": "Snowflake views" }, views.map(([view, label]) => {
+      const b = h("button", { class: active === view ? "on" : null, role: "tab", "aria-selected": String(active === view),
+        onclick: () => go(view) }, label);
+      return view === "snowflake_compute" ? preview("sfCompute", b) : b;
+    })));
+}
+
 async function renderSnowflakeObjects() {
   const body = h("div", { class: "sf-objects" }, loading("Reading Snowflake connections…"));
   setView(h("div", { class: "page" }, h("h1", {}, "Workspaces"), workspacesTabs("snowflake_objects"),
     pageIntro("Databases, schemas, tables and views in a Snowflake account, as your connection's role sees them. ", learnMore("workspaces")),
-    body));
+    previewShown() && PREVIEW_FEATURES.sfCompute ? sfViews("snowflake_objects") : null, body));
   const conns = await sfConnections(true);
   if (state.view !== "snowflake_objects") return;
   if (!conns.length) { body.replaceChildren(sfNoConnection()); return; }
@@ -308,6 +325,116 @@ function sfDetail(body) {
     h("div", { class: "sf-btns" }, sqlPlatformOpenButton(sfSqlRef(), [pick.database, pick.schema, pick.name]), copy,
       btn("Copy a SELECT", null, () => copySelect(`SELECT * FROM ${sfQuoted(pick.database)}.${sfQuoted(pick.schema)}.${sfQuoted(pick.name)} LIMIT 100;`,
         "a Snowflake worksheet"), "tool outline")));
+}
+
+// ---------- Workspaces > Snowflake > Compute (Preview), from mockup ux/platform-parity-next screen 1 ----------
+// The warehouses the connection's role sees, read with SHOW WAREHOUSES (snowflake_warehouses): no warehouse
+// is used, so nothing resumes and no warehouse credits are used. Nothing here starts, stops or resizes one.
+
+async function renderSnowflakeCompute() {
+  if (!previewShown() || !PREVIEW_FEATURES.sfCompute) return go("snowflake_objects");
+  const body = h("div", { class: "sf-objects sf-compute" }, loading("Reading Snowflake connections…"));
+  setView(h("div", { class: "page" }, h("h1", {}, "Workspaces"), workspacesTabs("snowflake_objects"), sfViews("snowflake_compute"), body));
+  const conns = await sfConnections(true);
+  if (state.view !== "snowflake_compute") return;
+  if (!conns.length) { body.replaceChildren(sfNoConnection()); return; }
+  sfComputeDraw(body);
+  if (!sfState.compute.read && !sfState.compute.loading) sfComputeLoad(body);
+}
+
+async function sfComputeLoad(body) {
+  const c = sfState.compute;
+  const seq = ++c.seq;
+  Object.assign(c, { read: null, loading: true });
+  sfComputeDraw(body);
+  const who = sfState.who;
+  const out = await rpc("snowflake_warehouses", { connection: sfState.connection })
+    .catch((err) => ({ ok: false, error: friendlyError(err).text, items: [] }));
+  if (seq !== c.seq || who !== sfState.who) return;
+  Object.assign(c, { read: { ...out, at: Date.now() }, loading: false });
+  if (c.pick && !(out.items || []).some((w) => w.name === c.pick)) c.pick = "";
+  sfComputeDraw(body);
+  announce(out.ok ? `${out.items.length} warehouse${out.items.length === 1 ? "" : "s"} read` : "The warehouses couldn't be read");
+}
+
+const SF_WH_STATE = { started: ["pass", "Started"], suspended: ["neu", "Suspended"], resuming: ["info", "Resuming"],
+  suspending: ["info", "Suspending"], resizing: ["info", "Resizing"] };
+function sfWhState(w) {
+  const [tone, label] = SF_WH_STATE[w.state] || ["neu", w.state ? w.state[0].toUpperCase() + w.state.slice(1) : "Unknown"];
+  return h("span", { class: `pill-s ${tone}` }, label);
+}
+const sfMinutes = (secs) => (secs ? `After ${secs < 60 ? `${secs} s` : `${Math.round(secs / 60)} min`}` : "Never");
+const sfQueries = (w) => (w.running || w.queued ? `${w.running ?? 0} running · ${w.queued ?? 0} queued` : "—");
+
+// Open in SQL editor runs on the connection's own warehouse, so only that warehouse has it; the others say how.
+function sfWhOpen(w, primary = false) {
+  const ref = sfSqlRef();
+  if (!ref || !sqlPlatformsOn()) return null;
+  if (String(ref.warehouse).toUpperCase() !== w.name.toUpperCase()) return null;
+  return btn("Open in SQL editor", null, () => openSqlQuery(ref), primary ? "tool primary" : "tool outline small",
+    { title: `The SQL page on ${w.name}, as ${sfRole()}` });
+}
+
+function sfComputeDraw(body) {
+  if (!body.isConnected) body = state.view === "snowflake_compute" ? document.querySelector("#view .sf-compute") : null;
+  if (!body || !sfState.conns) return;
+  const c = sfState.compute;
+  const head = h("div", { class: "row wrap sf-head" },
+    h("label", { class: "sf-inline" }, h("b", {}, "Connection"), h("select", { "aria-label": "Connection", onchange: (e) => { sfUse(e.target.value); sfComputeLoad(body); } },
+      sfState.conns.map((x) => h("option", { value: x.key, selected: x.key === sfState.connection }, `${x.name}${x.account ? ` (${x.account})` : ""}${x.role ? ` · role ${x.role}` : ""}`)))),
+    h("span", { class: "grow" }),
+    // While a read is out, Refresh says so and does nothing, rather than sending a second read.
+    btn("Refresh", null, () => { if (!c.loading) sfComputeLoad(body); }, "tool outline small", { "aria-disabled": c.loading ? "true" : null }));
+  const note = h("p", { class: "muted-text small sf-note" }, "Read with SHOW WAREHOUSES, which needs no running warehouse and uses no warehouse credits. ",
+    "Nothing on this page starts, stops or resizes a warehouse. Your role sees only the warehouses it has a privilege on.");
+  const out = c.read;
+  let main;
+  if (!out) main = loading("Reading warehouses…");
+  else if (!out.ok) main = h("section", { class: "card pad sf-detail" }, sfStatus("wrn", "Not read", out.error || "Snowflake didn't list the warehouses. Check the connection in Settings > Connections, then Refresh."));
+  else if (c.pick) main = sfWhDetail(body, out.items.find((w) => w.name === c.pick));
+  else if (!out.items.length) {
+    main = h("section", { class: "card pad sf-detail" }, sfStatus("neu", "None visible",
+      `${sfRole()[0].toUpperCase()}${sfRole().slice(1)} can't see any warehouse. Ask your Snowflake admin for USAGE or MONITOR on the warehouses you need.`));
+  } else {
+    const rows = out.items.map((w) => h("tr", {},
+      h("td", {}, btn(w.name, null, () => { c.pick = w.name; c.focus = "detail"; sfComputeDraw(body); }, "tool link mono sf-wh-name", { title: `Details of ${w.name}`, "data-wh": w.name })),
+      h("td", {}, sfWhState(w)), h("td", {}, w.size), h("td", {}, w.type), h("td", {}, sfMinutes(w.auto_suspend)),
+      h("td", {}, w.auto_resume === null ? "" : w.auto_resume ? "On" : "Off"), h("td", {}, sfQueries(w)), h("td", { class: "mono" }, w.owner),
+      h("td", {}, sfWhOpen(w))));
+    main = h("section", { class: "card pad sf-detail" },
+      h("div", { class: "table-wrap" }, h("table", { class: "list sf-warehouses" },
+        h("thead", {}, h("tr", {}, ["Warehouse", "State", "Size", "Type", "Auto-suspend", "Auto-resume", "Queries now", "Owner"].map((t) => h("th", { scope: "col" }, t)),
+          h("th", { scope: "col" }, h("span", { class: "sr-only" }, "Actions")))),
+        h("tbody", {}, rows))),
+      h("p", { class: "muted-text small" }, `${out.items.length.toLocaleString()} warehouse${out.items.length === 1 ? "" : "s"} · read ${timeText(new Date(out.at))}`,
+        out.more ? " · only the first 500 are listed" : ""));
+  }
+  keepFocus(body, () => body.replaceChildren(head, note, main));
+  // Opening a warehouse moves focus to its heading; Back returns it to that warehouse's name in the list.
+  const to = c.focus; c.focus = "";
+  if (to === "detail") body.querySelector(".sf-detail h2")?.focus();
+  else if (to) [...body.querySelectorAll(".sf-wh-name")].find((b) => b.dataset.wh === to)?.focus();
+}
+
+function sfWhDetail(body, w) {
+  const c = sfState.compute;
+  const back = btn("Back to the list", null, () => { c.focus = c.pick; c.pick = ""; sfComputeDraw(body); }, "tool outline");
+  if (!w) return h("section", { class: "card pad sf-detail" }, sfStatus("neu", "Not listed", "That warehouse isn't listed any more."), h("div", { class: "sf-btns" }, back));
+  const kv = (pairs) => h("dl", { class: "sf-kv" }, pairs.filter(([, v]) => v !== "" && v !== null && v !== undefined)
+    .map(([k, v, cls]) => [h("dt", {}, k), h("dd", { class: cls || null }, v)]));
+  const clusters = w.min_clusters && w.max_clusters
+    ? `${w.min_clusters === w.max_clusters ? w.min_clusters : `${w.min_clusters} to ${w.max_clusters}`}${w.max_clusters > 1 && w.scaling_policy ? `, scaling policy ${w.scaling_policy}` : ""}` : "";
+  const ref = sfSqlRef();
+  const other = ref && sqlPlatformsOn() && String(ref.warehouse).toUpperCase() !== w.name.toUpperCase();
+  return h("section", { class: "card pad sf-detail" },
+    h("div", { class: "row" }, h("h2", { class: "grow mono", tabindex: "-1" }, w.name), sfWhState(w)),
+    kv([["Size", w.credits_per_hour ? `${w.size} (${w.credits_per_hour} credit${w.credits_per_hour === 1 ? "" : "s"} an hour${w.max_clusters > 1 ? " per cluster" : ""} while running, Snowflake's published rate)` : w.size],
+      ["Type", w.type], ["Clusters", clusters], ["Auto-suspend", w.auto_suspend ? `${sfMinutes(w.auto_suspend)} idle` : "Never"],
+      ["Auto-resume", w.auto_resume === null ? "" : w.auto_resume ? "On. A query sent to it starts it." : "Off. It runs only after someone resumes it."],
+      ["Queries now", sfQueries(w)], ["Resource monitor", w.resource_monitor, "mono"], ["Owner", w.owner, "mono"], ["Comment", w.comment]]),
+    h("div", { class: "callout sf-wh-note", role: "note" }, "Credits this warehouse used are on Optimize > Cost and savings > Snowflake credits. To change its size or schedule, use Snowflake.",
+      other ? ` The SQL page runs on the connection's warehouse, ${ref.warehouse}. To run on this one, pick it for the connection in Settings > Connections.` : ""),
+    h("div", { class: "sf-btns" }, back, sfWhOpen(w, true)));
 }
 
 // ---------- the confirm before a read that runs on a warehouse ----------
@@ -537,6 +664,12 @@ async function sfMonList(view, force = false) {
     view === "tasks" ? "Couldn't read the tasks" : "Couldn't read the dynamic tables");
   if (who !== sfState.who) return;
   m.lists[view] = out || { ok: false, items: [], error: "Snowflake didn't answer. Try Refresh." };
+  // Find (Ctrl+K) finds the tasks listed here by name (find-lists.js, PB-149).
+  if (out?.ok && view === "tasks") {
+    const c = sfConn();
+    findRecord("snowflake", { key: sfState.connection, name: c?.name || sfState.connection, role: c?.role || "" }, who,
+      { kind: "tasks" }, out.items);
+  }
   sfMonDraw();
 }
 
@@ -574,6 +707,21 @@ function sfMonDraw() {
     h("p", { class: "muted-text small sf-note" }, notes[view]),
     view === "loads" ? sfLoadsPick(readBtn) : null, error, main, foot,
     view === "loads" ? null : h("div", { class: "sf-btns" }, readBtn))));
+  sfMonReveal(box);
+}
+
+// A task Find (Ctrl+K) opened: once the list is drawn, its row is marked, scrolled to and focused. A task the
+// list no longer has is said so.
+function sfMonReveal(box) {
+  const m = sfState.monitor, full = m.reveal, list = m.lists.tasks;
+  if (!full || m.view !== "tasks" || !list) return;
+  m.reveal = null;
+  const row = list.ok ? [...box.querySelectorAll("tr[data-task]")].find((tr) => tr.dataset.task === full) : null;
+  if (!row) { if (list.ok) announce(`${full} isn't in the tasks list any more. This is the current list.`); return; }
+  row.classList.add("picked");
+  row.setAttribute("tabindex", "-1");
+  row.scrollIntoView({ block: "nearest" });
+  row.focus();
 }
 
 // The latest finished run per task (or refresh per table), and the next scheduled one.
@@ -598,7 +746,7 @@ function sfTasksBody(list, runs) {
           onclick: () => { m.run = { task: t, run }; sfMonDraw(); sfMonBox()?.querySelector(".sf-run-detail h3")?.focus(); } },
         sfRunPill(run.state), " ", sfAt(run.completed || run.scheduled));
     const nextCell = t.state === "suspended" ? "—" : nx ? sfAt(nx.scheduled) : !t.schedule && t.after.length ? sfSchedule(t) : runs ? "—" : h("span", { class: "muted-text" }, "Not read");
-    return h("tr", { class: run && run.state.startsWith("failed") ? "flag" : null },
+    return h("tr", { class: run && run.state.startsWith("failed") ? "flag" : null, "data-task": key },
       h("td", { class: "mono" }, key), h("td", {}, sfSchedule(t)), h("td", {}, sfSchedPill(t.state)),
       h("td", { class: t.warehouse ? "mono" : null }, t.warehouse || "Serverless"), h("td", {}, lastCell), h("td", {}, nextCell));
   });

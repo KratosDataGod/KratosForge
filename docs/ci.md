@@ -105,6 +105,29 @@ To set it up:
 
 This hasn't been tried on a live tenant yet, so it is Preview. It is an option of the pipeline command, with no screen in the app.
 
+## Run a notebook in your pipeline (Preview)
+
+`fabric-desktop nb run` runs a notebook file from top to bottom, with no screen and no sign-in, so a pipeline can check that it still runs. It uses the same kernel as the app's local runs, so `spark`, `display` and `notebookutils` work as they do on a PC.
+
+```
+fabric-desktop nb run "notebooks/Daily sales.ipynb" --param region=eu --param days=7 --keep-outputs out.ipynb --report nb-run.json
+```
+
+- **Parameters.** Each `--param name=value` is set in a cell added after the cell tagged `parameters`, as Fabric does. A value that reads as JSON is used as JSON (`7`, `true`, `[1, 2]`, `"eu"`), and anything else is text. With no `parameters` cell, they're set before the first cell and the report says so.
+- **What runs.** Every code cell, in order. Markdown and empty cells, frozen cells and the step marked to run in Fabric are skipped. The run stops at the first cell that fails. `sys.exit()` or `raise SystemExit` in a cell counts as a failed cell, even with 0, because only `notebookutils.notebook.exit()` ends a Fabric notebook early. `notebookutils.notebook.exit()` ends it the way it does in Fabric, as a pass.
+- **Where it runs.** In a separate process, from the folder the command is run in, so relative paths read from there. It can import modules from the notebook's folder, which load after the engine's own. `--timeout` (default 3600 seconds) stops the process, and anything it started, when it runs too long. Anything a cell leaves running is ended when the run ends. The pipeline's credential variables (GitHub's token and OpenID Connect request variables, Azure DevOps' `SYSTEM_ACCESSTOKEN` and any `AZURE_*`, `ARM_*` or `IDENTITY_*` variable) are hidden from the notebook, and a user name and password in a proxy address are taken out.
+- **Outputs.** `--keep-outputs FILE` writes a copy of the notebook with each cell's outputs. The notebook itself is never changed.
+
+| Exit | Status | Meaning |
+| --- | --- | --- |
+| 0 | `passed` | Every code cell ran, or the notebook exited with `notebookutils.notebook.exit()`. |
+| 1 | `failed` | A cell failed. The report names the cell and has its error and traceback. |
+| 2 | `refused` | It couldn't run because the file isn't a notebook, a `--param` isn't `name=value`, the run went past `--timeout`, or the process ended without a result. |
+
+`--json` prints the report and `--report FILE` writes it. `signed_in` and `wrote_to_fabric` are always `false`. The kernel has no token, so a cell that reads OneLake, calls Fabric or asks `notebookutils.credentials` for a token fails. Use local files or the [lakehouse module](notebooks.md#the-lakehouse-module) with data in the repository.
+
+It runs the pull request's code, so run it in the code job, never in a job with secrets or a sign-in. As with tests, a notebook could falsely report that it passed.
+
 ## What comes next
 
 This is stage 2 of PB-145. Each later stage builds on the one before, and none starts without its own review.

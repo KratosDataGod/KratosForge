@@ -1,0 +1,62 @@
+{
+  "_about": "A model of the grants on the sales catalog, as JSON. Each entry in grants is one privilege on one securable, the state that GRANT <privilege> ON <on> <securable> TO <principal> leaves behind. REVOKE removes the entry, so to revoke a privilege, delete its entry. on is CATALOG, SCHEMA, TABLE, FUNCTION or EXTERNAL LOCATION; securable is the full name (catalog, catalog.schema or catalog.schema.table); principal is the group, user or service principal as named in needs. Write privileges as Databricks SQL spells them, such as USE CATALOG, USE SCHEMA, SELECT, MODIFY, CREATE TABLE. A privilege granted on a catalog or schema applies to every current and future object inside it.",
+  "needs": {
+    "layout": "The sales catalog has two schemas: sales.raw (ingested data) and sales.gold (reporting tables: orders and customers today, returns arriving next week).",
+    "analysts": "The analysts group reads every table in sales.gold, including tables added later, without anyone granting each new table. It must not read anything in sales.raw. Today it has ALL PRIVILEGES on the whole catalog, which is far too much.",
+    "data_engineers": "The data_engineers group creates tables in sales.raw and inserts, updates and deletes their rows. It has nothing in sales.gold. Today it can create tables in sales.raw but its MERGE jobs fail.",
+    "least_privilege": "Each group gets only the privileges it needs, granted at the level that covers what it needs and no higher."
+  },
+  "catalog": "sales",
+  "schemas": {
+    "sales.raw": {
+      "tables": [
+        "sales.raw.orders_raw",
+        "sales.raw.customers_raw"
+      ]
+    },
+    "sales.gold": {
+      "tables": [
+        "sales.gold.orders",
+        "sales.gold.customers"
+      ]
+    }
+  },
+  "grants": [
+    {
+      "on": "CATALOG",
+      "securable": "sales",
+      "principal": "analysts",
+      "privilege": "ALL PRIVILEGES"
+    },
+    {
+      "on": "TABLE",
+      "securable": "sales.gold.orders",
+      "principal": "analysts",
+      "privilege": "SELECT"
+    },
+    {
+      "on": "TABLE",
+      "securable": "sales.gold.customers",
+      "principal": "analysts",
+      "privilege": "SELECT"
+    },
+    {
+      "on": "CATALOG",
+      "securable": "sales",
+      "principal": "data_engineers",
+      "privilege": "USE CATALOG"
+    },
+    {
+      "on": "SCHEMA",
+      "securable": "sales.raw",
+      "principal": "data_engineers",
+      "privilege": "USE SCHEMA"
+    },
+    {
+      "on": "SCHEMA",
+      "securable": "sales.raw",
+      "principal": "data_engineers",
+      "privilege": "CREATE TABLE"
+    }
+  ]
+}

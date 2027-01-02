@@ -19,7 +19,7 @@ starts a Fabric job and never publishes anything to Fabric.
 | Practice | The published exercises, and Learn's lessons and labs with your progress kept |
 | Assessments | A practice exam, a domain diagnostic and objective drills, from KratosForge's own questions ([Assessments](academy/assessments.md)) |
 | Readiness | A dashboard of six separate measures: knowledge, guided, independent, troubleshooting, verified on the platform, and retention. Totals and your next exercise; how many of each domain's objectives meet each measure (choose a domain to see its objectives); strengths, weaknesses and what's left. **Export report** saves it as a new Markdown file in Downloads |
-| Portfolio | The exercises you've passed and what each counts for, with a link to your rank, achievements and profile picture in Profile |
+| Portfolio | Completion certificates (Preview, below), the exercises you've passed and what each counts for, with a link to your rank, achievements and profile picture in Profile |
 
 ## How work is checked
 
@@ -83,3 +83,20 @@ when the guide changes, earlier results are kept as they were.
 Academy uses KratosForge's own exercises and questions, never real exam questions.
 
 The plan behind Academy is in [Academy plan](academy/README.md).
+
+## Completion certificates (Preview)
+
+Academy > Portfolio > **Certificates** shows what you need to do for a path's completion certificate: pass
+every hands-on exercise on the path (LOCAL VERIFIED) and score 70% or more on one practice exam (SIMULATED).
+Only a path out of Experimental gives certificates; today that's DP-700. Training, practice and exams stay
+free in every edition; certificates are planned for Academy Plus.
+
+A certificate is signed once by KratosForge's certificate service, which isn't set up yet, so **Get
+certificate** says so and sends nothing. It will receive only what the certificate prints: the name you type,
+the path, the date and your score, plus an anonymous ID, never your email address. **Check a certificate**
+opens a certificate file someone sent you and checks it on this PC, without going online: genuine, changed,
+or not issued by KratosForge.
+
+A certificate is a KratosForge Academy completion record. It isn't a Microsoft, Databricks or Snowflake
+certification and isn't endorsed by them. It says that the exercises were checked by the app on the
+learner's PC and that the practice exam wasn't proctored.

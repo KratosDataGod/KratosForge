@@ -143,9 +143,10 @@ SFD_TZ = _n("SFD-002", "TIMESTAMP_TZ loses its offset",
             "SFX-074, SFN-071).",
             "Compare instants, not offsets.", f"{_DOCS}/data-types-datetime")
 SFD_DIV = _n("SFD-003", "Division returns DOUBLE",
-             "DuckDB returns DOUBLE for / of a value whose type the statement doesn't show (a column), where "
-             "Snowflake returns NUMBER with its own scale rules. Division of numbers written in the query and of "
-             "casts to NUMBER gives Snowflake's NUMBER (SFX-035).",
+             "DuckDB returns DOUBLE for / of a value whose type the statement doesn't show (a function's result, "
+             "or a column of a table this session didn't make or can't see), where Snowflake returns NUMBER with "
+             "its own scale rules. Division of numbers written in the query, of casts to NUMBER and of NUMBER "
+             "columns of tables the session knows gives Snowflake's NUMBER (SFX-035).",
              "Round or cast the result where scale matters; use DIV0 where a zero divisor is expected.",
              f"{_DOCS}/operators-arithmetic")
 SFD_LTZ = _n("SFD-004", "Local time zone is this PC's",
@@ -371,10 +372,15 @@ def _once(build: Any) -> Any:
         if len(bound) == 1:
             reads = {bound[0]: exp.column(name)}
             listed = "__sf_value0"
+
         else:
             reads = {i: exp.func("struct_extract", exp.column(name), exp.Literal.number(j + 1))
                      for j, i in enumerate(bound)}
             listed = "ROW(" + ", ".join(f"__sf_value{j}" for j in range(len(bound))) + ")"
+        for i, read in reads.items():
+            shape = _fixed(args[i])
+            if shape is not None:  # WR-1177: DIV0(a, b) of NUMBERs still divides as a NUMBER (SFX-035)
+                read.meta[_NUMBER_SHAPE] = shape
         for read in reads.values():  # this PC's own names, not the person's (_refuse_lambda_clashes)
             for ident in read.find_all(exp.Identifier):
                 ident.meta[_OWN_LAMBDA] = True
@@ -433,7 +439,17 @@ def _length_once(tree: exp.Expression) -> None:
 _REPEATED_SLOTS: dict[type[exp.Expression], tuple[str, ...]] = {
     exp.Split: ("this", "expression"), exp.ArrayContains: ("this", "expression"),
     exp.ArrayOverlaps: ("this", "expression"),  # WR-1162: && and an ARRAY_LENGTH/LIST_COUNT check of each
+    exp.AddMonths: ("this", "expression"),  # WR-1170: a CASE that names the date four times and the months twice
 }
+
+
+def _type_for_writer(value: exp.Expression) -> exp.DataType:
+    """``value``'s type as DuckDB's writer works it out for ADD_MONTHS (DATE stays DATE, a number of months
+    that isn't whole is rounded), so the name a read-once lambda gives it writes the same SQL."""
+    from sqlglot.optimizer.annotate_types import annotate_types
+    if value.type is None or value.type.this == exp.DataType.Type.UNKNOWN:
+        annotate_types(value, dialect="duckdb")
+    return value.type or exp.DataType.build("UNKNOWN")
 
 
 def _repeated_args_once(tree: exp.Expression) -> None:
@@ -453,10 +469,15 @@ def _repeated_args_once(tree: exp.Expression) -> None:
         if len(slots) == 1:
             listed = "__sf_value0"
             reads: list[exp.Expr] = [exp.column(name)]
+            if isinstance(node, exp.AddMonths):  # DuckDB's writer keeps a DATE a DATE by the argument's type
+                reads[0].type = _type_for_writer(values[0])
         else:
             listed = "ROW(" + ", ".join(f"__sf_value{j}" for j in range(len(slots))) + ")"
             reads = [exp.func("struct_extract", exp.column(name), exp.Literal.number(j + 1))
                      for j in range(len(slots))]
+            if isinstance(node, exp.AddMonths):
+                for read, value in zip(reads, values, strict=True):
+                    read.type = _type_for_writer(value)
         once = cast(exp.Expression, sqlglot.parse_one(f"(LIST_TRANSFORM([{listed}], {name} -> __sf_body))[1]",
                                                       read="duckdb"))
         holder = exp.Null()
@@ -1770,6 +1791,15 @@ def _rewrite_documented_edges(statement: exp.Expression) -> None:
     for rounded in reversed(list(statement.find_all(exp.Ceil, exp.Floor))):
         scale = rounded.args.get("decimals")
         if scale is None:
+            # WR-1174: DuckDB's FLOOR and CEIL of a whole number give a DOUBLE (FLOOR(9007199254740993) was
+            # 9007199254740992.0, and arithmetic after it went floating point); Snowflake keeps the input's type.
+            # TRUNC keeps the type for whole numbers, decimals and floats alike, and one step down (FLOOR) or up
+            # (CEIL) when something was cut off; the value is read once, in a lambda.
+            beyond = "kf_x > TRUNC(kf_x)" if isinstance(rounded, exp.Ceil) else "kf_x < TRUNC(kf_x)"
+            move = "+" if isinstance(rounded, exp.Ceil) else "-"
+            rounded.replace(_from_template(
+                f"(LIST_TRANSFORM([{{0}}], kf_x -> TRUNC(kf_x) {move} CASE WHEN {beyond} THEN 1 ELSE 0 END))[1]",
+                [rounded.this]))
             continue
         sign, places = (-1, scale.this) if isinstance(scale, exp.Neg) else (1, scale)
         if not (isinstance(places, exp.Literal) and not places.is_string and places.name.isdigit()):
@@ -2128,11 +2158,31 @@ def _rewrite_arrays(statement: exp.Expression) -> None:
 _JSON_CALL = "sf_json_call"
 
 
+def _key_path(text: str) -> str:
+    """DuckDB SQL for the JSON path that reads the one key ``text`` (SQL giving VARCHAR): see _key_path_of."""
+    return (f"(CASE WHEN regexp_full_match({text}, '[0-9]+') THEN '$.\"' || {text} || '\"' "
+            f"ELSE '/' || replace(replace({text}, '~', '~0'), '/', '~1') END)")
+
+
+def _key_path_of(key: str) -> str:
+    """The JSON path that reads the one key ``key`` in DuckDB, whatever it holds. A JSON pointer ('/b.c'), as
+    DuckDB reads '$."*"' as every key and has no path for the empty key; digits alone are '$."2"', as the
+    pointer '/2' would read an array's position 2 too."""
+    if key.isascii() and key.isdigit():
+        return f'$."{key}"'
+    return "/" + key.replace("~", "~0").replace("/", "~1")
+
+
 def _json_extract_calls(tree: exp.Expression) -> None:
     """WR-1075: a GET whose index isn't a literal is written json_extract(v, i), not v -> i. DuckDB binds ->
     by trying its overloads, binding the index again for each, so nested GET(w, GET(w, ...)) took twice as long
     to bind at each level (w[...] 20 deep took 9 s); json_extract binds it once. The answers are the same."""
     for node in reversed(list(tree.find_all(exp.GetExtract))):  # the innermost first
+        key = node.expression
+        if isinstance(key, exp.Literal) and key.is_string:
+            # WR-1386: GET(v, 'b.c') reads the key "b.c", as Snowflake does; sqlglot wrote the path '$.b.c'
+            node.set("expression", exp.Literal.string(_key_path_of(key.name)))
+            node.meta[_JSON_CALL] = True
         if node.meta.get(_JSON_CALL):
             holder = exp.Null()
             node.replace(holder)
@@ -2147,8 +2197,9 @@ def _rewrite_variant_reads(statement: exp.Expression) -> None:
         value = read.this
         index = read.expression
         if isinstance(read, exp.GetExtract) and isinstance(index, exp.Expression) and not (
-                isinstance(index, exp.Literal) and (index.is_string or not index.name.startswith("-"))):
+                isinstance(index, exp.Literal) and (index.is_string or index.name.isdigit())):
             # WR-1075: GET(v, n) with a negative index is NULL in Snowflake; DuckDB's JSON counts from the end
+            # (WR-1386: a fraction, GET(v, 1.2), goes this way too: DuckDB has no json_extract of a DECIMAL)
             holder = exp.Null()
             index.replace(holder)
             # The index is worked out once and read by name: NULLIF holds it twice, so nested reads doubled
@@ -2156,10 +2207,24 @@ def _rewrite_variant_reads(statement: exp.Expression) -> None:
             # key, from a VARCHAR column too): a number or JSON number below 0 becomes NULL, and text is always a
             # key, '-1' too, as in Snowflake. Both tests bind for any type (GREATEST(key, -1) and key < 0 stop
             # DuckDB's binder on a VARCHAR column); typeof is DuckDB's own (_duckdb_typeof).
+            # WR-1386: the index is written as a JSON path, so text is always one key ('b.c', '$x', '*' and ''
+            # too, which DuckDB reads as a path, a wildcard or the whole value when given bare), and JSON or a
+            # DuckDB VARIANT (a Snowflake VARIANT such as w[0]) reads as Snowflake reads it: a JSON string as a key, a JSON number as a
+            # position; DuckDB read JSON 2 as the key "2", so w[w[0]] was NULL.
             once = _duckdb_typeof(cast(exp.Expression, sqlglot.parse_one(
-                "(LIST_TRANSFORM([__sf_value], __sf_index -> CASE WHEN typeof(__sf_index) <> 'VARCHAR' "
-                "AND TRY_CAST(__sf_index AS BIGINT) < 0 THEN NULL ELSE __sf_index END))[1]",
+                "(LIST_TRANSFORM([__sf_value], __sf_index -> CASE "
+                f"WHEN typeof(__sf_index) = 'VARCHAR' THEN {_key_path('CAST(__sf_index AS VARCHAR)')} "
+                "WHEN typeof(__sf_index) IN ('JSON', 'VARIANT') AND json_type(TRY_CAST(__sf_index AS JSON)) = 'VARCHAR' "
+                f"THEN {_key_path('__sf_json_text(TRY_CAST(__sf_index AS JSON))')} "
+                "WHEN typeof(__sf_index) IN ('JSON', 'VARIANT') AND json_type(TRY_CAST(__sf_index AS JSON)) NOT IN "
+                "('UBIGINT', 'BIGINT', 'DOUBLE') THEN NULL "
+                "WHEN TRY_CAST(__sf_index AS BIGINT) < 0 THEN NULL "
+                "ELSE '$[' || CAST(TRY_CAST(__sf_index AS BIGINT) AS VARCHAR) || ']' END))[1]",
                 read="duckdb")))
+            for text in list(once.find_all(exp.Anonymous)):  # written as a call: sqlglot would write ->>
+                if text.name == "__sf_json_text":
+                    text.replace(exp.Anonymous(this="json_extract_string",
+                                               expressions=[text.expressions[0], exp.Literal.string("$")]))
             _swap(once, "__sf_value", index)
             holder.replace(once)
             read.meta[_JSON_CALL] = True  # written as json_extract at the end (_json_extract_calls)
@@ -4379,7 +4444,30 @@ def _fixed(node: exp.Expr | None) -> tuple[int, int] | None:
     """The NUMBER(precision, scale) Snowflake gives ``node``, when the statement shows it: a number written in
     the query, a cast to NUMBER or a whole-number type, and +, -, * and / of those, by the rules of
     https://docs.snowflake.com/en/sql-reference/operators-arithmetic ("Scale and precision in arithmetic
-    operations"). None for anything else (a column, a FLOAT, a function)."""
+    operations"). A NUMBER column of a table the session knows counts too (WR-1172). None for anything else (a
+    column of unknown type, a FLOAT, a function)."""
+    if node is not None and _NUMBER_SHAPE in node.meta:  # a known column, or a read-once name (_once)
+        return node.meta[_NUMBER_SHAPE]
+    if isinstance(node, exp.Column):
+        return None
+    if isinstance(node, (exp.Nullif, exp.Abs)):  # WR-1176: the first argument's NUMBER type
+        return _fixed(node.this)
+    if isinstance(node, (exp.Coalesce, exp.Greatest, exp.Least, exp.If, exp.Case, exp.Mod)):
+        # WR-1177: one NUMBER type for every branch (and MOD's two arguments), with the largest scale
+        shapes = [_fixed(branch) for branch in _branches(node)]
+        known = [shape for shape in shapes if shape is not None]
+        if not known or len(known) != len(shapes):
+            return None
+        scale = max(shape[1] for shape in known)
+        return min(max(shape[0] - shape[1] for shape in known) + scale, 38), scale
+    if isinstance(node, (exp.Round, exp.Ceil, exp.Floor, exp.Trunc)):  # WR-1175: NUMBER(38, the places kept)
+        inner, places = _fixed(node.this), node.args.get("decimals")
+        if inner is None:
+            return None
+        if places is None:
+            return 38, 0
+        kept = _literal_whole(places)
+        return None if kept is None else (38, max(0, min(kept, inner[1])))
     if isinstance(node, exp.Literal):
         if node.is_string or not re.fullmatch(r"\d+(\.\d*)?|\.\d+", node.name):
             return None
@@ -4421,11 +4509,13 @@ def _fixed(node: exp.Expr | None) -> tuple[int, int] | None:
     return min(38, max(lead + scale, 1)), scale
 
 
-def _divided(node: exp.Div, scale: int, precision: int, s1: int, s2: int) -> exp.Expr:
+def _divided(node: exp.Div, scale: int, precision: int, s1: int, s2: int, paired: bool = False) -> exp.Expr:
     """a / b as Snowflake works out NUMBER division: "Snowflake rounds the output (rather than truncating
     the output)" to the scale, here half away from zero, in whole numbers (HUGEINT) so no digit is lost.
     a and b are read once each. A zero divisor stops with Snowflake's "Division by zero" (SFX-010), except
-    inside DIV0 and DIV0NULL, which give 0 first."""
+    inside DIV0 and DIV0NULL, which give 0 first. ``paired`` reads both from one list first, for aggregates
+    (AVG, WR-1173): DuckDB 2.0 stops with an internal error at an aggregate of a lambda inside a nested lambda's
+    list."""
     from .sql import _from_template
     numerator = (f"CAST(CAST({{0}} AS DECIMAL(38, {s1})) * {10 ** s1} AS HUGEINT) * "
                  f"CAST({10 ** (scale + s2 - s1)} AS HUGEINT)")
@@ -4438,6 +4528,10 @@ def _divided(node: exp.Div, scale: int, precision: int, s1: int, s2: int) -> exp
             f"CAST({whole} AS DECIMAL({precision}, 0))")
     if not (_div0_branch(node) or _nonzero_number(node.expression)):
         text = f"CASE WHEN kf_d = 0 THEN ERROR('Division by zero') ELSE {text} END"
+    if paired:
+        return _from_template(f"(LIST_TRANSFORM([[{numerator}, {denominator}]], kf_p -> (LIST_TRANSFORM([kf_p[1]], "
+                              f"kf_n -> (LIST_TRANSFORM([kf_p[2]], kf_d -> {text}))[1]))[1]))[1]",
+                              [node.this, node.expression])
     # Nested lambdas, not a struct: a {'n': ...} constant would be read as a Snowflake OBJECT (SFX-016)
     return _from_template(f"(LIST_TRANSFORM([{numerator}], kf_n -> (LIST_TRANSFORM([{denominator}], kf_d -> "
                           f"{text}))[1]))[1]", [node.this, node.expression])
@@ -4460,6 +4554,32 @@ def _literal_whole(node: exp.Expr) -> int | None:
             else left * right
         return value if abs(value) < 10 ** 38 else None  # past NUMBER(38, 0): no longer worked out here
     return None
+
+
+_WIDE = "sf_wide_product"
+
+
+def _cast_to_whole(node: exp.Expression) -> bool:
+    while isinstance(node, (exp.Paren, exp.Neg)):
+        node = node.this
+    return isinstance(node, (exp.Cast, exp.TryCast)) and node.to.this in _WHOLE_RANGES
+
+
+def _wide(node: exp.Expression, scale: int) -> exp.Expression:
+    """``node`` as NUMBER(38, ``scale``), so DuckDB multiplies it in 38 digits as Snowflake does. A product
+    already made so (its type is DECIMAL(38, scale) in DuckDB) is left as it is, so a chain adds no levels."""
+    if isinstance(node, exp.Cast) and _decimal_shape(node.to) == (38, scale) or node.meta.get(_WIDE):
+        return node
+    return exp.Cast(this=node, to=exp.DataType.build(f"DECIMAL(38, {scale})"))
+
+
+def _inside_arithmetic(node: exp.Expr) -> bool:
+    """Whether ``node`` is an operand of + - * or unary minus, through any brackets around it. (Brackets alone
+    don't make a node an operand: (76094 * 91148) is a top of its own, WR-1177.)"""
+    parent = node.parent
+    while isinstance(parent, exp.Paren):
+        parent = parent.parent
+    return isinstance(parent, (exp.Add, exp.Sub, exp.Mul, exp.Neg))
 
 
 def _overflows_int32(node: exp.Expr) -> bool:
@@ -4491,9 +4611,20 @@ def _rewrite_number_scales(statement: exp.Expression) -> None:
         elif scale < s1 + s2:
             from .sql import _from_template
             planned.replace(_from_template(f"CAST(ROUND({{0}} * {{1}}, {scale}) AS DECIMAL({precision}, {scale}))",
-                                           [planned.this, planned.expression]))
-    for top in [n for n in statement.find_all(exp.Add, exp.Sub, exp.Mul)
-                if not isinstance(n.parent, (exp.Add, exp.Sub, exp.Mul, exp.Paren, exp.Neg))]:
+                                           [_wide(planned.this, s1), _wide(planned.expression, s2)]))
+        elif precision > 9 and not (_cast_to_whole(planned.this) or _cast_to_whole(planned.expression)):
+            # WR-1178: past 32 bits (or DuckDB's 18-digit decimals) Snowflake still has 38 digits. Multiplied in
+            # 38 digits, then given Snowflake's own NUMBER(p, s), which the common scale of the branches around
+            # it (_common_number_scale) was worked out from; at 38 digits that is already DuckDB's type. A
+            # BIGINT cast (SFX-080) is 64 bits already and stays a BIGINT.
+            planned.set("this", _wide(planned.this, s1))
+            planned.set("expression", _wide(planned.expression, s2))
+            planned.meta[_WIDE] = True
+            if precision < 38:
+                holder = exp.Null()
+                planned.replace(holder)
+                holder.replace(exp.Cast(this=planned, to=exp.DataType.build(f"DECIMAL({precision}, {scale})")))
+    for top in [n for n in statement.find_all(exp.Add, exp.Sub, exp.Mul) if not _inside_arithmetic(n)]:
         if _literal_whole(top) is not None and _overflows_int32(top):
             for literal in list(top.find_all(exp.Literal)):
                 literal.replace(exp.cast(literal.copy(), exp.DataType.build("DECIMAL(38, 0)")))
@@ -4752,7 +4883,25 @@ def _column_kind(kind: object) -> str:
         return _DATE_KIND
     if isinstance(kind, exp.DataType) and kind.this == exp.DataType.Type.ARRAY and not kind.expressions:
         return _ARRAY_KIND
+    shape = (38, 0) if isinstance(kind, exp.DataType) and kind.this in _WHOLE_RANGES else _decimal_shape(kind)
+    if shape is not None:  # WR-1171: NUMBER(p, s), so a branch beside a decimal keeps its scale
+        return f"NUMBER({shape[0]},{shape[1]})"
     return _OTHER_KIND
+
+
+def _decimal_shape(kind: object) -> tuple[int, int] | None:
+    """(precision, scale) of a DECIMAL type (NUMBER(p, s); NUMBER alone is NUMBER(38, 0)), else None."""
+    if not isinstance(kind, exp.DataType) or kind.this != exp.DataType.Type.DECIMAL:
+        return None
+    params = [e.name for e in kind.expressions]
+    if not all(p.isdigit() for p in params) or len(params) > 2:
+        return None
+    precision = int(params[0]) if params else 38
+    return precision, int(params[1]) if len(params) == 2 else 0
+
+
+_NUMBER_KIND = re.compile(r"NUMBER\((\d+),(\d+)\)")
+_DECIMAL_TEXT = re.compile(r"DECIMAL\((\d+),\s*(\d+)\)")
 
 
 def _refuse_number_date_forms(statement: exp.Expression) -> None:
@@ -4817,11 +4966,157 @@ def _mark_column_kinds(statement: exp.Expression, tables: Tables) -> None:
                     column.meta[_COLUMN_KIND] = kind
                 elif kind == _DATE_KIND and column.type is None:
                     column.type = exp.DataType.build("DATE")  # WR-1074: _plainly_a_date reads it
+                elif kind and (number := _NUMBER_KIND.fullmatch(kind)):
+                    column.meta[_NUMBER_SHAPE] = (int(number[1]), int(number[2]))  # WR-1171
 
 
 # WR-1075: the cap keeps index + 1 inside BIGINT; an index at or past it is past every array's end, as in
 # Snowflake, so it reads NULL either way.
 _INDEX_CAP = 2**61
+
+
+_NUMBER_SHAPE = "sf_number_shape"
+
+
+def _number_shape_of(node: exp.Expression) -> tuple[int, int] | None:
+    """(precision, scale) of a NUMBER value it is plain to see (see _fixed): a NUMBER column of a known table, a
+    cast to NUMBER(p, s), a number literal (1.25 is NUMBER(3, 2)), or arithmetic of those; else None."""
+    return _fixed(node)
+
+
+def _branches(node: exp.Expression) -> list[exp.Expression]:
+    if isinstance(node, (exp.Coalesce, exp.Greatest, exp.Least)):
+        return [node.this, *node.expressions]
+    if isinstance(node, exp.Mod):  # WR-1175: DuckDB's % of DECIMAL(10, 4) and DECIMAL(38, 1) was a DOUBLE
+        return [node.this, node.expression]
+    if isinstance(node, exp.If):
+        return [v for v in (node.args.get("true"), node.args.get("false")) if isinstance(v, exp.Expression)]
+    if isinstance(node, exp.Case):
+        return [i.args["true"] for i in node.args.get("ifs") or []] + (
+            [node.args["default"]] if isinstance(node.args.get("default"), exp.Expression) else [])
+    return []
+
+
+def _widen_to_scale(values: list[exp.Expression]) -> None:
+    """Each of ``values`` whose NUMBER type can't hold the largest scale among them beside its whole digits in
+    38 digits (NUMBER(38, 0) beside 1.25) is cast to NUMBER(38, that scale) first."""
+    shapes = [_number_shape_of(v) for v in values]
+    scale = max((s for _, s in filter(None, shapes)), default=0)
+    if scale == 0:
+        return
+    for value, shape in zip(values, shapes, strict=True):
+        if shape is not None and shape[0] - shape[1] + scale > 38:
+            holder = exp.Null()
+            value.replace(holder)
+            holder.replace(exp.Cast(this=value, to=exp.DataType.build(f"DECIMAL(38, {scale})")))
+
+
+def _common_number_scale(statement: exp.Expression) -> None:
+    """WR-1171: Snowflake gives the branches of CASE, IFF, COALESCE, NVL, GREATEST and LEAST, and the columns of
+    a UNION, INTERSECT or MINUS, one NUMBER type that keeps the largest scale. DuckDB's common type of
+    DECIMAL(38, 0) (a plain NUMBER column) and DECIMAL(10, 2) has no room for the scale, so it rounded the decimal
+    to a whole number (COALESCE(k, d) gave 1 for 1.25). Such a branch is cast to NUMBER(38, scale) first."""
+    branched: list[exp.Expression] = list(statement.find_all(exp.Coalesce, exp.Greatest, exp.Least, exp.If, exp.Case,
+                                                             exp.Mod))
+    for node in branched:
+        _widen_to_scale(_branches(node))
+    for operation in list(statement.find_all(exp.SetOperation)):
+        if not isinstance(operation.parent, exp.SetOperation):
+            leaves = _set_leaves(operation)
+            widths = {len(leaf.expressions) for leaf in leaves}
+            if len(widths) != 1 or any(isinstance(e, exp.Star) for leaf in leaves for e in leaf.expressions):
+                continue
+            for i in range(widths.pop()):
+                _widen_to_scale([leaf.expressions[i].this if isinstance(leaf.expressions[i], exp.Alias)
+                                 else leaf.expressions[i] for leaf in leaves])
+
+
+def _values_shapes(statement: exp.Expression) -> None:
+    """WR-1173: column1, column2... of FROM VALUES with numbers written in each row are NUMBER(p, s), the common
+    type of the row's numbers (Snowflake's VALUES: one type per column), so AVG and MEDIAN of them are exact."""
+    for select in list(statement.find_all(exp.Select)):
+        source = select.args.get("from_")
+        values = source.this if isinstance(source, exp.From) else None
+        if not isinstance(values, exp.Values) or values.args.get("alias") is not None:
+            continue
+        rows = [row.expressions for row in values.expressions if isinstance(row, exp.Tuple)]
+        if not rows or len({len(row) for row in rows}) != 1:
+            continue
+        shapes: list[tuple[int, int] | None] = []
+        for place in range(len(rows[0])):
+            found = [_fixed(row[place]) for row in rows if not isinstance(row[place], exp.Null)]
+            if not found or any(f is None for f in found):
+                shapes.append(None)
+                continue
+            known = [f for f in found if f is not None]
+            scale = max(f[1] for f in known)
+            shapes.append((min(max(f[0] - f[1] for f in known) + scale, 38), scale))
+        for column in select.find_all(exp.Column):
+            named = re.fullmatch(r"column(\d+)", column.name, re.IGNORECASE)
+            if named and not column.table and column.parent_select is select \
+                    and 1 <= int(named[1]) <= len(shapes) and shapes[int(named[1]) - 1] is not None:
+                column.meta[_NUMBER_SHAPE] = shapes[int(named[1]) - 1]
+
+
+def _framed_like(made: exp.Expression, window: exp.Window | None) -> exp.Expression:
+    """``made`` over a copy of ``window``'s OVER clause, or ``made`` itself when there is none."""
+    if window is None:
+        return made
+    framed = window.copy()
+    framed.set("this", made)
+    return framed
+
+
+def _exact_number_aggregates(statement: exp.Expression) -> None:
+    """WR-1173: AVG, MEDIAN and PERCENTILE_CONT of a NUMBER the statement shows (a NUMBER column of a known
+    table, a cast, numbers written in VALUES) are exact NUMBERs in Snowflake. DuckDB averaged through a DOUBLE
+    (AVG of 0.1 and 0.2 times 3 was 0.44999999999999996) and DuckDB 1.5's MEDIAN of 17-digit decimals came back
+    wrong in the last digits. AVG is SUM / COUNT with Snowflake's division scale (the input's plus 6, at most 12,
+    rounded); MEDIAN and PERCENTILE_CONT interpolate between the two sorted values around the position, in the
+    input's NUMBER type. A FLOAT or a value of unknown type is left to DuckDB."""
+    from .sql import _from_template
+    for node in list(statement.find_all(exp.Avg, exp.Median, exp.PercentileCont)):
+        outer: exp.Expression
+        window = node.parent if isinstance(node.parent, exp.Window) and node.parent.this is node else None
+        if isinstance(node, exp.PercentileCont):
+            group = node.parent
+            if window is not None or not isinstance(group, exp.WithinGroup) or group.this is not node:
+                continue
+            order = group.expression.expressions if isinstance(group.expression, exp.Order) else []
+            share = node.this
+            if len(order) != 1 or not (isinstance(share, exp.Literal) and not share.is_string
+                                       and re.fullmatch(r"0?\.\d{1,6}|[01](\.0*)?", share.name)):
+                continue
+            value, place, outer = order[0].this, share.name, group
+            if order[0].args.get("desc"):
+                place = f"(1 - {place})"
+        else:
+            argument = node.this
+            distinct = isinstance(argument, exp.Distinct)
+            value = argument.expressions[0] if distinct and len(argument.expressions) == 1 else argument
+            place, outer = "0.5", cast(exp.Expression, window or node)
+            if isinstance(node, exp.Median) and (distinct or window is not None):
+                continue
+        shape = _fixed(value)
+        if shape is None:
+            continue
+        if isinstance(node, exp.Avg):
+            scale = max(shape[1], min(shape[1] + 6, 12))
+            total = _framed_like(exp.Sum(this=node.this.copy()), window)
+            count = exp.Nullif(this=_framed_like(exp.Count(this=node.this.copy()), window),
+                               expression=exp.Literal.number(0))
+            outer.replace(_divided(exp.Div(this=total, expression=count), scale, 38, shape[1], 0, paired=True))
+            continue
+        # position h = (n - 1) * p in the sorted values; the answer is lo + (hi - lo) * (h - floor(h))
+        # The count goes first in the same list as the sorted values: DuckDB 2.0 stops with an internal error at
+        # an aggregate of a lambda inside a nested lambda's list. Any NULL sorts last, past the count.
+        outer.replace(_from_template(
+            "(LIST_TRANSFORM([list_concat([CAST(COUNT({0}) AS DECIMAL(38, %d))], "
+            "list_sort(ARRAY_AGG(CAST({0} AS DECIMAL(38, %d)))))], kf_s -> "
+            "(LIST_TRANSFORM([CAST(kf_s[1] - 1 AS DECIMAL(38, 0)) * %s], kf_h -> "
+            "(LIST_TRANSFORM([CAST(TRUNC(kf_h) AS BIGINT) + 2], kf_i -> kf_s[kf_i] + "
+            "(kf_s[LEAST(kf_i + 1, CAST(kf_s[1] AS BIGINT) + 1)] - kf_s[kf_i]) * (kf_h - TRUNC(kf_h))))[1]))[1]))[1]"
+            % (shape[1], shape[1], place), [value]))
 
 
 def _rewrite_kind_brackets(statement: exp.Expression) -> None:
@@ -4834,10 +5129,15 @@ def _rewrite_kind_brackets(statement: exp.Expression) -> None:
         if not isinstance(column, exp.Column) or len(node.expressions) != 1:
             continue
         index = node.expressions[0]
-        if isinstance(index, exp.Literal) or (isinstance(index, exp.Neg) and isinstance(index.this, exp.Literal)):
-            continue  # a number literal is typed, and a string key isn't a place
         kind = column.meta.get(_COLUMN_KIND)
-        if kind == _VARIANT_KIND:
+        if isinstance(index, exp.Literal) and (index.is_string or index.name.isdigit()):
+            continue  # a whole number literal is typed, and a string key isn't a place
+        if kind == _ARRAY_KIND and isinstance(index, exp.Literal):  # a[1.5]: DuckDB takes no DECIMAL index
+            index = exp.Cast(this=index.copy(), to=exp.DataType.build("BIGINT"))  # rounds half away, as Snowflake
+        elif kind != _VARIANT_KIND and (isinstance(index, exp.Literal) or (
+                isinstance(index, exp.Neg) and isinstance(index.this, exp.Literal))):
+            continue
+        if kind == _VARIANT_KIND:  # v[-1] and v[1.5] too (WR-1386): DuckDB's VARIANT stopped on them
             node.replace(exp.GetExtract(this=column, expression=index))
         elif kind == _ARRAY_KIND:  # a negative index is NULL, and the index is read once
             # (a negative index reads element 0, which is NULL; not NULLIF, which holds the index twice)
@@ -4880,6 +5180,17 @@ def _track_tables(statement: exp.Expression, tables: dict[tuple[str, str], tuple
                 tables.pop(key, None)
 
 
+def _catalog_kind(data_type: str) -> str:
+    """A column's kind from DuckDB's catalog type: ZONED for TIMESTAMP WITH TIME ZONE, NUMBER(p,s) for a DECIMAL
+    (WR-1171), else OTHER."""
+    if data_type == "TIMESTAMP WITH TIME ZONE":
+        return _ZONED_KIND
+    if data_type in ("TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT"):
+        return "NUMBER(38,0)"  # every Snowflake whole number is NUMBER(38, 0)
+    decimal = _DECIMAL_TEXT.fullmatch(data_type)
+    return f"NUMBER({decimal[1]},{decimal[2]})" if decimal else _OTHER_KIND
+
+
 def session_tables(con: Any, made: Tables | None = None) -> dict[tuple[str, str], tuple[tuple[str, str], ...]]:
     """SFX-074: the session's tables, from DuckDB's catalog (the session's database and its temporary
     tables, which hide one of the same name). A TIMESTAMPTZ column is TIMESTAMP_TZ or TIMESTAMP_LTZ as ``made``
@@ -4892,7 +5203,7 @@ def session_tables(con: Any, made: Tables | None = None) -> dict[tuple[str, str]
     by_database: tuple[dict[tuple[str, str], list[tuple[str, str]]], ...] = ({}, {})
     for temporary, schema, table, column, kind in rows:
         by_database[bool(temporary)].setdefault((str(schema).lower(), str(table).lower()), []).append(
-            (str(column).lower(), _ZONED_KIND if str(kind) == "TIMESTAMP WITH TIME ZONE" else _OTHER_KIND))
+            (str(column).lower(), _catalog_kind(str(kind))))
     found = {**by_database[0], **by_database[1]}
     tables: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {}
     for key, columns in found.items():
@@ -5864,6 +6175,9 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
         _refuse_written_lambda_names(tree)
         _refuse_number_date_forms(tree)
         _mark_column_kinds(tree, tables or {})
+        _values_shapes(tree)
+        _common_number_scale(tree)
+        _exact_number_aggregates(tree)
         _rewrite_kind_brackets(tree)
         as_text = list(tree.find_all(*_TEXT_NODES))
         _mark_result_names(tree)

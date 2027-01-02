@@ -1,0 +1,29 @@
+table Warehouse
+	lineageTag: 3d7e0b52-61a4-4c19-9b7e-000000000020
+
+	column WarehouseKey
+		dataType: int64
+		isHidden
+		isKey
+		isNullable: false
+		summarizeBy: none
+		sourceColumn: WarehouseKey
+		lineageTag: 3d7e0b52-61a4-4c19-9b7e-000000000021
+
+	column Warehouse
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Warehouse
+		lineageTag: 3d7e0b52-61a4-4c19-9b7e-000000000022
+
+	column Region
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Region
+		lineageTag: 3d7e0b52-61a4-4c19-9b7e-000000000023
+
+	partition Warehouse = m
+		mode: import
+		source =
+				#table(type table [WarehouseKey = Int64.Type, Warehouse = text, Region = text],
+				    {{1, "North Depot", "North"}, {2, "South Depot", "South"}})

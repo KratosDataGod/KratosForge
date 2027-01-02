@@ -1,0 +1,33 @@
+/// Customer dimension in Dual mode. Sales Agg has no customer column, so queries that group by Customer go to the Sales detail table.
+table Customer
+	lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000030
+
+	column CustomerKey
+		dataType: int64
+		isHidden
+		isKey
+		isNullable: false
+		summarizeBy: none
+		sourceColumn: CustomerKey
+		lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000031
+
+	column Customer
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Customer
+		lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000032
+
+	column Segment
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Segment
+		lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000033
+
+	partition Customer = m
+		mode: dual
+		source =
+				let
+				    Customers = SqlSource{[Schema = "dbo", Item = "DimCustomer"]}[Data],
+				    Kept = Table.SelectColumns(Customers, {"CustomerKey", "Customer", "Segment"})
+				in
+				    Kept

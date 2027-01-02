@@ -1,0 +1,17 @@
+{
+  "about": "The customer_export notebook, one cell per key, and the Spark settings of its job compute. Edit the cells' code and the settings. Conf names are nested: spark.driver.maxResultSize is spark > driver > maxResultSize.",
+  "notebook": "customer_export",
+  "cells": {
+    "1_read": "from pyspark.sql import functions as F\ndf = spark.read.table('main.crm.customers').where('is_active')",
+    "2_to_driver": "rows = df.toLocalIterator()",
+    "3_transform": "out = [(r.customer_id, r.email.strip().lower(), 'gold' if r.lifetime_value >= 5000 else 'standard') for r in rows]",
+    "4_write": "spark.createDataFrame(out, 'customer_id BIGINT, email STRING, tier STRING').write.mode('overwrite').saveAsTable('main.export.customers_daily')",
+    "5_summary": "print(spark.read.table('main.export.customers_daily').groupBy('tier').count().toPandas())"
+  },
+  "spark_conf": {
+    "spark": {
+      "driver": {}
+    }
+  },
+  "driver_node_type_id": "r5.xlarge"
+}

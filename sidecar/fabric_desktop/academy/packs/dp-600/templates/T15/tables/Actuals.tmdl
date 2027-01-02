@@ -1,0 +1,65 @@
+/// Actuals fact: one row per posting, by date. The last posting is April 10, 2026, so the year is partly closed.
+table Actuals
+	lineageTag: 0f15aa10-1c2d-4e3f-8a4b-000000000020
+
+	measure Actual = SUM(Actuals[Amount])
+		formatString: #,0.00
+		displayFolder: Budget and actual
+		lineageTag: 0f15aa10-1c2d-4e3f-8a4b-000000000021
+
+	/// The last date with an actual, ignoring any filter on Date. Budget To Date stops here.
+	measure 'Last Actual Date' = CALCULATE(MAX(Actuals[Date]), REMOVEFILTERS('Date'))
+		formatString: Short Date
+		isHidden
+		displayFolder: Budget and actual
+		lineageTag: 0f15aa10-1c2d-4e3f-8a4b-000000000022
+
+	/// Actual minus budget to date. Positive means ahead of budget. Blank for periods after the last actual date.
+	measure Variance =
+			VAR BudgetToDate = [Budget To Date]
+			RETURN
+			    IF(NOT ISBLANK(BudgetToDate), [Actual] - BudgetToDate)
+		formatString: #,0.00
+		displayFolder: Budget and actual
+		lineageTag: 0f15aa10-1c2d-4e3f-8a4b-000000000023
+
+	measure 'Variance %' = DIVIDE([Variance], [Budget To Date])
+		formatString: 0.0%
+		displayFolder: Budget and actual
+		lineageTag: 0f15aa10-1c2d-4e3f-8a4b-000000000024
+
+	/// Actual to date plus the budget still to come. At the year level this is the full-year forecast.
+	measure Forecast = [Actual] + [Remaining Budget]
+		formatString: #,0.00
+		displayFolder: Budget and actual
+		lineageTag: 0f15aa10-1c2d-4e3f-8a4b-000000000025
+
+	/// Forecast for the whole year in context, whatever month or quarter the visual shows.
+	measure 'Full Year Forecast' = CALCULATE([Forecast], REMOVEFILTERS('Date'), VALUES('Date'[Year]))
+		formatString: #,0.00
+		displayFolder: Budget and actual
+		lineageTag: 0f15aa10-1c2d-4e3f-8a4b-000000000026
+
+	column Date
+		dataType: dateTime
+		isHidden
+		summarizeBy: none
+		sourceColumn: Date
+		lineageTag: 0f15aa10-1c2d-4e3f-8a4b-000000000027
+
+	column Amount
+		dataType: decimal
+		isHidden
+		summarizeBy: none
+		sourceColumn: Amount
+		lineageTag: 0f15aa10-1c2d-4e3f-8a4b-000000000028
+
+	partition Actuals = m
+		mode: import
+		source =
+				#table(type table [Date = date, Amount = Currency.Type],
+				    {{#date(2026, 1, 10), 2000},
+				     {#date(2026, 1, 25), 1300},
+				     {#date(2026, 2, 14), 2600},
+				     {#date(2026, 3, 20), 3500},
+				     {#date(2026, 4, 10), 1300}})

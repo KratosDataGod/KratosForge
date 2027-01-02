@@ -9,7 +9,7 @@
       "options": [
         {
           "id": "a",
-          "text": "They move to an external location"
+          "text": "They move to the external location set on the catalog, and stay there until an admin deletes the folder by hand"
         },
         {
           "id": "b",
@@ -21,7 +21,7 @@
         },
         {
           "id": "d",
-          "text": "Unity Catalog deletes them after a recovery period (7 days by default), during which UNDROP can restore the table"
+          "text": "Unity Catalog deletes them after a recovery period (7 days by default), during which UNDROP restores the table"
         }
       ],
       "answer": [
@@ -29,9 +29,9 @@
       ],
       "explanation": "A dropped managed table is recoverable for 7 days by default; after that a purge deletes its data files.",
       "source": "https://docs.databricks.com/aws/en/tables/managed",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "7.1-q2",
@@ -52,7 +52,7 @@
         },
         {
           "id": "d",
-          "text": "They are moved to the metastore root"
+          "text": "They are moved to the metastore root storage and kept there for 30 days"
         }
       ],
       "answer": [
@@ -60,9 +60,9 @@
       ],
       "explanation": "External tables point at data you manage, so dropping the table leaves the files.",
       "source": "https://docs.databricks.com/aws/en/tables/external",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "7.1-q3",
@@ -156,6 +156,317 @@
       "version": 1,
       "status": "live",
       "reviewed": "2026-11-03"
+    },
+    {
+      "id": "7.1-q6",
+      "type": "single",
+      "stem": "A data engineer runs the statement `CREATE TABLE main.sales.orders (id BIGINT, amount DECIMAL(10,2))` with no other clauses. What kind of table is created?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An external Delta table, stored in the workspace's default external location"
+        },
+        {
+          "id": "b",
+          "text": "A managed Iceberg table, because Iceberg is the default format for new Unity Catalog tables"
+        },
+        {
+          "id": "c",
+          "text": "A Unity Catalog managed Delta table, in the managed storage of its schema or catalog"
+        },
+        {
+          "id": "d",
+          "text": "A temporary view that disappears when the session ends"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Managed tables are the default table type. Delta Lake is the default format; Iceberg needs USING iceberg. Data is stored in the managed storage of the containing schema or catalog.",
+      "source": "https://docs.databricks.com/aws/en/tables/managed",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.1-q7",
+      "type": "single",
+      "stem": "A data engineer dropped the managed table `main.sales.orders` by mistake two days ago. What can they do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing, because dropping a managed table deletes its files at once"
+        },
+        {
+          "id": "b",
+          "text": "Recreate the table with LOCATION pointing at its old storage path, which brings the data back"
+        },
+        {
+          "id": "c",
+          "text": "Run `RESTORE TABLE main.sales.orders TO VERSION AS OF 0`"
+        },
+        {
+          "id": "d",
+          "text": "Run `UNDROP TABLE main.sales.orders`, since it is within the default 7-day recovery period"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "UNDROP TABLE recovers a dropped managed table. The default recovery period is 7 days; after that an asynchronous process deletes the data files.",
+      "source": "https://docs.databricks.com/aws/en/tables/managed",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.1-q8",
+      "type": "single",
+      "stem": "A team must register existing Avro files in cloud storage as a Unity Catalog table, and keep the files where they are. Which statement fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`CREATE TABLE main.raw.events USING AVRO LOCATION 's3://landing/events/'`"
+        },
+        {
+          "id": "b",
+          "text": "`CREATE TABLE main.raw.events USING AVRO` with no LOCATION, so files are copied to managed storage"
+        },
+        {
+          "id": "c",
+          "text": "`CREATE VOLUME main.raw.events LOCATION 's3://landing/events/' USING AVRO`"
+        },
+        {
+          "id": "d",
+          "text": "`CREATE MANAGED TABLE main.raw.events FROM 's3://landing/events/'`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "External tables need a storage LOCATION inside a registered external location. They support DELTA, CSV, JSON, AVRO, PARQUET, ORC and TEXT, and are used to register data that managed tables don't support, such as Avro.",
+      "source": "https://docs.databricks.com/aws/en/tables/external",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.1-q9",
+      "type": "single",
+      "stem": "A user has USE CATALOG, USE SCHEMA and CREATE TABLE, but `CREATE TABLE ... LOCATION 's3://data/sales/'` fails with a permission error. Which privilege is missing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`MODIFY` on the schema that will hold the new table"
+        },
+        {
+          "id": "b",
+          "text": "`CREATE EXTERNAL TABLE` on the external location that covers the path"
+        },
+        {
+          "id": "c",
+          "text": "`READ FILES` on the catalog that holds the schema"
+        },
+        {
+          "id": "d",
+          "text": "`CREATE MANAGED STORAGE` on the metastore for the path"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "To create an external table you need CREATE EXTERNAL TABLE on an external location that grants access to the LOCATION, plus USE CATALOG, USE SCHEMA and CREATE TABLE.",
+      "source": "https://docs.databricks.com/aws/en/tables/external",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.1-q10",
+      "type": "single",
+      "stem": "A team drops the external table `main.raw.events`. Another team still reads the files at its location with a separate engine. What happens to those files?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are deleted after a 7-day recovery period"
+        },
+        {
+          "id": "b",
+          "text": "They are moved into the schema's managed storage location"
+        },
+        {
+          "id": "c",
+          "text": "They stay in cloud storage; Unity Catalog removes only the table metadata"
+        },
+        {
+          "id": "d",
+          "text": "They are deleted at once, and the other team's reads fail"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "When an external table is dropped, Unity Catalog removes the table metadata but does not delete the underlying data files.",
+      "source": "https://docs.databricks.com/aws/en/tables/external",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.1-q11",
+      "type": "single",
+      "stem": "A data engineer runs `ALTER TABLE main.sales.orders SET MANAGED` on an external Delta table from compute with Databricks Runtime 15.4 LTS, and it isn't supported there. What do they need?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Databricks Runtime 12.2 LTS or above with Photon"
+        },
+        {
+          "id": "b",
+          "text": "A SQL warehouse of the classic type"
+        },
+        {
+          "id": "c",
+          "text": "An all-purpose cluster in no-isolation shared mode"
+        },
+        {
+          "id": "d",
+          "text": "Databricks Runtime 17.3 LTS or above, or serverless compute"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "SET MANAGED on an external table needs Databricks Runtime 17.3 LTS or above or serverless compute, a Delta table, and OWNER or MANAGE on it. For external tables, don't add MOVE or COPY; they are for foreign tables.",
+      "source": "https://docs.databricks.com/aws/en/tables/convert-to-managed",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.1-q12",
+      "type": "single",
+      "stem": "What does `ALTER TABLE ... SET MANAGED` do to an external Delta table's data?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copies data and log to managed storage, keeping the external copy 14 days for rollback"
+        },
+        {
+          "id": "b",
+          "text": "Leaves the data in place and only changes the table type, so nothing is copied"
+        },
+        {
+          "id": "c",
+          "text": "Deletes the external files at once and rebuilds the table from its history"
+        },
+        {
+          "id": "d",
+          "text": "Moves the data and log and deletes the external copy at once, so rollback is no longer possible"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "SET MANAGED copies table data and the Delta transaction log from the external location to the managed location. Databricks keeps the data in the external location for 14 days to allow rollback.",
+      "source": "https://docs.databricks.com/aws/en/tables/convert-to-managed",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.1-q13",
+      "type": "multiple",
+      "stem": "Before converting a busy external table to managed, which steps does the conversion guide recommend? Choose two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Cancel any running OPTIMIZE jobs on the table"
+        },
+        {
+          "id": "b",
+          "text": "Drop the external table first so the name is free"
+        },
+        {
+          "id": "c",
+          "text": "Upgrade readers and writers to Databricks Runtime 15.4 LTS or above"
+        },
+        {
+          "id": "d",
+          "text": "Grant CREATE EXTERNAL TABLE on the managed location to all of the table's readers"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "Cancel OPTIMIZE jobs before converting and restart streams afterwards. Databricks recommends upgrading all readers and writers to Databricks Runtime 15.4 LTS or above.",
+      "source": "https://docs.databricks.com/aws/en/tables/convert-to-managed",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.1-q14",
+      "type": "single",
+      "stem": "Which privileges does a user need to drop the managed table `main.sales.orders`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`MODIFY` on the table, plus `USE SCHEMA` on its schema"
+        },
+        {
+          "id": "b",
+          "text": "Ownership or `MANAGE` on the table, plus `USE CATALOG` and `USE SCHEMA` on its parents"
+        },
+        {
+          "id": "c",
+          "text": "`ALL PRIVILEGES` on the table, which includes MANAGE"
+        },
+        {
+          "id": "d",
+          "text": "`CREATE TABLE` on the schema, which also allows dropping any of the tables that are in it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Dropping a managed table requires MANAGE or ownership, plus USE SCHEMA and USE CATALOG.",
+      "source": "https://docs.databricks.com/aws/en/tables/managed",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.1-q15",
+      "type": "single",
+      "stem": "A data engineer moves the ownership of the table `main.sales.orders` to the `accounting` group. Which statement does that?",
+      "options": [
+        {
+          "id": "a",
+          "text": "GRANT OWNERSHIP ON TABLE main.sales.orders TO `accounting`"
+        },
+        {
+          "id": "b",
+          "text": "GRANT ALL PRIVILEGES ON TABLE main.sales.orders TO `accounting`"
+        },
+        {
+          "id": "c",
+          "text": "ALTER TABLE main.sales.orders OWNER TO `accounting`"
+        },
+        {
+          "id": "d",
+          "text": "ALTER TABLE main.sales.orders SET TBLPROPERTIES ('owner' = 'accounting')"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Ownership is transferred with ALTER `<securable-type>` `<securable-name>` OWNER TO `<principal>`.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

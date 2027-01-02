@@ -48,6 +48,9 @@ The UI is plain HTML and JavaScript in `app/ui/` with no build step; reload the 
 | `app/` | Tauri 2 shell (`src-tauri/`) and the Fabric-style UI (`ui/`, plain HTML and JavaScript). The shell starts the sidecar and forwards UI actions to it |
 | `docs/` | The [documentation](docs/README.md): install, Azure setup, user guide, notebooks, metadata, teams, troubleshooting and ideas guides, plus architecture, agent, roadmap and the KratosBI logo and Wolf Forge emblem files (`docs/brand/`) |
 | `deploy/` | Headless agent packaging: example `agent.toml`, systemd unit and Dockerfile (`linux/`), and the Windows install script (`windows/`) |
+| `vscode/` | The VS Code extension that runs notebook cells in KratosForge on this PC ([docs/vscode.md](docs/vscode.md)) |
+| `mobile/` | The phone companion's proof of concept (Expo); not released |
+| `.github/` | CI workflows, their helper scripts and pinned requirements, and the issue, discussion and pull request templates |
 | `examples/` | Sample jobs (`sales_by_region.toml` for DuckDB, `top_products.toml` for Polars), sample data, and the TPC-H benchmark notebooks (`benchmark/`) |
 
 ## Rules for changes
@@ -57,7 +60,7 @@ The UI is plain HTML and JavaScript in `app/ui/` with no build step; reload the 
 - **Package versions are pinned.** The engine ships the versions in `sidecar/constraints.txt`. To move a package, change it there in its own pull request so CI tests it first. Install with `python -m pip install -e ".[dev]" -c constraints.txt` to test what users get.
 - **New UI goes where people already look.** Read [docs/ui-guidelines.md](docs/ui-guidelines.md): register pages and commands in `features.js`, keep the left rail at 8 items or fewer, put new features in an existing page.
 - **One visual identity.** Illustration, animation, onboarding and achievement visuals follow [docs/design/KRATOSFORGE_VISUAL_STYLE_GUIDE.md](docs/design/KRATOSFORGE_VISUAL_STYLE_GUIDE.md): answer its eight checks in the pull request, add new images to the [asset manifest](docs/design/assets.md), and give every effect an event in the [catalog](docs/design/animation-events.md).
-- **Untested on a tenant means Preview.** A feature that hasn't run against a live Fabric tenant is added to `PREVIEW_FEATURES` and shows a Preview tag.
+- **Untested on a tenant means listed.** No feature has shown a Preview tag since Dec 28, 2026 (WR-1375), but a feature that hasn't run against a live Fabric tenant is still added to `PREVIEW_FEATURES` in `app/ui/features.js`, so an organization's policy (`show_preview` false) can turn it off, and to the matching table in [What is tested and what isn't](docs/README.md#what-is-tested-and-what-isnt). A test in `app/tests/ui.test.cjs` keeps the two lists the same.
 - **Docs in the same pull request.** A new feature updates [docs/user-guide.md](docs/user-guide.md) (and the notebooks or metadata guide if it belongs there), and its page's **Learn more** link points at that section.
 - **Permissions in one place.** A change that asks for a new scope (`sidecar/fabric_desktop/auth.py`) or needs a new agent role adds it to [docs/permissions.md](docs/permissions.md) in alphabetical order, in the same pull request.
 - **Plain words.** Errors and labels say what happened and what to do, in words people use. Errors go through `friendlyError` in `activity.js`.

@@ -1,0 +1,44 @@
+/// One row per day for all of 2026, a full year with no gaps. Mark it as the date table in Power BI Desktop after you copy it in.
+table Date
+	lineageTag: 21bb2121-1c2d-4e3f-8a4b-000000000001
+
+	column Date
+		dataType: dateTime
+		isKey
+		formatString: Long Date
+		summarizeBy: none
+		sourceColumn: Date
+		lineageTag: 21bb2121-1c2d-4e3f-8a4b-000000000002
+
+	column Year
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: Year
+		lineageTag: 21bb2121-1c2d-4e3f-8a4b-000000000003
+
+	column 'Month Number'
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Month Number
+		lineageTag: 21bb2121-1c2d-4e3f-8a4b-000000000004
+
+	column Month
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Month
+		sortByColumn: 'Month Number'
+		lineageTag: 21bb2121-1c2d-4e3f-8a4b-000000000005
+
+	partition Date = m
+		mode: import
+		source =
+				let
+				    Days = List.Dates(#date(2026, 1, 1), 365, #duration(1, 0, 0, 0)),
+				    AsTable = Table.FromList(Days, Splitter.SplitByNothing(), {"Date"}),
+				    Typed = Table.TransformColumnTypes(AsTable, {{"Date", type date}}),
+				    WithYear = Table.AddColumn(Typed, "Year", each Date.Year([Date]), Int64.Type),
+				    WithMonthNo = Table.AddColumn(WithYear, "Month Number", each Date.Month([Date]), Int64.Type),
+				    WithMonth = Table.AddColumn(WithMonthNo, "Month", each Date.ToText([Date], "MMM"), type text)
+				in
+				    WithMonth

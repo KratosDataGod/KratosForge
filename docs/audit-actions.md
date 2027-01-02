@@ -98,6 +98,7 @@ aren't recorded.
 
 | Action | Area | `target` holds | Started line |
 | --- | --- | --- | --- |
+| `academy_certificate_save` | academy_certificate | certificate_id |  |
 | `academy_exam_answer` | academy_exam | session_id, q, choice |  |
 | `academy_exam_check` | academy_exam | session_id, q |  |
 | `academy_exam_finish` | academy_exam | session_id |  |
@@ -141,6 +142,8 @@ aren't recorded.
 | `appstudio_undo` | appstudio | project_name |  |
 | `cancel_fabric_run` | cloud | workspace_id, item_id, job_id |  |
 | `capacity_settings_read` | capacity_history | approve, admin | When aimed at Prod or given a go-ahead |
+| `commercial_licence_add` | commercial | content (given) |  |
+| `commercial_licence_remove` | commercial | nothing |  |
 | `companion_allow` | companion | schedule_id, allowed | When aimed at Prod or given a go-ahead |
 | `companion_cancel_pair` | companion | request_id |  |
 | `companion_decide` | companion | request_id, approve, grant | When aimed at Prod or given a go-ahead |

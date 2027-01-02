@@ -360,7 +360,7 @@ class PipelineRunMixin:
         rows = {r["run_id"]: r for r in store.list(limit)}
         for run in live.values():
             rows[run.id] = run.to_json(values=False)
-        keep = ("run_id", "pipeline", "state", "stop_reason", "started", "ended", "seconds", "counts", "options")
+        keep = ("run_id", "pipeline", "state", "stop_reason", "started", "ended", "seconds", "counts", "options", "real")
         ordered = sorted(rows.values(), key=lambda r: r.get("started") or "", reverse=True)[:limit]
         return {"runs": [{k: r.get(k) for k in keep} for r in ordered]}
 

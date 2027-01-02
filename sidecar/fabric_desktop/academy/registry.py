@@ -7,6 +7,10 @@ and, for each objective, what Academy plans or has for it: the competency in pla
 only be shown on the certification's platform, the best verification class this PC can give, exercises,
 capstones, extras (material beyond the exam bullets, never counted as coverage), Learn lessons, planned questions, validators, documentation links, coverage-gap records and status.
 
+A pack may declare ``knowledge_weights`` in ``pack.json`` (``{domain id: weight}``, one for every domain, each
+within that domain's published range, such as the range's middle): readiness then weights its overall knowledge
+estimate by them (WR-894). A pack without it shows no overall estimate.
+
 A pack names its platform (``pack.json`` ``platform``: ``fabric`` or ``databricks``, see ``PLATFORMS``). The
 platform decides the objective flag that says only the platform can show it (``fabric_required``,
 ``databricks_required``), the validator that checks the platform (``fabric_check``, ``databricks_check``), the
@@ -75,6 +79,102 @@ _SHARED = re.compile(r"^(?P<pack>[a-z0-9][a-z0-9-]{1,40}):(?P<objective>[0-9][0-
 
 def _read_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+# Fill-in templates a pack ships (WR-882 ``templates`` ids): packs/<pack>/templates/<Tid>/template.json and the
+# text files it lists. Content only: nothing runs, and the screen shows them as documents to fill in. The
+# data-prep templates ship as Forge Blocks instead, so an exercise may name those without a pack folder.
+TEMPLATE_SCHEMA = "kratosforge/academy-template@1"
+TEMPLATES = "templates"
+TEMPLATE_LABEL = "Native local: "   # then what it is: "a checklist", "TMDL files you copy into a Power BI project"
+MAX_TEMPLATE_LABEL = 100
+FORGE_TEMPLATES = tuple(f"T{n}" for n in range(23, 37))
+MAX_TEMPLATE_FILES = 20
+MAX_TEMPLATE_BYTES = 256 * 1024
+_TEMPLATE_ID = re.compile(r"T\d{2}")
+
+
+def template_ids(pack_folder: Path) -> set[str]:
+    """The template ids a pack folder ships (folders under templates/ that hold a template.json)."""
+    base = pack_folder / TEMPLATES
+    if not base.is_dir() or base.is_symlink():
+        return set()
+    return {d.name for d in base.iterdir() if _TEMPLATE_ID.fullmatch(d.name) and (d / "template.json").is_file()}
+
+
+def _template_problems(pid: str, pack_folder: Path, cert: dict[str, Any]) -> list[str]:
+    """What's wrong with a pack's templates/, in words."""
+    base = pack_folder / TEMPLATES
+    if not base.exists():
+        return []
+    if base.is_symlink() or not base.is_dir():
+        return [f"{pid}: templates/ is a folder, not a link"]
+    plat = PLATFORMS[cert.get("platform", DEFAULT_PLATFORM)]
+    known = {o["id"] for o in objectives(cert)}
+    out: list[str] = []
+    for d in sorted(base.iterdir()):
+        where = f"{pid} template {d.name}"
+        if d.is_symlink() or not d.is_dir() or not _TEMPLATE_ID.fullmatch(d.name):
+            out.append(f"{where}: templates/ holds only folders named by template id, like T37")
+            continue
+        try:
+            t = _read_json(d / "template.json")
+        except (OSError, ValueError) as exc:
+            out.append(f"{where}: template.json can't be read ({str(exc)[:120]})")
+            continue
+        if not isinstance(t, dict):
+            out.append(f"{where}: template.json is an object")
+            continue
+        if t.get("schema") != TEMPLATE_SCHEMA:
+            out.append(f"{where}: schema is {TEMPLATE_SCHEMA}")
+        if t.get("id") != d.name:
+            out.append(f"{where}: id {t.get('id')} doesn't match its folder")
+        if not isinstance(t.get("title"), str) or not t["title"].strip():
+            out.append(f"{where}: needs a title")
+        label = t.get("label")
+        if not isinstance(label, str) or not label.startswith(TEMPLATE_LABEL) or not label[len(TEMPLATE_LABEL):].strip() \
+                or len(label) > MAX_TEMPLATE_LABEL or "VERIFIED" in label.upper():
+            out.append(f"{where}: label is \"{TEMPLATE_LABEL}\" and then what it is, like a checklist")
+        objs = t.get("objectives")
+        if not isinstance(objs, list) or not objs or not all(isinstance(o, str) for o in objs):
+            out.append(f"{where}: objectives lists objective ids")
+        else:
+            out += [f"{where}: objective {o} isn't in the certification" for o in objs if o not in known]
+        src = t.get("sources")
+        if not isinstance(src, list) or not src or not all(_doc_ok(u, plat) for u in src):
+            out.append(f"{where}: sources lists {', '.join(plat['doc_hosts'])} pages")
+        files = t.get("files")
+        if not isinstance(files, list) or not files or not all(isinstance(f, str) for f in files) \
+                or len(set(files)) != len(files) or len(files) > MAX_TEMPLATE_FILES:
+            out.append(f"{where}: files lists 1 to {MAX_TEMPLATE_FILES} paths in its folder, each once")
+            continue
+        listed: set[Path] = set()
+        for f in files:
+            parts = f.replace("\\", "/").split("/")
+            if f.startswith("/") or ":" in f or any(p in ("", ".", "..") for p in parts):
+                out.append(f"{where}: file {f!r} is a path inside its folder")
+                continue
+            path, step = d.joinpath(*parts), d
+            linked = False
+            for p in parts:
+                step = step / p
+                linked = linked or step.is_symlink()
+            if linked:
+                out.append(f"{where}: file {f} is reached through a link")
+            elif not path.is_file():
+                out.append(f"{where}: file {f} is missing")
+            elif path.stat().st_size > MAX_TEMPLATE_BYTES:
+                out.append(f"{where}: file {f} is over {MAX_TEMPLATE_BYTES // 1024} KB")
+            else:
+                try:
+                    path.read_bytes().decode("utf-8")
+                except UnicodeDecodeError:
+                    out.append(f"{where}: file {f} isn't UTF-8 text")
+            listed.add(path)
+        extra = [p for p in d.rglob("*") if (p.is_file() or p.is_symlink()) and p.name != "template.json"
+                 and p not in listed][:5]
+        out += [f"{where}: {p.relative_to(d).as_posix()} isn't listed in files" for p in extra]
+    return out
 
 
 def pack_ids(root: Path = ROOT) -> list[str]:
@@ -355,6 +455,22 @@ def _cert_problems(pid: str, cert: dict[str, Any], planned: bool = False) -> lis
     return out
 
 
+def _weight_problems(pid: str, weights: Any, cert: dict[str, Any]) -> list[str]:
+    """What's wrong with a pack's ``knowledge_weights``: one positive number per domain, inside its published range."""
+    domains = {str(d.get("id")): d["weight"] if isinstance(d.get("weight"), dict) else {}
+               for d in cert.get("domains") or [] if isinstance(d, dict)}
+    if not isinstance(weights, dict) or set(map(str, weights)) != set(domains):
+        return [f"{pid}: knowledge_weights gives one weight for each domain ({', '.join(sorted(domains))})"]
+    out = []
+    for d, w in weights.items():
+        lo, hi = domains[str(d)].get("min"), domains[str(d)].get("max")
+        if not isinstance(w, (int, float)) or isinstance(w, bool) or w <= 0:
+            out.append(f"{pid}: knowledge_weights for domain {d} is a positive number")
+        elif isinstance(lo, (int, float)) and isinstance(hi, (int, float)) and not lo <= w <= hi:
+            out.append(f"{pid}: knowledge_weights for domain {d} is {w:g}; the study guide gives {lo:g}-{hi:g}%")
+    return out
+
+
 def problems(root: Path = ROOT) -> list[str]:
     """Everything wrong with the packs under ``root``, in words; empty when they can ship."""
     out: list[str] = []
@@ -388,4 +504,7 @@ def problems(root: Path = ROOT) -> list[str]:
             continue
         certs[pid] = cert
         out += _cert_problems(pid, cert, planned=p.get("status") == PLANNED)
+        if "knowledge_weights" in p:
+            out += _weight_problems(pid, p["knowledge_weights"], cert)
+        out += _template_problems(pid, folder, cert)
     return out + _shared_problems(certs)

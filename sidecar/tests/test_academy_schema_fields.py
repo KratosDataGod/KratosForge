@@ -95,7 +95,7 @@ def _ex_problems(tmp_path, **over: Any) -> list[str]:
 def test_the_optional_parts_are_accepted(tmp_path):
     good = {"challenge": "Build it again for the Returns table without the guide.",
             "mistakes": ["Leaving the key visible."], "practice": ["Name keys the same in every model."],
-            "performance": ["Integer keys compress better."], "templates": ["T01", "T12"], "level": "Advanced"}
+            "performance": ["Integer keys compress better."], "templates": ["T24", "T36"], "level": "Advanced"}
     base = _ex_problems(tmp_path)
     assert _ex_problems(tmp_path, **good) == base
 
@@ -110,6 +110,7 @@ def test_the_optional_parts_are_accepted(tmp_path):
     ({"templates": ["T01", "T01"]}, "templates lists template ids like T01, each once"),
     ({"templates": "T01"}, "templates lists template ids like T01, each once"),
     ({"level": "Hard"}, "level is one of Beginner, Intermediate, Advanced, Expert"),
+    ({"templates": ["T01"]}, "template T01 isn't in the pack's templates/ or a Forge Blocks template"),
 ])
 def test_an_optional_part_that_is_wrong(tmp_path, over, message):
     assert any(p.endswith(message) for p in _ex_problems(tmp_path, **over)), _ex_problems(tmp_path, **over)

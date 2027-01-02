@@ -1,0 +1,64 @@
+{
+  "_about": "A model of the Unity Catalog state for the retail.sales schema, as JSON. tables holds each table's type (MANAGED or EXTERNAL), format and, for an external table, its location. convert is the clause you would run after ALTER TABLE <name> to change a table's type (leave it out when nothing is converted). on_drop says what DROP TABLE removes for each table: removes_table_and_data or removes_table_keeps_files. recovery holds two numbers of days. Each entry in grants is one privilege on one securable, the state that GRANT <privilege> ON <on> <securable> TO <principal> leaves behind. REVOKE removes the entry, so to revoke a privilege, delete its entry. on is CATALOG, SCHEMA, TABLE, FUNCTION or EXTERNAL LOCATION; securable is the full name (catalog, catalog.schema or catalog.schema.table); principal is the group, user or service principal as named in needs. Write privileges as Databricks SQL spells them, such as USE CATALOG, USE SCHEMA, SELECT, MODIFY, CREATE TABLE.",
+  "needs": {
+    "orders": "retail.sales.orders is new. Only Databricks reads and writes it. The team wants Unity Catalog to manage its files and layout, and wants a dropped table's data cleaned up for them.",
+    "partner_feed": "retail.sales.partner_feed is Delta data a partner's own tool writes to s3://kf-retail-landing/partner_feed/. Those files must survive if someone drops the table in Unity Catalog. The path is under the external location landing.",
+    "legacy_orders": "retail.sales.legacy_orders is an external Delta table at s3://kf-retail-landing/legacy/orders/. Nothing outside Databricks uses it any more. Convert it to a managed table without recreating it.",
+    "recovery": "Fill in recovery.undrop_days_default (how many days a dropped table can be recovered with UNDROP by default) and recovery.converted_external_files_kept_days (how long the old external files are kept after converting to managed, to allow a rollback).",
+    "data_engineers": "The data_engineers group creates partner_feed. Give it only what creating an external table needs: no ALL PRIVILEGES, and CREATE EXTERNAL TABLE only where the docs recommend it."
+  },
+  "catalog": "retail",
+  "schema": "retail.sales",
+  "external_locations": {
+    "landing": {
+      "url": "s3://kf-retail-landing/"
+    }
+  },
+  "tables": {
+    "orders": {
+      "full_name": "retail.sales.orders",
+      "type": "MANAGED",
+      "format": "DELTA"
+    },
+    "partner_feed": {
+      "full_name": "retail.sales.partner_feed",
+      "type": "EXTERNAL",
+      "format": "DELTA",
+      "location": "s3://kf-retail-landing/partner_feed/"
+    },
+    "legacy_orders": {
+      "full_name": "retail.sales.legacy_orders",
+      "type": "MANAGED",
+      "format": "DELTA",
+      "convert": "SET MANAGED"
+    }
+  },
+  "on_drop": {
+    "orders": "removes_table_and_data",
+    "partner_feed": "removes_table_keeps_files"
+  },
+  "recovery": {
+    "undrop_days_default": 7,
+    "converted_external_files_kept_days": 14
+  },
+  "grants": [
+    {
+      "on": "CATALOG",
+      "securable": "retail",
+      "principal": "data_engineers",
+      "privilege": "USE CATALOG"
+    },
+    {
+      "on": "SCHEMA",
+      "securable": "retail.sales",
+      "principal": "data_engineers",
+      "privilege": "ALL PRIVILEGES"
+    },
+    {
+      "on": "EXTERNAL LOCATION",
+      "securable": "landing",
+      "principal": "data_engineers",
+      "privilege": "CREATE EXTERNAL TABLE"
+    }
+  ]
+}

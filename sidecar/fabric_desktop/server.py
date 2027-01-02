@@ -148,6 +148,11 @@ from .organizations_service import METHODS as ORGANIZATION_METHODS  # noqa: E402
 
 METHODS |= ORGANIZATION_METHODS
 
+# Settings > Editions, Preview (commercial_service.py, WR-905): read-only edition and View as calls.
+from .commercial_service import METHODS as COMMERCIAL_METHODS  # noqa: E402
+
+METHODS |= COMMERCIAL_METHODS
+
 # The optimization engine's assessment (opportunities_service.py, engine only).
 from .opportunities_service import METHODS as OPPORTUNITY_METHODS  # noqa: E402
 
@@ -208,6 +213,11 @@ METHODS |= ACADEMY_METHODS
 from .academy_exam_service import METHODS as ACADEMY_EXAM_METHODS  # noqa: E402
 
 METHODS |= ACADEMY_EXAM_METHODS
+
+# Academy > Portfolio > Certificates (Preview, WR-1242): completion certificates (academy_certificate_service.py).
+from .academy_certificate_service import METHODS as ACADEMY_CERTIFICATE_METHODS  # noqa: E402
+
+METHODS |= ACADEMY_CERTIFICATE_METHODS
 
 # Fabric App Studio (Preview): projects, Design changes and the local preview (appstudio_service.py).
 from .appstudio_service import METHODS as APPSTUDIO_METHODS  # noqa: E402

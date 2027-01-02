@@ -29,6 +29,14 @@ Rules:
 - One damaged file never breaks a library: each file's shape is checked when it's read, and a file
   that fails is listed as damaged. Links (symlinks) are not followed.
 
+- Marketplace fields (WR-918) are optional and describe an asset; they never grant anything. An asset may
+  carry ``marketplace``: ``licence`` (a short licence id such as MIT or proprietary), ``price_class``
+  (free, included or paid), ``entitlement`` (the commercial catalog capability it belongs to, as a dotted
+  id) and ``publisher``. Each is shape-checked when read; an unknown key makes the file damaged. Whether
+  anything is available is decided by the app's entitlement check, never by these fields.
+- ``integrity`` is computed from the asset's cells when it is read or exported (``integrity()``), never
+  taken from a file: a value stored in a file is replaced.
+
 Only the folder a caller passes is read or written, and file names are the asset's id (32 hex
 characters) only, so a name can't reach another folder.
 """
@@ -36,6 +44,7 @@ characters) only, so a name can't reach another folder.
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import re
 import uuid
@@ -58,6 +67,9 @@ MAX_TAG = 40
 MAX_HISTORY = 20
 MAX_ASSETS = 2000
 _ID = re.compile(r"[0-9a-f]{32}")
+PRICE_CLASSES = ("free", "included", "paid")
+_LICENCE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+-]{0,39}")
+_FEATURE_ID = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2}")
 
 
 class Conflict(ValueError):
@@ -115,9 +127,42 @@ def _source(source: Any) -> dict[str, Any] | None:
     return {"block": block_id, "version": version[:20], "engine": engine[:20], "config": config}
 
 
+def _marketplace(value: Any) -> dict[str, str] | None:
+    """Optional marketplace fields (WR-918), shape-checked. Descriptive only: nothing here grants anything."""
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ValueError("marketplace must be an object.")
+    unknown = sorted(set(value) - {"licence", "price_class", "entitlement", "publisher"})
+    if unknown:
+        raise ValueError(f"marketplace has unknown fields: {', '.join(map(str, unknown))[:80]}.")
+    out: dict[str, str] = {}
+    if "licence" in value:
+        if not isinstance(value["licence"], str) or not _LICENCE_ID.fullmatch(value["licence"]):
+            raise ValueError("marketplace licence must be a short licence id, such as MIT or proprietary.")
+        out["licence"] = value["licence"]
+    if "price_class" in value:
+        if value["price_class"] not in PRICE_CLASSES:
+            raise ValueError(f"marketplace price_class must be one of {', '.join(PRICE_CLASSES)}.")
+        out["price_class"] = value["price_class"]
+    if "entitlement" in value:
+        if not isinstance(value["entitlement"], str) or not _FEATURE_ID.fullmatch(value["entitlement"]):
+            raise ValueError("marketplace entitlement must be a catalog capability id, such as academy.labs.local_exercises.")
+        out["entitlement"] = value["entitlement"]
+    if "publisher" in value:
+        out["publisher"] = _one_line(value["publisher"], MAX_NAME, "publisher", required=True)
+    return out
+
+
+def integrity(asset: dict[str, Any]) -> str:
+    """A SHA-256 of the asset's cells as they are now: computed here, never read from a file."""
+    body = json.dumps(asset.get("cells", []), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return "sha256:" + hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
 def new_asset(name: str, cells: list[dict[str, Any]], *, kind: str = "cells", description: str = "",
               tags: list[str] | None = None, source: dict[str, Any] | None = None, origin: str = "personal",
-              academy: str = "") -> dict[str, Any]:
+              academy: str = "", marketplace: dict[str, Any] | None = None) -> dict[str, Any]:
     """A new, checked asset (not yet saved)."""
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {KINDS}")
@@ -125,7 +170,9 @@ def new_asset(name: str, cells: list[dict[str, Any]], *, kind: str = "cells", de
     if not isinstance(tags, list) or len(tags) > MAX_TAGS:
         raise ValueError(f"Use up to {MAX_TAGS} tags.")
     now = _now()
+    market = _marketplace(marketplace)
     return {
+        **({"marketplace": market} if market is not None else {}),
         "schema": SCHEMA, "id": uuid.uuid4().hex, "version": 0, "kind": kind,
         "name": _one_line(name, MAX_NAME, "name", required=True),
         "description": _one_line(description, 500, "description"),
@@ -167,7 +214,7 @@ def _read(path: Path, personal: bool = False) -> dict[str, Any]:
         f: dict[str, Any] = data
         new_asset(f.get("name", ""), f.get("cells", []), kind=f["kind"], description=f.get("description", ""),
                   tags=f.get("tags", []), source=f.get("source"), origin=f.get("origin", ""),
-                  academy=f.get("academy", ""))
+                  academy=f.get("academy", ""), marketplace=f.get("marketplace"))
         for k in ("created", "updated"):
             if not isinstance(data.get(k, ""), str):
                 raise ValueError(f"{k} must be text")
@@ -176,6 +223,7 @@ def _read(path: Path, personal: bool = False) -> dict[str, Any]:
     except (ValueError, TypeError, AttributeError, KeyError, RecursionError, UnicodeDecodeError) as exc:
         raise ValueError(f"{path.name} isn't a readable Forge asset ({str(exc)[:120]}).") from None
     data["trusted"] = bool(personal and data.get("trusted") is True and data.get("origin") != "imported")
+    data["integrity"] = integrity(data)   # computed: a value stored in the file is never used
     return data
 
 
@@ -192,7 +240,8 @@ def save(folder: Path, asset: dict[str, Any], base_version: int | None = None) -
     an existing one needs the version it was read at, or Conflict is raised and nothing is written."""
     checked = new_asset(asset.get("name", ""), asset.get("cells", []), kind=asset.get("kind", "cells"),
                         description=asset.get("description", ""), tags=asset.get("tags", []),
-                        source=asset.get("source"), origin=asset.get("origin", "personal"), academy=asset.get("academy", ""))
+                        source=asset.get("source"), origin=asset.get("origin", "personal"), academy=asset.get("academy", ""),
+                        marketplace=asset.get("marketplace"))
     path = _path(folder, asset.get("id", ""))
     folder = Path(folder)
     if path.exists() or path.is_symlink():
@@ -318,6 +367,7 @@ def clone(folder: Path, asset_id: str, name: str, to_folder: Path | None = None,
 def export_text(asset: dict[str, Any]) -> str:
     """The asset as a file to share: without its history."""
     out = {k: v for k, v in asset.items() if k != "history"}
+    out["integrity"] = integrity(asset)   # for the reader to compare; an importer computes its own
     return json.dumps(out, indent=2, ensure_ascii=False) + "\n"
 
 
@@ -333,8 +383,9 @@ def import_text(text: str, origin: str = "imported") -> dict[str, Any]:
         raise ValueError("The file isn't a Forge asset (kratosforge/forge-asset@1).")
     a = new_asset(data.get("name", ""), data.get("cells", []), kind=data.get("kind", "cells") if data.get("kind") in KINDS else "cells",
                   description=data.get("description", ""), tags=data.get("tags", []) if isinstance(data.get("tags"), list) else [],
-                  source=data.get("source"), origin=origin)
+                  source=data.get("source"), origin=origin, marketplace=data.get("marketplace"))
     a["trusted"] = False
+    a["integrity"] = integrity(a)   # computed from what was imported, never the file's own value
     if a["source"] and not a["source"].get("unknown_block"):
         _, errors = configure(a["source"]["block"], a["source"]["config"])
         if errors:

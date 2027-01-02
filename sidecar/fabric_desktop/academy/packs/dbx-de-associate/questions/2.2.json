@@ -9,7 +9,7 @@
       "options": [
         {
           "id": "a",
-          "text": "The table is dropped and recreated"
+          "text": "The table is dropped and recreated from all the files currently in the folder"
         },
         {
           "id": "b",
@@ -21,7 +21,7 @@
         },
         {
           "id": "d",
-          "text": "Every file is loaded again, creating duplicates"
+          "text": "Every file in the folder is loaded again, creating duplicate rows in the target table"
         }
       ],
       "answer": [
@@ -29,9 +29,9 @@
       ],
       "explanation": "COPY INTO keeps track of loaded files and skips them on later runs, which makes it idempotent.",
       "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/copy-into/",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.2-q2",
@@ -40,11 +40,11 @@
       "options": [
         {
           "id": "a",
-          "text": "MERGE FILES sales USING 's3://bucket/sales/'"
+          "text": "MERGE FILES INTO sales USING 's3://bucket/sales/' FORMAT = CSV"
         },
         {
           "id": "b",
-          "text": "INSERT FILES INTO sales FROM 's3://bucket/sales/'"
+          "text": "INSERT FILES INTO sales FROM 's3://bucket/sales/' FORMAT = CSV"
         },
         {
           "id": "c",
@@ -60,9 +60,9 @@
       ],
       "explanation": "COPY INTO with a source path and FILEFORMAT loads files into a Delta table.",
       "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/copy-into/",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
     },
     {
       "id": "2.2-q3",
@@ -133,7 +133,7 @@
       "options": [
         {
           "id": "a",
-          "text": "For continuously ingesting millions of files with schema evolution"
+          "text": "For continuously ingesting millions of files per hour with schema evolution and file notifications"
         },
         {
           "id": "b",
@@ -153,9 +153,320 @@
       ],
       "explanation": "COPY INTO suits files in the order of thousands over time. For millions of files or more, Auto Loader is the recommended choice.",
       "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/",
-      "version": 1,
+      "version": 2,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.2-q6",
+      "type": "single",
+      "stem": "A data engineer wants COPY INTO to load exactly 1,500 named files from a folder in a single statement using the `FILES` clause. What is the problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`FILES` accepts at most 100 file names, so the load must be split up or use `PATTERN` instead"
+        },
+        {
+          "id": "b",
+          "text": "`FILES` must be combined with `PATTERN` when more than 1,000 files are listed"
+        },
+        {
+          "id": "c",
+          "text": "There is no problem: `FILES` has no limit on the number of file names"
+        },
+        {
+          "id": "d",
+          "text": "`FILES` accepts at most 1,000 file names, so the load must be split or use `PATTERN` instead"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The FILES clause takes a list of up to 1000 file names and can't be combined with PATTERN.",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/delta-copy-into",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.2-q7",
+      "type": "single",
+      "stem": "Only files named like `orders_2026-*.csv` in a folder should be loaded by COPY INTO. Which clause selects them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`PATTERN = 'orders_2026-*.csv'`"
+        },
+        {
+          "id": "b",
+          "text": "`FILES = 'orders_2026-*.csv'`"
+        },
+        {
+          "id": "c",
+          "text": "`FORMAT_OPTIONS ('pattern' = 'orders_2026-*.csv')`"
+        },
+        {
+          "id": "d",
+          "text": "`COPY_OPTIONS ('filter' = 'orders_2026-*.csv')`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "PATTERN takes a glob pattern (such as *, ?, [a-z] or {ab,cd}) to choose source files. FILES takes a list of exact names.",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/delta-copy-into",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.2-q8",
+      "type": "single",
+      "stem": "Before loading new files, a data engineer wants to check that they parse and match the table schema, without writing anything. Which COPY INTO feature fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`COPY_OPTIONS ('force' = 'true')`, which checks the data without writing to the table"
+        },
+        {
+          "id": "b",
+          "text": "The `VALIDATE` clause, which checks the data without writing to the table"
+        },
+        {
+          "id": "c",
+          "text": "`FORMAT_OPTIONS ('dryRun' = 'true')`, which checks the data without writing to the table"
+        },
+        {
+          "id": "d",
+          "text": "`COPY_OPTIONS ('mergeSchema' = 'false')`, which checks the data without writing to the table"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "VALIDATE checks parsing, schema match or evolution, and nullability and check constraints without writing to the table. With ROWS it returns a preview of up to 50 rows.",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/delta-copy-into",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.2-q9",
+      "type": "single",
+      "stem": "A data engineer wants COPY INTO to infer the schema of JSON files into a new table without writing the column list by hand. What should be done first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Create an empty placeholder table, for example `CREATE TABLE IF NOT EXISTS t;`, then set `'force' = 'true'` in `COPY_OPTIONS` before loading"
+        },
+        {
+          "id": "b",
+          "text": "Skip creating the table, because COPY INTO creates the target table when it doesn't exist"
+        },
+        {
+          "id": "c",
+          "text": "Create an empty placeholder table, for example `CREATE TABLE IF NOT EXISTS t;`, and set `'mergeSchema' = 'true'` in `COPY_OPTIONS`"
+        },
+        {
+          "id": "d",
+          "text": "Create the table with `INSERT INTO t VALUES (NULL)`, then run COPY INTO without options"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "On Databricks Runtime 11.3 LTS and above you can create an empty placeholder table and set mergeSchema to true in COPY_OPTIONS so the schema is inferred during the load.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/copy-into/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.2-q10",
+      "type": "single",
+      "stem": "A source system rewrote `orders_01.csv` with corrected values after COPY INTO had already loaded it. The next COPY INTO run uses default options. What happens to that file?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is reloaded, because COPY INTO compares file contents and loads changed files"
+        },
+        {
+          "id": "b",
+          "text": "Its rows replace the earlier rows, because COPY INTO merges changed files by key"
+        },
+        {
+          "id": "c",
+          "text": "The statement fails, because a changed file breaks COPY INTO's idempotency"
+        },
+        {
+          "id": "d",
+          "text": "It is skipped, because COPY INTO skips files already loaded even if they changed"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "COPY INTO is idempotent: files already loaded are skipped, even if they have changed since. Reloading needs COPY_OPTIONS ('force' = 'true').",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/delta-copy-into",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.2-q11",
+      "type": "single",
+      "stem": "Raw CSV columns are all strings, but the target table needs `amount` as DECIMAL and `order_date` as DATE. How can COPY INTO convert them during the load?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use `FROM (SELECT CAST(...) ... FROM 'path')` in the COPY INTO statement to transform columns before loading"
+        },
+        {
+          "id": "b",
+          "text": "Use `FORMAT_OPTIONS ('castColumns' = 'true')` so COPY INTO converts each column to the target type before loading"
+        },
+        {
+          "id": "c",
+          "text": "Use `COPY_OPTIONS ('mergeSchema' = 'true')` so the string columns are converted to the target types automatically"
+        },
+        {
+          "id": "d",
+          "text": "Use a `GROUP BY` in the COPY INTO source query, which converts each grouped column to the target type"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "COPY INTO's source can be a SELECT over the files, so columns can be selected and transformed (for example cast) before loading. Aggregates are allowed only as global aggregates, without GROUP BY.",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/delta-copy-into",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.2-q12",
+      "type": "single",
+      "stem": "Analysts must run COPY INTO from an S3 path governed by Unity Catalog, without handling cloud keys. Which setup gives them access?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An external location covering the path, with the `SELECT` privilege granted to each of them"
+        },
+        {
+          "id": "b",
+          "text": "An external location covering the path, with the `READ FILES` privilege granted to them"
+        },
+        {
+          "id": "c",
+          "text": "Access keys pasted into each COPY INTO statement as permanent credentials"
+        },
+        {
+          "id": "d",
+          "text": "A volume that is mounted to the driver with the analysts' own cloud keys"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "COPY INTO can read through an external location on which the user has READ FILES, through a named storage credential, or with temporary inline credentials.",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/delta-copy-into",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.2-q13",
+      "type": "single",
+      "stem": "`COPY INTO main.raw.orders FROM '/Volumes/main/raw/landing/orders' FILEFORMAT = CSV` fails because `main.raw.orders` doesn't exist yet. What is the fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add `COPY_OPTIONS ('createTable' = 'true')` so COPY INTO creates the missing target table"
+        },
+        {
+          "id": "b",
+          "text": "Change `FILEFORMAT = CSV` to `FILEFORMAT = DELTA` so the table is created"
+        },
+        {
+          "id": "c",
+          "text": "Create the Delta table first, since COPY INTO's target must be an existing Delta table"
+        },
+        {
+          "id": "d",
+          "text": "Run the statement with `FORCE` so COPY INTO creates the missing target table on the second try"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The COPY INTO target must be an existing Delta table. Create it first (with columns, or as an empty placeholder for schema inference).",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/delta-copy-into",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.2-q14",
+      "type": "single",
+      "stem": "A SQL team uses COPY INTO today and wants a more scalable and robust way to ingest files incrementally. What does Databricks recommend?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Running COPY INTO with `force` set to true on every run, so no file is ever missed"
+        },
+        {
+          "id": "b",
+          "text": "Standard views defined over the raw file path, so each query reads the newest files"
+        },
+        {
+          "id": "c",
+          "text": "A daily `INSERT OVERWRITE` of the whole table from all files in the folder"
+        },
+        {
+          "id": "d",
+          "text": "Streaming tables, created with `CREATE STREAMING TABLE`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "For a more scalable and robust file ingestion experience, Databricks recommends that SQL users use streaming tables.",
+      "source": "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/copy-into/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "2.2-q15",
+      "type": "multiple",
+      "stem": "Which two statements about COPY INTO's default options are true? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "`force` defaults to true, so every file is loaded again on each run"
+        },
+        {
+          "id": "b",
+          "text": "`force` defaults to false, so files already loaded are skipped"
+        },
+        {
+          "id": "c",
+          "text": "`mergeSchema` defaults to false, so the table schema doesn't change"
+        },
+        {
+          "id": "d",
+          "text": "`mergeSchema` defaults to true, so new columns are always added"
+        }
+      ],
+      "answer": [
+        "b",
+        "c"
+      ],
+      "explanation": "In COPY_OPTIONS, force defaults to false (idempotent loading) and mergeSchema defaults to false (no schema evolution unless set to true).",
+      "source": "https://docs.databricks.com/aws/en/sql/language-manual/delta-copy-into",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

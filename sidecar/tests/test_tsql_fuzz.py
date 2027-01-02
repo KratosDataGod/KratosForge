@@ -13,6 +13,7 @@ import random
 import duckdb
 import pytest
 
+from fabric_desktop.duckdb_rows import keep_try_cast
 from fabric_desktop.localdata import tsql
 
 # (T-SQL text of a value, the value DuckDB gives back)
@@ -57,7 +58,7 @@ def script(rng: random.Random) -> tuple[str, list[tuple[str, object]]]:
 @pytest.mark.parametrize("seed", SEEDS)
 def test_a_random_script_splits_into_its_statements_and_each_gives_its_own_answer(seed):
     rng = random.Random(seed)
-    con = duckdb.connect()
+    con = keep_try_cast(duckdb.connect())  # WR-1330: as the engine's connections, with its functions
     for _ in range(25):
         sql, expected = script(rng)
         texts, _notes = tsql.translate(sql)

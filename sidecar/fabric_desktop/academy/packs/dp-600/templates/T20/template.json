@@ -1,0 +1,28 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T20",
+  "title": "Dynamic ranking",
+  "objectives": [
+    "3.1.4"
+  ],
+  "files": [
+    "README.md",
+    "relationships.tmdl",
+    "tables/Date.tmdl",
+    "tables/Product Axis.tmdl",
+    "tables/Product.tmdl",
+    "tables/Sales.tmdl",
+    "tables/Top N.tmdl"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/dax/rankx-function-dax",
+    "https://learn.microsoft.com/en-us/dax/rank-function-dax",
+    "https://learn.microsoft.com/en-us/dax/orderby-function-dax",
+    "https://learn.microsoft.com/en-us/dax/isinscope-function-dax",
+    "https://learn.microsoft.com/en-us/dax/topn-function-dax",
+    "https://learn.microsoft.com/en-us/dax/generateseries-function",
+    "https://learn.microsoft.com/en-us/power-bi/transform-model/desktop-what-if",
+    "https://learn.microsoft.com/en-us/analysis-services/tmdl/tmdl-overview"
+  ],
+  "label": "Native local: TMDL files you copy into a Power BI project"
+}

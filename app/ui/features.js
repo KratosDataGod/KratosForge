@@ -165,11 +165,13 @@ const PREVIEW_FEATURES = {
   embedStudio: "Embed Studio (Power BI)",
   kfEnvironment: "KratosForge Environment",
   platformParity: "Platform parity",
+  editions: "Editions",
   ucVolumes: "Unity Catalog volumes on this PC",
   ucCatalog: "Unity Catalog in Workspaces",
   dbxCompute: "Databricks compute",
   dbxJobs: "Databricks jobs in Workspaces",
   sfMonitor: "Snowflake tasks, dynamic tables and loads",
+  sfCompute: "Snowflake compute",
   findPlatforms: "Tables and items on every platform in Find (Ctrl+K)",
   deployPreview: "Deploy preview",
 };

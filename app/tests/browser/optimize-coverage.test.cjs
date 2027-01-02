@@ -131,7 +131,7 @@ test("Create and Connect with no workspace to pick say to sign in and open one",
 test("Disconnect in Settings asks, then disconnects", { skip }, async () => {
   await page().evaluate(async () => { const b = document.createElement("div"); b.id = "t-box"; document.body.append(b); b.append(await optimizeSettingsSection()); });
   await spy("render");
-  await page().locator("#t-box").getByRole("button", { name: "Disconnect..." }).click();
+  await page().locator("#t-box").getByRole("button", { name: "Disconnect…" }).click();
   await page().getByRole("dialog", { name: "Disconnect FabricDesktop_Central?" }).getByRole("button", { name: "Disconnect" }).click();
   await page().waitForFunction(() => window.__spied.length === 1);
   await unspy("render");

@@ -70,13 +70,15 @@ async function renderOptimize() {
     return;
   }
   fill(body, h("p", { class: "muted-text" }, "Reading shared results..."));
-  const [findings, recs] = await Promise.all([
+  const [findings, recs, dash] = await Promise.all([
     rpc("optimize_findings"),
     rpc("optimize_recommendations", { include_closed: optimizePage.tab === "opportunities" && optimizePage.closed }),
-  ]).catch((err) => { if (body.isConnected) fill(body, h("p", { class: "muted-text" }, friendlyError(err).text)); return [null, null]; });
+    // OPT-005: Overview's figures. Without them the page still lists the findings.
+    optimizePage.tab === "overview" ? rpc("optimize_dashboard").catch(() => null) : null,
+  ]).catch((err) => { if (body.isConnected) fill(body, h("p", { class: "muted-text" }, friendlyError(err).text)); return [null, null, null]; });
   if (!findings || state.view !== "optimize" || !body.isConnected) return;
   const writable = status.active.access === "write";
-  if (optimizePage.tab === "overview") fill(body, ...optimizeOverview(findings, recs, writable));
+  if (optimizePage.tab === "overview") fill(body, ...optimizeDashboard(dash), ...optimizeOverview(findings, recs, writable, !!dash));
   else fill(body, ...optimizeOpportunities(findings, recs, writable));
 }
 
@@ -203,13 +205,94 @@ function optimizeFindingIndex(findings) {
   return Object.fromEntries((findings || []).map((f) => [f.fingerprint, f]));
 }
 
-function optimizeOverview(findings, recs, writable) {
+// OPT-005 (mockup approved 2026-12-21): work done in the last 30 days, then savings grouped by how sure
+// they are. Groups are never added together and no total crosses them; Measured and Estimated say why
+// they're empty instead of showing 0. Every figure with rows behind it opens its evidence.
+const OPT_UNITS = { cu_hours: "CU h", cu_seconds: "CU s", seconds: "s", percent: "%", count: "" };
+const optWords = (s) => String(s || "other").replace(/_/g, " ");
+const optFigure = (t) => `${Number(t.value).toLocaleString(undefined, { maximumFractionDigits: 2 })}${OPT_UNITS[t.unit] === "" ? "" : ` ${OPT_UNITS[t.unit] ?? t.unit}`}`;
+
+function optimizeBreakdown(list, rest = "other") {
+  if (!list?.length) return null;
+  const top = list.slice(0, 2).map((x) => `${x.count} ${optWords(x.name)}`);
+  const more = list.slice(2).reduce((n, x) => n + x.count, 0);
+  return [...top, more ? `${more} ${rest}` : null].filter(Boolean).join(" · ");
+}
+
+function optimizeDashboard(dash) {
+  if (!dash) return [];
+  const w = dash.work;
+  const s = dash.savings;
+  const tile = (label, value, note) => h("div", { class: "cmp-stat" }, h("span", { class: "v" }, String(value)), h("span", { class: "k" }, label),
+    note ? h("span", { class: "k" }, note) : null);
+  const proveLink = () => docLink("prove/how-proofs-work.md", "How to start a baseline");
+  const group = (cls, title, emptyHead, emptyWhy, note) => {
+    const g = s[cls];
+    const box = h("div", { class: `opt-saving ${cls}` }, h("span", { class: `pill-s ${cls === "measured" ? "pass" : "info"}` }, title));
+    if (!g.rows) {
+      box.append(...[h("b", { class: "opt-saving-v muted" }, emptyHead), h("p", { class: "muted-text small" }, emptyWhy), optimizeLeftOut(g), proveLink()].filter(Boolean));
+      return box;
+    }
+    box.append(...[h("b", { class: "opt-saving-v" }, g.totals.length ? g.totals.map(optFigure).join(" · ") : "Percentages, shown row by row"),
+      h("p", { class: "muted-text small" }, note(g)), optimizeLeftOut(g),
+      btn("Evidence", null, () => optimizeSavingEvidence(cls, title, g), "tool link small")].filter(Boolean));
+    return box;
+  };
+  const count = (cls, title, value, text) => h("div", { class: `opt-saving ${cls}` }, h("span", { class: "pill-s neu" }, title),
+    h("b", { class: "opt-saving-v" }, String(value)), h("p", { class: "muted-text small" }, text));
+  return [
+    h("section", { class: "card pad opt-work" },
+      h("h2", {}, "Work done ", h("span", { class: "muted-text small" }, `Last ${w.days} days`)),
+      h("div", { class: "cmp-stats" },
+        tile("Open findings", w.open_findings, optimizeBreakdown(w.open_by_rule)),
+        tile("Fixed", w.fixed, optimizeBreakdown(w.fixed_by_kind)),
+        tile("Dismissed", w.dismissed, w.dismissed ? "each with a reason" : null),
+        tile("Installations reporting", w.installations, w.last_analysis ? `last analysis ${relTime(w.last_analysis)}` : null))),
+    h("section", { class: "card pad opt-savings" },
+      h("h2", {}, "Savings, by how sure we are"),
+      h("div", { class: "opt-saving-grid" },
+        group("measured", "Measured", "Not measured yet", "Needs a measured Fabric CU baseline and a measured run to compare with.",
+          (g) => `From ${g.rows} measured row${g.rows === 1 ? "" : "s"}.`),
+        group("estimated", "Estimated", "Not estimated yet", "Needs measured Fabric runs of the same workload to calibrate from.",
+          (g) => `Calibrated, from ${g.rows} row${g.rows === 1 ? "" : "s"}.`),
+        count("potential", "Potential", s.potential.recommendations, "recommendations not yet applied. Not a saving until applied and measured."),
+        count("unknown", "Unknown", s.unknown.fixes, "fixes with no baseline. Their effect isn't known.")),
+      h("p", { class: "muted-text small" }, "Figures in different groups are never added together. ",
+        docLink("finops/cost-evidence.md#the-four-classifications", "How savings are classified"))),
+  ];
+}
+
+// Rows a group's figure leaves out: corrected or reversed in the ledger, or an earlier period of a
+// workload measured again. Nothing when none were.
+function optimizeLeftOut(g) {
+  const { corrected = 0, older = 0 } = g.left_out || {};
+  const parts = [corrected ? `${corrected} corrected or reversed` : null, older ? `${older} replaced by a later measurement` : null].filter(Boolean);
+  return parts.length ? h("p", { class: "muted-text small" }, `Left out: ${parts.join(", ")}.`) : null;
+}
+
+// A figure's evidence: the rows behind it, with method and assumptions as stored.
+function optimizeSavingEvidence(cls, title, g) {
+  const cell = (v) => h("td", {}, v == null || v === "" ? "" : String(v));
+  showDialog(`${title}: ${g.totals.length ? g.totals.map(optFigure).join(" · ") : "percentages, shown row by row"}`, h("div", { class: "scroll", tabindex: "0", role: "region", "aria-label": "Rows behind this figure" },
+    h("p", { class: "muted-text small" }, `From fdopt_savings, classification ${title} · ${g.rows} row${g.rows === 1 ? "" : "s"}`),
+    g.evidence.some((e) => e.stored_as && e.stored_as !== cls)
+      ? h("p", { class: "muted-text small" }, "Rows marked Measured that lack a baseline or compared runs are shown here as Estimated.") : null,
+    g.evidence.some((e) => e.unit === "percent") ? h("p", { class: "muted-text small" }, "Percentages are shown on their rows and never added up.") : null,
+    h("table", { class: "list" },
+      h("thead", {}, h("tr", {}, ["Workload", "Figure", "Method", "Runs (baseline, compared)", "Period", "Assumptions"].map((c) => h("th", {}, c)))),
+      h("tbody", {}, g.evidence.map((e) => h("tr", {}, cell(e.workload_key), cell(optFigure(e)), cell(e.method),
+        cell(e.baseline_runs != null || e.compared_runs != null ? `${e.baseline_runs ?? "?"}, ${e.compared_runs ?? "?"}` : ""),
+        cell([e.period_start, e.period_end].filter(Boolean).map((d) => dateText(d)).join(" to ")), cell(e.assumptions)))))),
+  [btn("Close", null, () => closeDialog(), "tool outline")]);
+}
+
+function optimizeOverview(findings, recs, writable, dashboard = false) {
   const open = recs.filter((r) => r.state === "open" || r.state === "accepted");
   const bySev = (s) => findings.filter((f) => f.severity === s).length;
   const tile = (label, value, note) => h("div", { class: "cmp-stat" }, h("span", { class: "v" }, String(value)), h("span", { class: "k" }, label),
     note ? h("span", { class: "k" }, note) : null);
   return [
-    h("div", { class: "cmp-stats" },
+    dashboard ? null : h("div", { class: "cmp-stats" },
       tile("Problems found", findings.length, `${bySev("high")} high, ${bySev("medium")} medium`),
       tile("Open improvements", open.length, `${open.filter((r) => r.state === "accepted").length} accepted`),
       tile("Seen again and again", findings.filter((f) => f.occurrences > 1).length, "in more than one analysis")),

@@ -31,6 +31,7 @@ from typing import Any, Iterable
 import polars as pl
 
 from .. import redact
+from ..measurement import ESTIMATED, MEASURED, UNKNOWN
 from . import schema, setup
 from .installation import Installation
 
@@ -351,3 +352,101 @@ class Shared:
             # offered as something to act on here.
             latest = latest.filter(pl.col("state").is_in([OPEN, ACCEPTED, APPLIED]))
         return latest.sort(["changed_at", "recommendation_id"], descending=[True, False]).to_dicts()
+
+    # The Overview dashboard (OPT-005)
+
+    def dashboard(self, workspaces: Iterable[str] | None = None, days: int = 30,
+                  now_: dt.datetime | None = None) -> dict[str, Any]:
+        """Overview's figures, read from the shared tables for items in ``workspaces``:
+        ``work`` (open findings by rule, fixes and dismissals in the last ``days`` days by kind, and
+        the installations that recorded an analysis then) and ``savings`` grouped by classification.
+        Groups are never added together, and within a group each unit keeps its own total. A savings
+        row is shown only when its workspace is one the person can open (a row with no workspace
+        can't be checked, so it isn't shown). Potential counts open recommendations and Unknown counts
+        fixes with no savings row: neither is a saving."""
+        now_ = now_ or dt.datetime.now(dt.timezone.utc)
+        since = (now_ - dt.timedelta(days=days)).isoformat()
+        findings = self.findings(workspaces)
+        recs = self.recommendations(workspaces, include_closed=True)
+        closed = {r["fingerprint"] for r in recs if r["state"] not in (OPEN, ACCEPTED)}
+        open_findings = [f for f in findings if f["fingerprint"] not in closed]
+        recent = [r for r in recs if (r.get("changed_at") or "") >= since]
+        fixed = [r for r in recent if r["state"] in (APPLIED, VERIFIED)]
+        dismissed = [r for r in recent if r["state"] == DISMISSED]
+        runs = self.rows("analysis_runs")
+        runs = runs.filter(pl.col("finished_at").fill_null("") >= since) if len(runs) else runs
+        work = {"days": days, "open_findings": len(open_findings), "open_by_rule": _counts(f["rule_id"] for f in open_findings),
+                "fixed": len(fixed), "fixed_by_kind": _counts(r["kind"] for r in fixed), "dismissed": len(dismissed),
+                "installations": runs["installation_id"].drop_nulls().n_unique() if len(runs) else 0,
+                "last_analysis": runs["finished_at"].drop_nulls().max() if len(runs) else None}
+        return {"work": work, "savings": self._savings_groups(workspaces, recs)}
+
+    def _savings_groups(self, workspaces: Iterable[str] | None, recs: list[dict[str, Any]]) -> dict[str, Any]:
+        df = self.rows("savings")
+        if workspaces is not None:
+            allowed = list({w for w in workspaces if w})
+            df = df.filter(pl.col("workspace_id").is_in(allowed)) if "workspace_id" in df.columns else df.clear()
+        rows = df.sort(["period_end", schema.KEY], descending=[True, False], nulls_last=True).to_dicts() if len(df) else []
+        # The ledger is append-only: a correction or reversal names the row it corrects and carries no
+        # figure of its own here, so the row it corrects no longer stands and neither is shown as a figure.
+        corrected = {str(r["corrects"]) for r in rows if r.get("corrects")}
+        groups: dict[str, Any] = {cls: {"rows": 0, "totals": [], "evidence": [],
+                                        "left_out": {"corrected": 0, "older": 0}} for cls in (MEASURED, ESTIMATED)}
+        totals: dict[str, dict[str, float]] = {MEASURED: {}, ESTIMATED: {}}
+        latest: set[tuple[Any, ...]] = set()
+        for r in rows:
+            if r.get("corrects") or r.get("event_type") in ("correction", "reversal"):
+                continue
+            if r.get("value") is None or not r.get("unit"):
+                continue  # a row without a figure or a unit can't be shown as one
+            cls = _shown_class(r)
+            if cls is None:
+                continue
+            g = groups[cls]
+            if {str(r.get(k)) for k in (schema.KEY, "savings_id") if r.get(k)} & corrected:
+                g["left_out"]["corrected"] += 1
+                continue
+            # The same workload measured again for a later period replaces the earlier figure rather
+            # than adding to it (rows are newest first).
+            same = (r.get("workload_key"), r.get("counts_for"), r.get("metric"), r["unit"])
+            if r.get("workload_key") and r.get("metric"):
+                if same in latest:
+                    g["left_out"]["older"] += 1
+                    continue
+                latest.add(same)
+            if str(r["unit"]).lower() not in NOT_ADDED_UNITS:  # a percentage is shown on its row, never added up
+                totals[cls][r["unit"]] = totals[cls].get(r["unit"], 0.0) + float(r["value"])
+            g["evidence"].append({k: r.get(k) for k in (
+                "savings_id", "workload_key", "category", "metric", "unit", "value", "method", "confidence",
+                "assumptions", "baseline_runs", "compared_runs", "period_start", "period_end")}
+                | {"stored_as": r.get("classification")})
+        for cls in (MEASURED, ESTIMATED):
+            groups[cls]["rows"] = len(groups[cls]["evidence"])
+            groups[cls]["totals"] = [{"unit": u, "value": round(v, 6)} for u, v in sorted(totals[cls].items())]
+        with_savings = set(df["recommendation_id"].drop_nulls().to_list()) if len(df) else set()
+        groups["potential"] = {"recommendations": sum(r["state"] in (OPEN, ACCEPTED) for r in recs)}
+        groups[UNKNOWN] = {"fixes": sum(r["state"] in (APPLIED, VERIFIED) and r["recommendation_id"] not in with_savings
+                                        for r in recs)}
+        return groups
+
+
+# Units whose rows are shown one by one and never added into a total.
+NOT_ADDED_UNITS = frozenset({"percent", "%", "ratio", "pct"})
+
+
+def _shown_class(r: dict[str, Any]) -> str | None:
+    """The group a savings row is shown in. A row stored as measured shows as Measured only when its
+    evidence is there (baseline and compared runs); without it, the writer's label isn't enough and it
+    shows as Estimated."""
+    cls = r.get("classification")
+    if cls == MEASURED:
+        return MEASURED if (r.get("baseline_runs") or 0) > 0 and (r.get("compared_runs") or 0) > 0 else ESTIMATED
+    return ESTIMATED if cls == ESTIMATED else None
+
+
+def _counts(values: Iterable[Any]) -> list[dict[str, Any]]:
+    """How many of each value, most first, then by name."""
+    out: dict[str, int] = {}
+    for v in values:
+        out[str(v or "other")] = out.get(str(v or "other"), 0) + 1
+    return [{"name": k, "count": n} for k, n in sorted(out.items(), key=lambda kv: (-kv[1], kv[0]))]

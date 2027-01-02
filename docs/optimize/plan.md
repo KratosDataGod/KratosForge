@@ -82,7 +82,7 @@ Status checked against `main` on 2026-11-07. Merged PRs are listed so the remain
 | OPT-004 | Measurements and savings rows | Planned |
 | OPT-012 | Optimize motion events | Merged (#2147); the savings effect waits for Measured savings |
 | OPT-013 | Local and Fabric advisor screen (FinOps advisor) | Planned, mockup first |
-| OPT-005 | Dashboard and reports | Planned, mockup first |
+| OPT-005 | Dashboard and reports | Mockup approved 2026-12-21; in review (work done and savings groups on Overview; performance changes wait for OPT-004) |
 | OPT-008 | Security and retention | Part 1 merged (#2147); the retention action needs a mockup first |
 | OPT-009 | Optimize's own overhead | In review (seconds, rows and commits; bytes not yet) |
 

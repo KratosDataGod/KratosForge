@@ -322,6 +322,99 @@
       }
     },
     {
+      "name": "start_at above the highest key wins",
+      "config": {
+        "current": "dim",
+        "incoming": "new",
+        "keys": [
+          "customer_id"
+        ],
+        "surrogate_key": "customer_sk",
+        "start_at": 100
+      },
+      "inputs": {
+        "dim": {
+          "columns": {
+            "customer_sk": "int",
+            "customer_id": "string"
+          },
+          "rows": [
+            [
+              -1,
+              "UNKNOWN"
+            ],
+            [
+              1,
+              "C01"
+            ],
+            [
+              2,
+              "C02"
+            ]
+          ]
+        },
+        "new": {
+          "columns": {
+            "customer_id": "string",
+            "name": "string"
+          },
+          "rows": [
+            [
+              "C09",
+              "Zed"
+            ],
+            [
+              "C02",
+              "Bob"
+            ],
+            [
+              "C03",
+              "Cy"
+            ],
+            [
+              "C10",
+              "Al"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "new_members_df": {
+            "columns": [
+              "customer_sk",
+              "customer_id",
+              "name"
+            ],
+            "rows": [
+              [
+                100,
+                "C03",
+                "Cy"
+              ],
+              [
+                101,
+                "C09",
+                "Zed"
+              ],
+              [
+                102,
+                "C10",
+                "Al"
+              ]
+            ]
+          }
+        },
+        "values": {
+          "key_assignment": {
+            "new_members": 3,
+            "first_key": 100,
+            "last_key": 102
+          }
+        }
+      }
+    },
+    {
       "name": "nothing new gives no rows",
       "config": {
         "current": "dim",

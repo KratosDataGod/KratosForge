@@ -17,7 +17,10 @@ def key_value(numeric):
 
 source = {{source|py_ident}}
 fields = {f.name: f.dataType for f in source.schema.fields}
-value = key_value(isinstance(fields[key], (T.ByteType, T.ShortType, T.IntegerType, T.LongType)))
+whole = isinstance(fields[key], (T.ByteType, T.ShortType, T.IntegerType, T.LongType))
+if not whole and not isinstance(fields[key], T.StringType):
+    raise ValueError(f"Unknown member: the key column {key!r} holds {fields[key].simpleString()}. Use a key column of whole numbers or text.")
+value = key_value(whole)
 if label_column and not isinstance(fields[label_column], T.StringType):
     raise ValueError(f"Unknown member: the name column {label_column!r} must hold text. Pick a text column, or leave Name column blank.")
 present = source.filter(F.col("`" + key.replace("`", "``") + "`") == F.lit(value)).limit(1).count() > 0

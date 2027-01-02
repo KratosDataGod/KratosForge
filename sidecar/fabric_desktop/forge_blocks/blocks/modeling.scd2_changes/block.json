@@ -563,6 +563,98 @@
       }
     },
     {
+      "name": "refuses an effective time equal to the version it closes",
+      "config": {
+        "incoming": "inc",
+        "current": "dim",
+        "keys": [
+          "id"
+        ],
+        "tracked": [
+          "city"
+        ],
+        "effective_at": "2026-01-01T00:00:00"
+      },
+      "inputs": {
+        "inc": {
+          "columns": {
+            "id": "string",
+            "city": "string",
+            "tier": "string"
+          },
+          "rows": [
+            [
+              "C1",
+              "Oslo",
+              "gold"
+            ],
+            [
+              "C2",
+              "Rome",
+              "gold"
+            ],
+            [
+              "C3",
+              null,
+              "bronze"
+            ],
+            [
+              "C4",
+              "Lima",
+              "silver"
+            ]
+          ]
+        },
+        "dim": {
+          "columns": {
+            "id": "string",
+            "city": "string",
+            "tier": "string",
+            "valid_from": "timestamp",
+            "valid_to": "timestamp",
+            "is_current": "bool"
+          },
+          "rows": [
+            [
+              "C1",
+              "Oslo",
+              "gold",
+              "2025-01-01T00:00:00",
+              "2026-01-01T00:00:00",
+              false
+            ],
+            [
+              "C1",
+              "Bergen",
+              "gold",
+              "2026-01-01T00:00:00",
+              null,
+              true
+            ],
+            [
+              "C2",
+              "Rome",
+              "silver",
+              "2025-06-01T00:00:00",
+              null,
+              true
+            ],
+            [
+              "C3",
+              null,
+              "bronze",
+              "2025-06-01T00:00:00",
+              null,
+              true
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "SCD2: effective_at 2026-01-01 00:00:00 isn't after the valid_from of 1 current versions it would close."
+      }
+    },
+    {
       "name": "refuses two current versions of a member",
       "config": {
         "incoming": "inc",

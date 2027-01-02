@@ -358,6 +358,54 @@
       "expect": {
         "raises": "the name column 'since' must hold text"
       }
+    },
+    {
+      "name": "refuses a decimal-number key",
+      "config": {
+        "source": "dim",
+        "key": "k"
+      },
+      "inputs": {
+        "dim": {
+          "columns": {
+            "k": "float",
+            "name": "string"
+          },
+          "rows": [
+            [
+              1.5,
+              "Ann"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "Unknown member: the key column 'k' holds "
+      }
+    },
+    {
+      "name": "refuses a date key",
+      "config": {
+        "source": "dim",
+        "key": "k"
+      },
+      "inputs": {
+        "dim": {
+          "columns": {
+            "k": "date",
+            "name": "string"
+          },
+          "rows": [
+            [
+              "2020-01-01",
+              "Ann"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "Unknown member: the key column 'k' holds "
+      }
     }
   ]
 }

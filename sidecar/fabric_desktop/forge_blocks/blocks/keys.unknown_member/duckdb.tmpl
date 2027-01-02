@@ -17,7 +17,10 @@ def key_value(numeric):
 
 source_relation = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}} LIMIT 0{% endpystr %})
 types = {c: str(t) for c, t in zip(source_relation.columns, source_relation.types)}
-value = key_value(types[key] in ("TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT", "USMALLINT", "UINTEGER", "UBIGINT", "UHUGEINT"))
+whole = types[key] in ("TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT", "USMALLINT", "UINTEGER", "UBIGINT", "UHUGEINT")
+if not whole and types[key] != "VARCHAR":
+    raise ValueError(f"Unknown member: the key column {key!r} holds {types[key]}. Use a key column of whole numbers or text.")
+value = key_value(whole)
 if label_column and types[label_column] != "VARCHAR":
     raise ValueError(f"Unknown member: the name column {label_column!r} must hold text. Pick a text column, or leave Name column blank.")
 present = duckdb.sql({% pystr %}SELECT count(*) FROM {{source|sql_ident}} WHERE {{key|sql_ident}} = $value{% endpystr %},

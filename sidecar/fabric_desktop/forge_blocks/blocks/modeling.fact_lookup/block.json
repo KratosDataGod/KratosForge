@@ -486,6 +486,87 @@
       }
     },
     {
+      "name": "exactly at the limit passes",
+      "config": {
+        "fact": "fact",
+        "dimension": "dim",
+        "keys": [
+          "customer_id"
+        ],
+        "surrogate_key": "customer_sk",
+        "max_unmatched_pct": 40
+      },
+      "inputs": {
+        "fact": {
+          "columns": {
+            "order_id": "int",
+            "customer_id": "string",
+            "amount": "float"
+          },
+          "rows": [
+            [
+              10,
+              "C1",
+              5.0
+            ],
+            [
+              11,
+              "C2",
+              7.5
+            ],
+            [
+              12,
+              "C9",
+              1.0
+            ],
+            [
+              13,
+              null,
+              2.0
+            ],
+            [
+              14,
+              "C1",
+              3.0
+            ]
+          ]
+        },
+        "dim": {
+          "columns": {
+            "customer_sk": "int",
+            "customer_id": "string",
+            "name": "string"
+          },
+          "rows": [
+            [
+              -1,
+              null,
+              "Unknown"
+            ],
+            [
+              1,
+              "C1",
+              "Ann"
+            ],
+            [
+              2,
+              "C2",
+              "Bob"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "values": {
+          "lookup_counts": {
+            "unmatched": 2,
+            "unmatched_pct": 40.0,
+            "passed": true
+          }
+        }
+      }
+    },
+    {
       "name": "warning severity carries on",
       "config": {
         "fact": "fact",

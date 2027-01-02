@@ -2247,12 +2247,55 @@ def _fill_in_one(node: exp.Expression, text: str) -> None:
         placeholder.replace(node.copy())
 
 
+_CHAIN_ROOM = {False: 8000, True: 4000}  # a varchar holds up to 8000, an nvarchar up to 4000 (data-types/nchar-and-nvarchar)
+
+
+def _text_chain_size(node: exp.Expression) -> tuple[int, bool, bool] | None:
+    """``(length, national, padded)`` of sized text or a text + chain of it, as T-SQL types a concatenation: the
+    lengths add up (string-operators-concatenation-transact-sql), an nvarchar side makes it nvarchar, and it's char
+    only when every side is. None when a side's length can't be told (MAX, unsized, a number, '')."""
+    typed = node.unnest()
+    if isinstance(typed, (exp.Add, exp.DPipe)):
+        left, right = _text_chain_size(typed.this), _text_chain_size(typed.expression)
+        if left is None or right is None:
+            return None
+        return left[0] + right[0], left[1] or right[1], left[2] and right[2]
+    if isinstance(typed, exp.National):
+        return (len(typed.name), True, False) if typed.name else None
+    if isinstance(typed, exp.Literal):
+        return (len(typed.name), False, False) if typed.is_string and typed.name else None
+    kind = typed.type
+    if not isinstance(kind, exp.DataType) or kind.this not in _SIZED or len(kind.expressions) != 1:
+        return None
+    size = kind.expressions[0].this
+    if not (isinstance(size, exp.Literal) and not size.is_string):
+        return None
+    national = kind.this in (exp.DataType.Type.NVARCHAR, exp.DataType.Type.NCHAR)
+    return int(size.name), national, kind.this in _PADDED
+
+
+def _text_chain_type(typed: exp.Expression) -> exp.DataType | None:
+    """WR-1333: the type T-SQL gives a text + chain, such as varchar(4) for ``varchar(3) + 'x'``, so ISNULL cuts its
+    second value to the whole chain's length rather than the first side's. Unsized VARCHAR for a text chain with a
+    length that can't be told (T-SQL's is MAX or past what its pages give), so it isn't cut; None for anything that
+    isn't a text chain. Every side sized text makes it one even where sqlglot doesn't type it (N'' text)."""
+    if not isinstance(typed.unnest(), (exp.Add, exp.DPipe)):
+        return None
+    found = _text_chain_size(typed)
+    if found is None:
+        return exp.DataType.build("VARCHAR") if _is(typed.type, _TEXT) else None
+    length, national, padded = found
+    name = ("NCHAR" if padded else "NVARCHAR") if national else ("CHAR" if padded else "VARCHAR")
+    return exp.DataType.build(f"{name}({min(length, _CHAIN_ROOM[national])})")
+
+
 def _isnull_first_type(node: exp.Coalesce, info: exp.Expression) -> None:
     """``ISNULL(a, b)`` has ``a``'s type in T-SQL, so ``b`` is converted to it: ``ISNULL(CAST(NULL AS
     VARCHAR(2)), 'abcd')`` is 'ab' and ``ISNULL(int_column, 2.7)`` is 2. ``COALESCE`` takes the type that
     ranks highest instead, as DuckDB does (WR-211). An ``a`` whose type can't be told is left as it is."""
     first = node.this
-    kind = first.args["to"] if isinstance(first, (exp.Cast, exp.TryCast)) else info.this.type
+    kind = first.args["to"] if isinstance(first, (exp.Cast, exp.TryCast)) else \
+        _text_chain_type(info.this) or info.this.type
     if len(node.expressions) != 1 or not isinstance(kind, exp.DataType) or _unknown(kind):
         return
     if _is(kind, _TEXT) and _unknown(info.type):  # WR-1163: so '[' + ISNULL(RIGHT(a, 1), 'n') joins text

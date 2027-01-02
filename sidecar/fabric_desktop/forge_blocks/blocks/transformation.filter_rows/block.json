@@ -1,0 +1,163 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "transformation.filter_rows",
+  "version": "1.0.0",
+  "name": "Filter rows",
+  "description": "Keeps the rows where a column equals, differs from, is above or is below a value you type, or where it is missing or present, and counts the rows kept and dropped.",
+  "category": "transformation",
+  "tags": [
+    "filter",
+    "where",
+    "keep rows",
+    "drop rows",
+    "compare",
+    "subset",
+    "transformation"
+  ],
+  "purpose": "Most pipelines narrow data to the rows that matter, such as open orders or this year's sales. Turning the value into the column's own type first, and counting what was dropped, makes the filter behave the same way on every engine and easy to check.",
+  "learning_objectives": [
+    "Keep rows by comparing a column with a value.",
+    "See why missing values never match a comparison.",
+    "Check a filter by counting the rows it kept and dropped."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data to filter."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The rows that match, with every column unchanged."
+    },
+    {
+      "name": "metrics_name",
+      "kind": "dict",
+      "description": "rows, kept and dropped."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to filter."
+    },
+    {
+      "name": "column",
+      "label": "Column",
+      "type": "column",
+      "help": "The column to compare. It can be text, a number, a date, a timestamp or yes/no."
+    },
+    {
+      "name": "comparison",
+      "label": "Keep rows where the column",
+      "type": "option",
+      "options": [
+        "equals",
+        "not_equals",
+        "greater",
+        "greater_or_equal",
+        "less",
+        "less_or_equal",
+        "is_missing",
+        "not_missing"
+      ],
+      "default": "equals",
+      "help": "equals, not_equals, greater, greater_or_equal, less and less_or_equal compare with Value. is_missing and not_missing look only at whether a value is there."
+    },
+    {
+      "name": "value",
+      "label": "Value",
+      "type": "text",
+      "required": false,
+      "help": "Written the way the column holds it, such as 42, 9.5, 2026-01-31, 2026-01-31 08:00:00, true or plain text. Leave empty for is_missing and not_missing."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "filtered_df",
+      "help": "Name for the rows kept."
+    },
+    {
+      "name": "metrics_name",
+      "label": "Metrics variable",
+      "type": "variable",
+      "default": "filter_metrics",
+      "help": "Name for the counts."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "orders",
+      "column": "amount",
+      "comparison": "greater_or_equal",
+      "value": "100"
+    }
+  },
+  "expected_results": "filtered_df has the orders with an amount of 100 or more. filter_metrics says how many orders were kept and dropped.",
+  "error_handling": "Stops with ValueError when a comparison has no value or the value doesn't fit the column's type, and with TypeError when the column's type can't be compared.",
+  "limitations": [
+    "Missing values never match a comparison, so not_equals drops them too. Use is_missing to find them.",
+    "Text is compared exactly, case and spaces included, and greater and less follow character codes rather than a language's alphabet.",
+    "Decimal, list and other column types need converting first. Timestamps with a time zone are refused on Polars and DuckDB, and Spark reads a timestamp value in the session time zone. Dates and timestamps are written YYYY-MM-DD and YYYY-MM-DD HH:MM:SS, without fractions of a second."
+  ],
+  "performance": "One filter and two counts, no shuffle.",
+  "security": "The column name reaches the code as a quoted literal, and the value is passed as a typed literal or a bound parameter, never pasted into SQL.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "transformation-filter-rows"
+  ],
+  "tests": [
+    {"name": "greater keeps larger numbers and drops missing ones", "config": {"source": "df", "column": "n", "comparison": "greater", "value": "2"}, "inputs": {"df": {"columns": {"id": "int", "n": "int"}, "rows": [[1, 1], [2, 2], [3, 3], [4, null], [5, 10]]}}, "expect": {"tables": {"filtered_df": {"columns": ["id", "n"], "rows": [[3, 3], [5, 10]]}}, "values": {"filter_metrics": {"rows": 5, "kept": 2, "dropped": 3}}}},
+    {"name": "not_equals on text drops missing values too", "config": {"source": "df", "column": "status", "comparison": "not_equals", "value": "closed", "output_name": "out", "metrics_name": "m"}, "inputs": {"df": {"columns": {"id": "int", "status": "string"}, "rows": [[1, "open"], [2, "closed"], [3, null], [4, "Closed"], [5, " closed"]]}}, "expect": {"tables": {"out": {"columns": ["id", "status"], "rows": [[1, "open"], [4, "Closed"], [5, " closed"]]}}, "values": {"m": {"rows": 5, "kept": 3, "dropped": 2}}}},
+    {"name": "is_missing finds the missing values without a value", "config": {"source": "df", "column": "email", "comparison": "is_missing"}, "inputs": {"df": {"columns": {"id": "int", "email": "string"}, "rows": [[1, "a@x.com"], [2, null], [3, ""]]}}, "expect": {"tables": {"filtered_df": {"columns": ["id", "email"], "rows": [[2, null]]}}, "values": {"filter_metrics": {"rows": 3, "kept": 1, "dropped": 2}}}},
+    {"name": "not_missing keeps present values", "config": {"source": "df", "column": "x", "comparison": "not_missing", "value": "ignored"}, "inputs": {"df": {"columns": {"x": "float"}, "rows": [[1.5], [null], [0.0]]}}, "expect": {"tables": {"filtered_df": {"columns": ["x"], "rows": [[1.5], [0.0]]}}}},
+    {"name": "dates up to a leap day", "config": {"source": "df", "column": "d", "comparison": "less_or_equal", "value": " 2028-02-29 "}, "inputs": {"df": {"columns": {"d": "date"}, "rows": [["2028-02-28"], ["2028-02-29"], ["2028-03-01"], [null]]}}, "expect": {"tables": {"filtered_df": {"columns": ["d"], "rows": [["2028-02-28"], ["2028-02-29"]]}}}},
+    {"name": "timestamps from a moment on", "config": {"source": "df", "column": "t", "comparison": "greater_or_equal", "value": "2026-01-01 12:00:00"}, "inputs": {"df": {"columns": {"t": "timestamp"}, "rows": [["2026-01-01 11:59:59"], ["2026-01-01 12:00:00"], ["2026-01-02 00:00:00"]]}}, "expect": {"tables": {"filtered_df": {"columns": ["t"], "rows": [["2026-01-01 12:00:00"], ["2026-01-02 00:00:00"]]}}}},
+    {"name": "yes/no matches true in any case", "config": {"source": "df", "column": "ok", "comparison": "equals", "value": "TRUE"}, "inputs": {"df": {"columns": {"v": "float", "ok": "bool"}, "rows": [[0.5, true], [1.5, false], [2.5, null]]}}, "expect": {"tables": {"filtered_df": {"columns": ["v", "ok"], "rows": [[0.5, true]]}}}},
+    {"name": "less on decimals", "config": {"source": "df", "column": "v", "comparison": "less", "value": "1.5"}, "inputs": {"df": {"columns": {"v": "float"}, "rows": [[0.5], [1.5], [-2.0], [null]]}}, "expect": {"tables": {"filtered_df": {"columns": ["v"], "rows": [[0.5], [-2.0]]}}}},
+    {"name": "a comparison without a value is refused", "config": {"source": "df", "column": "n", "comparison": "equals"}, "inputs": {"df": {"columns": {"n": "int"}, "rows": [[1]]}}, "expect": {"raises": "Type a value"}},
+    {"name": "a value that isn't a whole number is refused", "config": {"source": "df", "column": "n", "comparison": "equals", "value": "2.5"}, "inputs": {"df": {"columns": {"n": "int"}, "rows": [[1]]}}, "expect": {"raises": "holds whole numbers"}},
+    {"name": "a badly written date is refused", "config": {"source": "df", "column": "d", "comparison": "less", "value": "31/01/2026"}, "inputs": {"df": {"columns": {"d": "date"}, "rows": [["2026-01-01"]]}}, "expect": {"raises": "YYYY-MM-DD"}},
+    {"name": "a date that isn't on the calendar is refused", "config": {"source": "df", "column": "d", "comparison": "equals", "value": "2026-02-30"}, "inputs": {"df": {"columns": {"d": "date"}, "rows": [["2026-01-01"]]}}, "expect": {"raises": "YYYY-MM-DD"}},
+    {"name": "a timestamp needs a time", "config": {"source": "df", "column": "t", "comparison": "less", "value": "2026-01-01"}, "inputs": {"df": {"columns": {"t": "timestamp"}, "rows": [["2026-01-01 00:00:00"]]}}, "expect": {"raises": "HH:MM:SS"}},
+    {"name": "yes/no needs true or false", "config": {"source": "df", "column": "b", "comparison": "equals", "value": "yes"}, "inputs": {"df": {"columns": {"b": "bool"}, "rows": [[true]]}}, "expect": {"raises": "true or false"}}
+  ]
+}

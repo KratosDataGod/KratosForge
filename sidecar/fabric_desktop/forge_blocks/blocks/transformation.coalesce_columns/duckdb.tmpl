@@ -1,0 +1,98 @@
+import duckdb
+
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+existing = source.columns
+columns = {{columns|py}}
+default = {{default|py}}
+{% if overwrite_first %}target = columns[0]
+{% else %}target = {{new_column|py}}
+if not target:
+    raise ValueError("The new column needs a name. Type one in New column name.")
+# Spark and DuckDB match column names without regard to case, so "A" would replace "a".
+if target.lower() in {c.lower() for c in existing}:
+    raise ValueError(f"There's already a column named {target!r}, since names here ignore case. Pick another name, or fill in the first column instead.")
+{% endif %}EXAMPLES = {"text": "unknown", "whole": "0", "number": "0.0", "bool": "false", "date": "2024-01-31", "timestamp": "2024-01-31 08:00:00"}
+kinds = {n: str(k) for n, k in zip(source.columns, source.types)}
+WHOLE = {"TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT", "USMALLINT", "UINTEGER", "UBIGINT"}
+
+
+def family(kind):
+    if kind == "VARCHAR":
+        return "text"
+    if kind in WHOLE:
+        return "whole"
+    if kind in ("FLOAT", "DOUBLE") or kind.startswith("DECIMAL"):
+        return "number"
+    if kind == "BOOLEAN":
+        return "bool"
+    if kind == "DATE":
+        return "date"
+    if kind in ("TIMESTAMP", "TIMESTAMP_S", "TIMESTAMP_MS", "TIMESTAMP_NS"):
+        return "timestamp"
+    return None
+
+
+groups = {}
+for name in columns:
+    group = family(kinds[name])
+    if group is None:
+        raise TypeError(f"Column {name!r} is {kinds[name]}, which this block can't combine. Convert it to text, a number, a date or a timestamp first.")
+    groups[name] = group
+found = set(groups.values())
+if len(found) > 1 and found != {"whole", "number"}:
+    first = columns[0]
+    other = next(c for c in columns if groups[c] != groups[first])
+    raise TypeError(f"Column {first!r} is {kinds[first]} and column {other!r} is {kinds[other]}, so they can't share one column. Convert them to the same type first.")
+group = "number" if "number" in found else found.pop()
+
+def calendar_text(text, with_time):
+    """A date as YYYY-MM-DD, or a timestamp as YYYY-MM-DD HH:MM:SS, checked against the calendar."""
+    text = text.strip().replace("T", " ", 1)
+    shape = "0000-00-00 00:00:00" if with_time else "0000-00-00"
+    if len(text) != len(shape) or any(s.isdigit() != t.isdigit() or (not s.isdigit() and s != t) for s, t in zip(shape, text)):
+        raise ValueError(text)
+    year, month, day = int(text[0:4]), int(text[5:7]), int(text[8:10])
+    leap = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+    days = [31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    if not (1 <= year and 1 <= month <= 12 and 1 <= day <= days[month - 1]):
+        raise ValueError(text)
+    if with_time and not (int(text[11:13]) < 24 and int(text[14:16]) < 60 and int(text[17:19]) < 60):
+        raise ValueError(text)
+    return text
+
+
+# The default is read the same way on every engine, then written in the combined type.
+# Dates and timestamps stay as checked text, and each engine converts that text itself.
+fill = None
+if default is not None:
+    try:
+        if group == "text":
+            fill = default
+        elif group == "whole":
+            fill = int(default.strip())
+        elif group == "number":
+            fill = float(default)
+            if not abs(fill) < float("inf"):
+                raise ValueError(default)
+        elif group == "bool":
+            if default.strip().lower() not in ("true", "false"):
+                raise ValueError(default)
+            fill = default.strip().lower() == "true"
+        else:
+            fill = calendar_text(default, group == "timestamp")
+    except ValueError:
+        raise ValueError(f"The default {default!r} doesn't fit columns of type {group}. Type a value like {EXAMPLES[group]}, or leave the default empty.") from None
+
+# Columns of one exact type are kept as they are. Mixed whole numbers become BIGINT, mixed numbers DOUBLE.
+# The type name comes from DuckDB itself, and the default is bound as a parameter, never pasted into the SQL.
+same = len({kinds[c] for c in columns}) == 1
+dtype = kinds[columns[0]] if same else {"whole": "BIGINT", "number": "DOUBLE"}.get(group, kinds[columns[0]])
+parts = ["CAST(" + '"' + c.replace('"', '""') + '"' + " AS " + dtype + ")" for c in columns]
+params = {}
+if fill is not None:
+    parts.append("CAST($fill AS " + dtype + ")")
+    params["fill"] = fill
+value = "coalesce(" + ", ".join(parts) + ") AS " + '"' + target.replace('"', '""') + '"'
+{% if overwrite_first %}{{output_name|py_ident}} = duckdb.sql("SELECT * REPLACE (" + value + ") FROM source", params=params)
+{% else %}{{output_name|py_ident}} = duckdb.sql("SELECT *, " + value + " FROM source", params=params)
+{% endif %}

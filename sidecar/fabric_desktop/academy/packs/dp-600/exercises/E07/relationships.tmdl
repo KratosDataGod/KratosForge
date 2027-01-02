@@ -1,0 +1,11 @@
+relationship HoursEmployee
+	fromColumn: Hours.EmployeeKey
+	toColumn: Employee.EmployeeKey
+
+relationship HoursDate
+	fromColumn: Hours.DateKey
+	toColumn: Date.DateKey
+
+relationship PayEmployee
+	fromColumn: 'Pay History'.EmployeeKey
+	toColumn: Employee.EmployeeKey

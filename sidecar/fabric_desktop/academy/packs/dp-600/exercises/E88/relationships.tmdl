@@ -1,0 +1,7 @@
+relationship TransactionAccount
+	fromColumn: 'Transaction'.AccountKey
+	toColumn: Account.AccountKey
+
+relationship TransactionDate
+	fromColumn: 'Transaction'.DateKey
+	toColumn: Date.DateKey

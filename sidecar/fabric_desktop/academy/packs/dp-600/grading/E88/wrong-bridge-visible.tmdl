@@ -1,0 +1,18 @@
+// The bridge stays visible.
+// file: Harbor.SemanticModel/definition/relationships.tmdl
+relationship TransactionAccount
+	fromColumn: 'Transaction'.AccountKey
+	toColumn: Account.AccountKey
+
+relationship TransactionDate
+	fromColumn: 'Transaction'.DateKey
+	toColumn: Date.DateKey
+
+relationship BridgeCustomer
+	fromColumn: 'Customer Account'.CustomerKey
+	toColumn: Customer.CustomerKey
+
+relationship BridgeAccount
+	crossFilteringBehavior: bothDirections
+	fromColumn: 'Customer Account'.AccountKey
+	toColumn: Account.AccountKey

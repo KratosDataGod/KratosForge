@@ -1,0 +1,146 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "transformation.bucketize",
+  "version": "1.0.0",
+  "name": "Group numbers into ranges",
+  "description": "Adds a text column that puts each number into a labeled range, such as ages into under 18, 18 to under 65 and 65 and over, from boundaries you list.",
+  "category": "transformation",
+  "tags": [
+    "bucket",
+    "bucketize",
+    "bin",
+    "band",
+    "range",
+    "age group",
+    "group numbers",
+    "transformation"
+  ],
+  "purpose": "Reports and dashboards often show numbers as bands, like age groups or order sizes. Writing the boundaries down once, with a fixed rule for values that sit right on a boundary, gives the same bands on every engine and every load.",
+  "learning_objectives": [
+    "Turn a number column into labeled ranges.",
+    "Decide which range a boundary value belongs to.",
+    "Keep missing values missing instead of putting them in a range."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data with the number column."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The same rows with the range label added at the end as text."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to read."
+    },
+    {
+      "name": "column",
+      "label": "Number column",
+      "type": "column",
+      "help": "The column to put into ranges."
+    },
+    {
+      "name": "boundaries",
+      "label": "Boundaries",
+      "type": "texts",
+      "help": "Numbers from smallest to largest, such as 0, 18 and 65. Each range starts at its boundary, so 18 goes into 18 to under 65."
+    },
+    {
+      "name": "labels",
+      "label": "Labels (optional)",
+      "type": "texts",
+      "required": false,
+      "help": "One label per range, so one more than the boundaries, from lowest to highest. Leave empty for labels like under 18, 18 to under 65 and 65 and over."
+    },
+    {
+      "name": "new_column",
+      "label": "New column name",
+      "type": "text",
+      "default": "range",
+      "help": "Name for the new label column."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "bucketed_df",
+      "help": "Name for the result."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "customers",
+      "column": "age",
+      "boundaries": [
+        "18",
+        "65"
+      ],
+      "new_column": "age_group"
+    }
+  },
+  "expected_results": "bucketed_df has age_group, which is 'under 18', '18 to under 65' or '65 and over', and missing where age is missing.",
+  "error_handling": "Stops with TypeError when the column isn't a number. Stops with ValueError when a boundary isn't a number, when the boundaries don't go up from smallest to largest, when the label count doesn't match, or when the new column name is empty or already a column.",
+  "limitations": [
+    "Each range includes its lower boundary and stops just before the next one. The lowest range has no lower end and the highest has no upper end.",
+    "Values are compared as decimal numbers (double), so whole numbers beyond about 9 quadrillion can land in a neighboring range.",
+    "Missing values and NaN get a missing label.",
+    "Default labels use the boundaries as you typed them, so 18.0 gives '18.0 to under 65'."
+  ],
+  "performance": "One column expression, no shuffle.",
+  "security": "Column names reach the code as quoted literals. Boundaries and labels are Python values, and DuckDB gets them as bound parameters.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "transformation-bucketize"
+  ],
+  "tests": [
+    {"name": "default labels, boundary values and missing", "config": {"source": "df", "column": "age", "boundaries": ["0", "18", "65"]}, "inputs": {"df": {"columns": {"id": "int", "age": "int"}, "rows": [[1, 5], [2, 18], [3, 17], [4, 65], [5, 70], [6, null], [7, -1], [8, 0]]}}, "expect": {"tables": {"bucketed_df": {"columns": ["id", "age", "range"], "rows": [[1, 5, "0 to under 18"], [2, 18, "18 to under 65"], [3, 17, "0 to under 18"], [4, 65, "65 and over"], [5, 70, "65 and over"], [6, null, null], [7, -1, "under 0"], [8, 0, "0 to under 18"]]}}}},
+    {"name": "own labels and decimal boundaries", "config": {"source": "df", "column": "v", "boundaries": [" 1 ", "2.5"], "labels": ["low", "mid", "high"], "new_column": "band", "output_name": "out"}, "inputs": {"df": {"columns": {"v": "float"}, "rows": [[0.5], [1.0], [2.49], [2.5], ["nan"], [null], [-1e+300]]}}, "expect": {"tables": {"out": {"columns": ["v", "band"], "rows": [[0.5, "low"], [1.0, "mid"], [2.49, "mid"], [2.5, "high"], [null, null], [null, null], [-1e+300, "low"]]}}}},
+    {"name": "boundaries must go up", "config": {"source": "df", "column": "v", "boundaries": ["10", "5"]}, "inputs": {"df": {"columns": {"v": "int"}, "rows": [[1]]}}, "expect": {"raises": "ascending"}},
+    {"name": "repeated boundaries are refused", "config": {"source": "df", "column": "v", "boundaries": ["5", "5.0"]}, "inputs": {"df": {"columns": {"v": "int"}, "rows": [[1]]}}, "expect": {"raises": "ascending"}},
+    {"name": "the label count must match", "config": {"source": "df", "column": "v", "boundaries": ["10"], "labels": ["a", "b", "c"]}, "inputs": {"df": {"columns": {"v": "int"}, "rows": [[1]]}}, "expect": {"raises": "must be 2 labels"}},
+    {"name": "a boundary that isn't a number is refused", "config": {"source": "df", "column": "v", "boundaries": ["ten"]}, "inputs": {"df": {"columns": {"v": "int"}, "rows": [[1]]}}, "expect": {"raises": "'ten' isn't a number"}},
+    {"name": "text is refused", "config": {"source": "df", "column": "s", "boundaries": ["1"]}, "inputs": {"df": {"columns": {"s": "string"}, "rows": [["1"]]}}, "expect": {"raises": "isn't a number"}},
+    {"name": "the new column can't replace a column", "config": {"source": "df", "column": "v", "boundaries": ["1"], "new_column": "V"}, "inputs": {"df": {"columns": {"v": "int"}, "rows": [[1]]}}, "expect": {"raises": "already"}}
+  ]
+}

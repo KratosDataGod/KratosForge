@@ -1,0 +1,158 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "transformation.explode_text",
+  "version": "1.0.0",
+  "name": "Split text into rows",
+  "description": "Turns a text column holding several values with a separator, such as tags like red;blue;green, into one row per value, with the other columns repeated and an optional position column.",
+  "category": "transformation",
+  "tags": [
+    "explode",
+    "unnest",
+    "split to rows",
+    "multi-value",
+    "delimiter",
+    "separator",
+    "tags",
+    "transformation"
+  ],
+  "purpose": "Tags, roles and product codes often arrive packed into one text field. One row per value lets you count, join and check each value, and fixing what happens to empty and missing text keeps row counts the same on every engine.",
+  "learning_objectives": [
+    "Split text at a separator that is matched exactly.",
+    "Turn one row into one row per value.",
+    "Decide whether rows with nothing to split are kept or dropped."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data with the text column to split."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "One row per value. The split column holds one value per row, and the position column, if you add it, comes at the end."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to read."
+    },
+    {
+      "name": "column",
+      "label": "Text column",
+      "type": "column",
+      "help": "The column to split. Each value gets its own row, under the same column name."
+    },
+    {
+      "name": "delimiter",
+      "label": "Separator",
+      "type": "text",
+      "default": ",",
+      "help": "The text between values. It's matched exactly, so a dot or a bar is just that character."
+    },
+    {
+      "name": "empty",
+      "label": "When there's nothing to split",
+      "type": "option",
+      "options": [
+        "drop",
+        "keep"
+      ],
+      "default": "drop",
+      "help": "For missing or empty text. drop leaves the row out, and keep gives one row with a missing value."
+    },
+    {
+      "name": "position",
+      "label": "Position column",
+      "type": "option",
+      "options": [
+        "none",
+        "zero",
+        "one"
+      ],
+      "default": "none",
+      "help": "none adds no position. zero numbers each row's values from 0, and one numbers them from 1."
+    },
+    {
+      "name": "position_column",
+      "label": "Position column name",
+      "type": "text",
+      "default": "position",
+      "help": "Name for the position column, when you add one."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "exploded_df",
+      "help": "Name for the result."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "products",
+      "column": "tags",
+      "delimiter": ";",
+      "position": "one"
+    }
+  },
+  "expected_results": "exploded_df has one row per tag, with the product's other columns repeated and position counting 1, 2, 3 within each product.",
+  "error_handling": "Stops with TypeError when the column isn't text, and with ValueError when the separator is empty or the position column name is empty or already taken.",
+  "limitations": [
+    "This splits delimited text, not list columns.",
+    "Empty text counts as nothing to split. Empty pieces between two separators, as in a,,b, are kept as empty values.",
+    "Values keep their spaces. Use Standardize text columns afterward to trim them.",
+    "Row order isn't guaranteed, so use the position column when order matters."
+  ],
+  "performance": "One explode, no shuffle. The row count grows by the number of values.",
+  "security": "Column names and the separator reach the code as quoted literals. The separator is never read as a pattern.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "transformation-explode-text"
+  ],
+  "tests": [
+    {"name": "one row per value, nothing to split dropped", "config": {"source": "df", "column": "tags", "delimiter": ";"}, "inputs": {"df": {"columns": {"id": "int", "tags": "string"}, "rows": [[1, "red;blue;green"], [2, "red"], [3, null], [4, ""], [5, "a;;b;"]]}}, "expect": {"tables": {"exploded_df": {"columns": ["id", "tags"], "rows": [[1, "red"], [1, "blue"], [1, "green"], [2, "red"], [5, "a"], [5, ""], [5, "b"], [5, ""]]}}}},
+    {"name": "keep with positions from 1", "config": {"source": "df", "column": "codes", "delimiter": ".|", "empty": "keep", "position": "one", "position_column": "pos", "output_name": "out"}, "inputs": {"df": {"columns": {"codes": "string", "id": "int"}, "rows": [["a.|b|c.|d", 1], [null, 2], ["", 3], ["x.y", 4]]}}, "expect": {"tables": {"out": {"columns": ["codes", "id", "pos"], "rows": [["a", 1, 1], ["b|c", 1, 2], ["d", 1, 3], [null, 2, null], [null, 3, null], ["x.y", 4, 1]]}}}},
+    {"name": "positions from 0", "config": {"source": "df", "column": "s", "position": "zero"}, "inputs": {"df": {"columns": {"s": "string"}, "rows": [["p,q"], [null]]}}, "expect": {"tables": {"exploded_df": {"columns": ["s", "position"], "rows": [["p", 0], ["q", 1]]}}}},
+    {"name": "a position name that differs only in case is refused", "config": {"source": "df", "column": "s", "position": "one", "position_column": "ID"}, "inputs": {"df": {"columns": {"s": "string", "id": "int"}, "rows": [["a", 1]]}}, "expect": {"raises": "already"}},
+    {"name": "numbers are refused", "config": {"source": "df", "column": "n"}, "inputs": {"df": {"columns": {"n": "int"}, "rows": [[1]]}}, "expect": {"raises": "isn't text"}},
+    {"name": "an empty separator is refused", "config": {"source": "df", "column": "s", "delimiter": ""}, "inputs": {"df": {"columns": {"s": "string"}, "rows": [["ab"]]}}, "expect": {"raises": "Separator"}}
+  ]
+}

@@ -41,7 +41,9 @@ GENESIS = audit_chain.GENESIS
 # Calls that only read or watch. Everything else is recorded, so a new call is audited unless it
 # is added here on purpose. academy_run and learn_lab_run run a learner's code, but in a sandbox
 # whose writes are rolled back, so they change nothing a person would audit; pbi_embed_token is
-# left off because it issues a credential.
+# left off because it issues a credential. optimize_check_all writes nothing to any lakehouse; it
+# only refreshes this PC's own registry notes (schema version, access, last check). That local
+# bookkeeping is the only write allowed here: never list a call that writes elsewhere.
 READ_ONLY = frozenset("""
 commercial_status commercial_view_as commercial_compare commercial_matrix commercial_licence_check commercial_licence_order academy_certificates academy_certificate_request academy_certificate_check
 skins_list native_commands_list parity_matrix accounts_list access_platform_grants databricks_catalog databricks_catalog_item databricks_compute databricks_job_validate databricks_jobs_named access_cache access_find_person access_lakehouse access_review access_who_can_read agents_list all_schedules cached_schemas app_settings
@@ -76,7 +78,7 @@ usage_preview companion_status
 risk_check meta_risk_gate risk_settings meta_optimize_check
 model_bpa_status model_bpa_risk model_bpa_share_preview model_semantic_share_preview
 incidents_board incidents_for_me incident_sla_policy incidents_history incident_impact
-optimize_discover optimize_findings optimize_recommendations optimize_status optimization_assess optimization_share_preview excellence_assess
+optimize_discover optimize_findings optimize_recommendations optimize_status optimize_check_all optimize_upgrade_plan optimization_assess optimization_share_preview excellence_assess
 cp_status cp_discover cp_plan cp_adopt_preview cp_check cp_cost cp_inventory cp_upgrade_plan cp_export
 tenant_settings_history
 platform_notify_settings platform_notify_open

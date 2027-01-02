@@ -1,0 +1,17 @@
+/// One row per pay change.
+table 'Pay History'
+	column EmployeeKey
+		dataType: int64
+		isHidden
+		sourceColumn: EmployeeKey
+	/// Date the pay change took effect.
+	column EffectiveDate
+		dataType: dateTime
+		sourceColumn: EffectiveDate
+	/// Salary after the change.
+	column NewSalary
+		dataType: decimal
+		sourceColumn: NewSalary
+	partition 'Pay History' = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "PayHistory"]}[Data] in T

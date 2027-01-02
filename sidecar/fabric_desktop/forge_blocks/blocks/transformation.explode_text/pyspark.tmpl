@@ -1,0 +1,33 @@
+from pyspark.sql import functions as F
+
+existing = {{source|py_ident}}.columns
+column = {{column|py}}
+delimiter = {{delimiter|py}}
+if not delimiter:
+    raise ValueError("The separator can't be empty. Type the text that sits between values in Separator.")
+{% if position == "none" %}{% else %}position_column = {{position_column|py}}
+if not position_column:
+    raise ValueError("The position column needs a name. Type one in Position column name.")
+# Spark and DuckDB match column names without regard to case, so "ID" would replace "id".
+if position_column.lower() in {c.lower() for c in existing}:
+    raise ValueError(f"There's already a column named {position_column!r}, since names here ignore case. Pick another name for the position column.")
+{% endif %}kind = dict({{source|py_ident}}.dtypes)[column]
+if kind != "string":
+    raise TypeError(f"Column {column!r} is {kind}, which isn't text. Pick a text column, or convert it first.")
+
+text = F.col("`" + column.replace("`", "``") + "`")
+# Spark reads the separator as a pattern, so every character that isn't a letter or digit is escaped.
+pattern = "".join(ch if ch.isalnum() else "\\" + ch for ch in delimiter)
+has_text = text.isNotNull() & (text != "")
+{% if empty == "drop" %}rows = {{source|py_ident}}.filter(has_text)
+{% else %}rows = {{source|py_ident}}
+{% endif %}values = F.when(has_text, F.split(text, pattern, -1))
+{% if position == "none" %}# explode_outer gives one row with a missing value for a missing list.
+{{output_name|py_ident}} = rows.withColumn(column, F.explode_outer(values))
+{% else %}# Each value travels with its position, then the pair is unpacked in place.
+start = {% if position == "one" %}1{% else %}0{% endif %}
+pairs = F.transform(values, lambda value, i: F.struct(value.alias("value"), (i + start).cast("bigint").alias("position")))
+exploded = rows.withColumn(column, F.explode_outer(pairs))
+packed = F.col("`" + column.replace("`", "``") + "`")
+{{output_name|py_ident}} = exploded.withColumn(position_column, packed["position"]).withColumn(column, packed["value"])
+{% endif %}

@@ -31,7 +31,7 @@ import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Callable, Iterator
+from typing import Any, Callable, Iterable, Iterator
 
 from .. import redact, sqlitefile
 
@@ -255,10 +255,20 @@ class Outbox:
             db.execute("update outbox_state set dropped = dropped + 1, last_error = ?, last_error_at = ? "
                        "where lakehouse_id = ?", (reason, now, row["lakehouse_id"]))
 
-    def discard(self, lakehouse_id: str) -> int:
-        """Remove everything waiting for the lakehouse on this PC; the lakehouse itself is untouched."""
+    def item_ids(self, lakehouse_id: str) -> list[str]:
+        """The ids of what is waiting for the lakehouse, sorted, so a person's confirm can name them."""
+        with self._db() as db:
+            return sorted(r["id"] for r in db.execute("select id from outbox where lakehouse_id = ?", (lakehouse_id,)))
+
+    def discard(self, lakehouse_id: str, ids: Iterable[str] | None = None) -> int:
+        """Remove what is waiting for the lakehouse on this PC: everything, or only the items in ``ids``
+        (what the person was shown, so anything queued since stays). The lakehouse itself is untouched."""
         with self._tx() as db:
-            n = db.execute("delete from outbox where lakehouse_id = ?", (lakehouse_id,)).rowcount
+            if ids is None:
+                n = db.execute("delete from outbox where lakehouse_id = ?", (lakehouse_id,)).rowcount
+            else:
+                n = sum(db.execute("delete from outbox where lakehouse_id = ? and id = ?", (lakehouse_id, i)).rowcount
+                        for i in set(ids))
             if n:
                 self._state(db, lakehouse_id)
                 db.execute("update outbox_state set dropped = dropped + ? where lakehouse_id = ?", (n, lakehouse_id))

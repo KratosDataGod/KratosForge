@@ -1293,6 +1293,10 @@ def validate(project: Project, today: dt.date | None = None) -> list[str]:
                 keys_mod.source_entity(e)
             except ValueError as exc:
                 errors.append(str(exc))
+        if isinstance(s.get("source"), dict) and "mirrors" in s["source"]:
+            from .external_lineage import mirror_problems  # only entities that name a platform table pay for it
+
+            errors += [f"{e.name}: [source] {m}" for m in mirror_problems(s)]
         for section in ("hooks", "step"):
             part = s.get(section, {})
             reads = part.get("reads", []) if isinstance(part, dict) else []

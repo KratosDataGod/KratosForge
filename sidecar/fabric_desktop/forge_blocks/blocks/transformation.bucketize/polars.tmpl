@@ -1,0 +1,42 @@
+import polars as pl
+
+existing = {{source|py_ident}}.columns
+column = {{column|py}}
+new_column = {{new_column|py}}
+boundary_texts = [b.strip() for b in {{boundaries|py}}]
+labels = {{labels|py}}
+if not new_column:
+    raise ValueError("The new column needs a name. Type one in New column name.")
+# Spark and DuckDB match column names without regard to case.
+if new_column.lower() in {c.lower() for c in existing}:
+    raise ValueError(f"There's already a column named {new_column!r}, since names here ignore case. Pick another name for the new column.")
+boundaries = []
+for text in boundary_texts:
+    try:
+        number = float(text)
+    except ValueError:
+        number = None
+    if number is None or number != number or number in (float("inf"), float("-inf")):
+        raise ValueError(f"The boundary {text!r} isn't a number. Type each boundary as a plain number, such as 18 or 2.5.")
+    boundaries.append(number)
+for low, high in zip(boundary_texts, boundary_texts[1:]):
+    if float(low) >= float(high):
+        raise ValueError(f"Boundaries need to be in ascending order with no repeats, but {low} comes before {high}. Sort them from smallest to largest.")
+if labels is None:
+    labels = ([f"under {boundary_texts[0]}"]
+              + [f"{low} to under {high}" for low, high in zip(boundary_texts, boundary_texts[1:])]
+              + [f"{boundary_texts[-1]} and over"])
+elif len(labels) != len(boundaries) + 1:
+    raise ValueError(f"With {len(boundaries)} boundaries there must be {len(boundaries) + 1} labels, one for each range, but there are {len(labels)}. "
+                     "Add or remove labels, or leave Labels empty to use the default ones.")
+kind = {{source|py_ident}}.schema[column]
+if not kind.is_numeric():
+    raise TypeError(f"Column {column!r} is {kind}, which isn't a number. Pick a number column, or convert it first.")
+
+# A range includes its lower boundary, so the first boundary the value is below decides its label.
+number = pl.col(column).cast(pl.Float64)
+label = pl.when(number.is_null() | number.is_nan()).then(pl.lit(None, dtype=pl.String))
+for boundary, name in zip(boundaries, labels):
+    label = label.when(number < boundary).then(pl.lit(name))
+label = label.otherwise(pl.lit(labels[-1]))
+{{output_name|py_ident}} = {{source|py_ident}}.with_columns(label.alias(new_column))

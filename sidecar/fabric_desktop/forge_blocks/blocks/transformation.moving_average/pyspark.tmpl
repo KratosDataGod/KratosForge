@@ -1,0 +1,26 @@
+from pyspark.sql import Window, functions as F
+
+existing = {{source|py_ident}}.columns
+average_column = {{average_column|py}}
+if not average_column:
+    raise ValueError("The average column needs a name. Type one in Average column name.")
+# Spark and DuckDB match column names without regard to case.
+if average_column.lower() in {c.lower() for c in existing}:
+    raise ValueError(f"There's already a column named {average_column!r}, since names here ignore case. Pick another name for the average.")
+value_column = {{value_column|py}}
+kind = dict({{source|py_ident}}.dtypes)[value_column]
+if kind not in {"tinyint", "smallint", "int", "bigint", "float", "double"} and not kind.startswith("decimal"):
+    raise TypeError(f"Column {value_column!r} is {kind}, which isn't a number. Pick a number column, or convert it first.")
+
+
+def col(name):
+    """A column by its exact name, even with dots or spaces in it."""
+    return F.col("`" + name.replace("`", "``") + "`")
+
+
+order = col({{order_column|py}})
+# Rows with no order value sort last, so they never fall in another row's window, and get no average.
+window = (Window{% if partition_by %}.partitionBy(*[col(c) for c in {{partition_by|py}}]){% endif %}
+          .orderBy(order.asc_nulls_last(){% if tie_breaker %}, col({{tie_breaker|py}}).asc_nulls_last(){% endif %})
+          .rowsBetween(1 - {{window|num}}, Window.currentRow))
+{{output_name|py_ident}} = {{source|py_ident}}.withColumn(average_column, F.when(order.isNotNull(), F.avg(col(value_column).cast("double")).over(window)))

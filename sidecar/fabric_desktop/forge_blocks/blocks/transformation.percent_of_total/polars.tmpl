@@ -1,0 +1,19 @@
+import polars as pl
+
+existing = {{source|py_ident}}.columns
+share_column = {{share_column|py}}
+if not share_column:
+    raise ValueError("The share column needs a name. Type one in Share column name.")
+# Spark and DuckDB match column names without regard to case.
+if share_column.lower() in {c.lower() for c in existing}:
+    raise ValueError(f"There's already a column named {share_column!r}, since names here ignore case. Pick another name for the share.")
+value_column = {{value_column|py}}
+kind = {{source|py_ident}}.schema[value_column]
+if not kind.is_numeric():
+    raise TypeError(f"Column {value_column!r} is {kind}, which isn't a number. Pick a number column, or convert it first.")
+group_by = {{group_by|py}} or []
+value = pl.col(value_column).cast(pl.Float64)
+total = value.sum().over(group_by) if group_by else value.sum()
+# Polars adds up only missing values to 0, so a missing total and a zero total both give a missing share here.
+share = pl.when(total != 0).then(value / total{% if show_as == "percent" %} * 100{% endif %})
+{{output_name|py_ident}} = {{source|py_ident}}.with_columns(share.alias(share_column))

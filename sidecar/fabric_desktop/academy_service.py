@@ -47,7 +47,17 @@ class AcademyMixin:
         # Planned packs by name only, so the header's picker can list them as coming (they never open).
         planned = [{"id": pid, "title": str(registry.certification(pid).get("title") or pid)}
                    for pid in registry.pack_ids() if pid not in registry.learner_pack_ids()]
-        return {"packs": out, "planned": planned}
+        return {"packs": out, "planned": planned, "lessons": self._academy_lessons()}
+
+    def _academy_lessons(self) -> dict[str, dict[str, Any]]:
+        """Learn's live lessons and labs by id, for the Lessons column on Path and Read first on an exercise
+        (board 16, WR-762): title, kind, minutes and whether this PC has finished it (a module.complete row).
+        Drafts stay on Learn. Finishing one is practice; it never counts as evidence for an objective."""
+        done = {(r.get("ref") or {}).get("id") for r in progress.load(self._profile_path())["evidence"]  # type: ignore[attr-defined]
+                if r.get("type") == "module.complete"}
+        return {m["id"]: {"title": str(m.get("title") or ""), "kind": m.get("kind") or "module",
+                          "minutes": m.get("minutes"), "done": m["id"] in done}
+                for m in learn_content.modules(include_drafts=False)}
 
     def academy_exercise(self, pack_id: str, exercise_id: str) -> dict[str, Any]:
         """One exercise as the learner sees it: scenario, requirements, lesson, resources, how it's checked,
@@ -55,6 +65,7 @@ class AcademyMixin:
         (academy_explanation gives that, and notes it was opened)."""
         pid, eid = str(pack_id), str(exercise_id)
         ex = exercises.get(pid, eid)
+        les = self._academy_lessons()
         lesson = ""
         if ex.get("lesson"):
             lesson = exercises.file_text(pid, eid, ex["lesson"])
@@ -63,6 +74,7 @@ class AcademyMixin:
             lesson = learn_content.file_text(module["id"], module["lesson"])
         return {**_summary(ex), "objective_text": ex["objective_text"], "scenario": ex["scenario"],
                 "prerequisites": list(ex.get("prerequisites") or []), "expected": ex.get("expected") or {},
+                "read_first": [{"id": m, **les[m]} for m in ex.get("prerequisites") or [] if m in les],
                 "lesson": lesson, "remediation": list(ex.get("remediation") or []), "reset": ex["reset"],
                 "verification": exercises.label(ex), "hints": len(ex.get("hints") or []),
                 "checks": [c["kind"] for c in ex["validation"]],

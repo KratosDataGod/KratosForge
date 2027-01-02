@@ -1,0 +1,173 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "stem": "Harrow Supply's sales export repeats Category, Colour and Size on every sales row next to ProductKey. The analyst loaded it as one table. What does the star schema guidance recommend?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Keep the one table: a single wide table is always the fastest design"
+        },
+        {
+          "id": "b",
+          "text": "Shape it into a sales fact table that keeps ProductKey and a separate product dimension that holds Category, Colour and Size"
+        },
+        {
+          "id": "c",
+          "text": "Move ProductKey into a new table and keep the descriptive columns on the sales rows"
+        },
+        {
+          "id": "d",
+          "text": "Split the export into one table per colour"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A sales table that stores product details beyond the key is denormalized. When the source is an export, use Power Query to shape it into normalized fact and dimension tables: the fact keeps the key, the dimension holds the descriptive columns used for filtering and grouping.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/guidance/star-schema"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "stem": "Products sit in three tables: Product, Subcategory and Category. Report authors want a Category > Subcategory > Product drill-down. What's the usual best choice?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Keep all three tables, because snowflake designs are always smaller and faster"
+        },
+        {
+          "id": "b",
+          "text": "Combine them into one product dimension table, which allows a single hierarchy across the levels"
+        },
+        {
+          "id": "c",
+          "text": "Copy the category name onto every sales row"
+        },
+        {
+          "id": "d",
+          "text": "Load only the Category table and drop the others"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Generally the benefits of a single model table outweigh those of several for a snowflake dimension: fewer tables, shorter filter propagation chains, and a hierarchy can only use columns from one table. The cost is some redundant storage, which matters more for large dimensions.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/guidance/star-schema"
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "stem": "The analyst appended monthly sales targets (one row per product per month) into the daily sales fact table so 'everything is in one place'. Why is that a problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Targets must always be stored in a dimension table"
+        },
+        {
+          "id": "b",
+          "text": "Power BI can't load more than one month per table"
+        },
+        {
+          "id": "c",
+          "text": "A fact table should load data at one consistent grain; daily sales and monthly targets are different grains, so they belong in separate fact tables"
+        },
+        {
+          "id": "d",
+          "text": "Nothing is wrong as long as a Type column tells them apart"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The guidance says fact tables should always load data at a consistent grain and that a table shouldn't mix types. Monthly targets and daily sales are different grains, so they go in separate fact tables that share dimensions.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/guidance/star-schema"
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "stem": "A salesperson can be assigned to one or more sales regions. The analyst wants to add a Region column to the sales fact table by joining through the assignments. What does the guidance recommend instead?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A bridging table that holds salesperson key and region key, relating the Salesperson and Region dimensions"
+        },
+        {
+          "id": "b",
+          "text": "One column per region on the Salesperson table"
+        },
+        {
+          "id": "c",
+          "text": "Joining through the assignments anyway, since repeated sales rows sum correctly"
+        },
+        {
+          "id": "d",
+          "text": "Keeping only each salesperson's first region"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Flattening a many-to-many link repeats fact rows and inflates totals. The star schema guidance describes a factless fact table used as a bridging table between the two dimensions as the best practice for relating two dimensions many-to-many.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/guidance/star-schema"
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "stem": "A model tracks portfolios. Someone proposes storing each stock's current market price as a column on the Stock dimension and refreshing it during the day. What does the guidance suggest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Make Stock a Type 2 slowly changing dimension with a new row per price"
+        },
+        {
+          "id": "b",
+          "text": "Store it as a calculated column on the Stock dimension"
+        },
+        {
+          "id": "c",
+          "text": "Copy the price onto the Date dimension"
+        },
+        {
+          "id": "d",
+          "text": "Treat it as a rapidly changing attribute and store the price as a measure in a fact table"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Slowly changing dimensions suit values that change slowly and unplanned. When an attribute changes often, like the market price of a stock, the common design is to store its values in a fact table measure.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/guidance/star-schema"
+    },
+    {
+      "id": "q6",
+      "type": "multiple",
+      "stem": "Reports need to filter sales by order number and by order line number. Which two statements match the guidance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An order number alone needed for filtering can stay on the fact table as a degenerate dimension"
+        },
+        {
+          "id": "b",
+          "text": "With both order number and order line number needed for filtering, a degenerate dimension table is a good design"
+        },
+        {
+          "id": "c",
+          "text": "Order numbers must always be moved into their own one-column table"
+        },
+        {
+          "id": "d",
+          "text": "Order numbers should be copied onto the Customer dimension"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "A degenerate dimension is a fact attribute needed for filtering. A one-column table for order number alone adds storage and clutter, so it can stay on the fact table. When order number and order line number are both needed, a degenerate dimension table (related one-to-one) is a good design.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/guidance/star-schema"
+    }
+  ]
+}

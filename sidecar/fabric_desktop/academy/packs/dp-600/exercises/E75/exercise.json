@@ -1,0 +1,48 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "knowledge_only",
+  "adapter": "quiz",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "mode": "guided",
+  "engine_label": "Knowledge check: questions checked on this PC; nothing runs",
+  "prerequisites": [],
+  "id": "E75",
+  "title": "KQL: join and choose the right render",
+  "objectives": [
+    "2.3.3"
+  ],
+  "objective_text": "Combine event tables with KQL join, knowing the default innerunique flavour and when to use inner, leftouter or leftanti, and pick a render visualization that fits the result.",
+  "scenario": "Tidewater Pumps keeps a small Pumps table (one row per pump with its site) and a large Alarms table. The operations lead wants alarms with their site, pumps that never alarmed, and charts for the morning meeting. The first join drops alarms, and one chart comes out blank.",
+  "minutes": 15,
+  "verifies": [
+    "KNOWLEDGE ONLY: you can pick the join flavour, join condition and render visualization each request needs, with the reason and source page shown afterwards."
+  ],
+  "does_not_verify": [
+    "That you can run KQL or draw the charts: nothing runs here. An eventhouse or KQL database needs Fabric (Cloud required).",
+    "How a particular dashboard or user agent draws a visualization."
+  ],
+  "expected": {
+    "description": "All 6 questions answered correctly."
+  },
+  "validation": [
+    {
+      "kind": "quiz_score",
+      "pass": "All right.",
+      "fail": "Not all right yet: reread the lesson's notes and try again."
+    }
+  ],
+  "explanation": "Each question's answer, reason and source page are shown after a pass or on request.",
+  "remediation": [
+    "https://learn.microsoft.com/en-us/kusto/query/join-operator",
+    "https://learn.microsoft.com/en-us/kusto/query/join-innerunique",
+    "https://learn.microsoft.com/en-us/kusto/query/render-operator"
+  ],
+  "reset": "Reset clears your answers.",
+  "review_notes": [
+    "Every claim was re-read on its source page on Learn 2026-12-19 with the Microsoft Learn fetch tool: join operator, innerunique join, render operator."
+  ]
+}

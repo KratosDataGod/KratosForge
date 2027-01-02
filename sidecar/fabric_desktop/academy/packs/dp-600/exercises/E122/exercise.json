@@ -1,0 +1,134 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E122",
+  "title": "Predict the partitions a refresh policy creates",
+  "objectives": [
+    "3.2.5"
+  ],
+  "mode": "guided",
+  "minutes": 25,
+  "prerequisites": [],
+  "objective_text": "Read an incremental refresh policy and predict what it does to each row: dropped, kept in an archive partition, refreshed each run or read live from the DirectQuery partition, and how its partitions change over time.",
+  "scenario": "Northgate Water's meter-reads table gains 12,000 rows a day, and a full refresh now takes hours. The BI team has drafted an incremental refresh policy with a real-time partition. Before publishing, the lead wants the team to predict where a handful of rows will end up on 13 December 2026 at 04:00, how much each refresh reloads, and what would undo the partitions.",
+  "engine_label": "Simulation of service behaviour: a model of an incremental refresh policy's partitions, checked on this PC",
+  "verifies": [
+    "Your predictions match the incremental refresh documentation: the RangeStart and RangeEnd filter, year partitions for whole years with the current year split finer, rows outside the archive period removed, the refresh period reloaded each run, today's rows read live from the DirectQuery partition, and merging over time, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That any partition was created or refreshed: nothing connects to a service.",
+    "The exact quarter, month and day partitions of the current year, which the service decides and merges.",
+    "Detect data changes, which E123 covers."
+  ],
+  "expected": {
+    "description": "ge_lt; current year not one partition; 2022-06-01 removed, 2024-03-15 archived, 2026-12-10 refreshed, today 02:00 directquery_partition; 60,000 rows per run; every_query; merged_into_coarser; Pro no; republish replaces partitions and data."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "The filter puts every row in exactly one partition.",
+      "fail": "The filter would drop or double rows on a boundary.",
+      "rules": [
+        {
+          "path": "predictions.filter",
+          "equals": "ge_lt",
+          "why": "One side inclusive and the other exclusive (>= RangeStart and < RangeEnd) puts every row in exactly one partition."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "You placed each row where the policy puts it.",
+      "fail": "A row isn't where the policy puts it.",
+      "rules": [
+        {
+          "path": "predictions.row_2022_06_01",
+          "equals": "removed",
+          "why": "Rows older than the archive period are removed as partitions fall outside the policy."
+        },
+        {
+          "path": "predictions.row_2024_03_15",
+          "equals": "archived",
+          "why": "A row in the archive period that isn't in the refresh period sits in a historical partition that isn't refreshed."
+        },
+        {
+          "path": "predictions.row_2026_12_10",
+          "equals": "refreshed",
+          "why": "A day inside the five-day refresh period is reloaded by every refresh."
+        },
+        {
+          "path": "predictions.row_2026_12_13_02_00",
+          "equals": "directquery_partition",
+          "why": "Today isn't complete at 04:00, so with the real-time option its rows come from the DirectQuery partition after the refresh period."
+        },
+        {
+          "path": "predictions.current_year_is_one_partition",
+          "equals": false,
+          "why": "Whole years get year partitions; the current year is split into quarter, month or day partitions."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "You know what each refresh and each query costs.",
+      "fail": "The refresh volume or the real-time read isn't right.",
+      "rules": [
+        {
+          "path": "predictions.rows_refreshed_per_run",
+          "equals": 60000,
+          "why": "Five days at about 12,000 rows a day is about 60,000 rows per refresh, not the whole table."
+        },
+        {
+          "path": "predictions.realtime_rows_read_at",
+          "equals": "every_query",
+          "why": "The DirectQuery partition is queried with every model query, so its rows are always current."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "You know how partitions age and what would undo them.",
+      "fail": "An answer about merging, licences or republishing isn't right.",
+      "rules": [
+        {
+          "path": "predictions.older_partitions",
+          "equals": "merged_into_coarser",
+          "why": "Historical partitions become less granular as they're merged together."
+        },
+        {
+          "path": "predictions.real_time_option_works_in_pro_workspace",
+          "equals": false,
+          "why": "The real-time DirectQuery partition needs Premium, Premium Per User or Embedded; Pro supports incremental refresh without it."
+        },
+        {
+          "path": "predictions.republish_from_desktop",
+          "equals": "replaces_partitions_and_data",
+          "why": "Republishing from Desktop replaces the model, removing its partitions and loaded data; later schema changes on a capacity go through metadata-only deployment."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Write the archive period, the refresh period and today on a line. Where does each row's date fall?",
+    "Is today a complete day at 04:00? What does the real-time option add after the refresh period?",
+    "How many days does each refresh reload, and how many rows is that at 12,000 a day?"
+  ],
+  "explanation": "The policy filters the date column with >= RangeStart and < RangeEnd so each row lands in one partition. Archive data starting three years before the refresh date keeps year partitions for whole years and splits the current year finer; rows older than that are removed. Incrementally refresh data starting five days before the refresh date reloads only those days, about 60,000 rows, while older partitions aren't touched and become coarser as they're merged. With the real-time option, rows after the refresh period, today's incomplete day included, come from a DirectQuery partition queried with every model query; that needs Premium, Premium Per User or Embedded. Republishing from Desktop replaces the model and its partitions.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-overview",
+    "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-configure"
+  ],
+  "review_notes": [
+    "Facts from incremental-refresh-overview (read 2026-12-13, last updated 2025-09-24): archive period example of five years gives year partitions for whole years and the current year in quarter, month or day partitions; refresh period example of three days at 10,000 rows a day refreshes about 30,000 rows; historical partitions become less granular as they're merged and are removed when outside the policy; the real-time DirectQuery partition holds rows after the refresh period, is queried with every model query, needs Premium, PPU or Embedded; Only refresh complete days.",
+    "incremental-refresh-configure and overview (DP-600 bank 3.2.5, verified 2026-12-12): >= RangeStart and < RangeEnd; republishing from Desktop removes partitions and data.",
+    "The row on 2026-12-10 is inside the five complete days before 13 December whichever way the window is counted, so the prediction doesn't depend on the boundary day."
+  ]
+}

@@ -1,0 +1,195 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E111",
+  "version": 1,
+  "status": "draft",
+  "title": "Read a Performance Analyzer recording and pick the fix",
+  "objectives": [
+    "3.2.1"
+  ],
+  "objective_text": "Average three Performance Analyzer recordings of a report page per visual and step, find where each slow visual spends its time, and pick the fix that matches: tune the DAX, simplify the visual or cut the visuals on the page.",
+  "scenario": "Cindercone Coffee's Store performance page feels slow, and three people have three different fixes in mind. The analyst recorded the page three times with Performance Analyzer. Before anyone changes a measure, the BI lead wants the numbers averaged per visual and a fix for each slow one that matches where its time actually goes.",
+  "minutes": 25,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "python_lab",
+  "engine_label": "Python with Polars and DuckDB on this PC",
+  "lesson": "lesson.md",
+  "starter": "find_fixes.py",
+  "files": [
+    "perf_runs.csv"
+  ],
+  "prerequisites": [],
+  "verifies": [
+    "Your script ran on this PC, averaged the three recordings per visual and step, and wrote the right total, biggest step and fix for each of the eight visuals."
+  ],
+  "does_not_verify": [
+    "That you can record with Performance Analyzer in Power BI Desktop: perf_runs.csv is a simplified, seeded copy of three recordings, not the .json file Export saves.",
+    "That the fixes make the page faster: no report, model or DAX runs here."
+  ],
+  "datasets": [],
+  "expected": {
+    "file": "out/visual_times.parquet",
+    "rows": 8
+  },
+  "validation": [
+    {
+      "kind": "notebook_ran",
+      "pass": "Your script ran to the end.",
+      "fail": "Your script stopped with an error; read its output."
+    },
+    {
+      "kind": "data_quality",
+      "path": "out/visual_times.parquet",
+      "format": "parquet",
+      "rules": [
+        {
+          "rule": "row_count",
+          "equals": 8
+        },
+        {
+          "rule": "unique",
+          "column": "visual_id"
+        },
+        {
+          "rule": "not_null",
+          "columns": [
+            "visual_id",
+            "dax_query_ms",
+            "visual_display_ms",
+            "other_ms",
+            "total_ms",
+            "biggest",
+            "fix"
+          ]
+        },
+        {
+          "rule": "accepted",
+          "column": "fix",
+          "values": [
+            "tune_dax",
+            "simplify_visual",
+            "fewer_visuals",
+            "none"
+          ]
+        }
+      ],
+      "pass": "One row per visual, every field filled.",
+      "fail": "visual_times.parquet needs one row per visual with every field filled and a fix from the list."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/findings.json",
+      "rules": [
+        {
+          "path": "visuals.v1.total_ms",
+          "equals": 2850,
+          "why": "Average each step over the three runs before adding them up: one run is noisy and three summed overstate the time."
+        },
+        {
+          "path": "visuals.v2.total_ms",
+          "equals": 2130,
+          "why": "Average each step over the three runs before adding them up: one run is noisy and three summed overstate the time."
+        },
+        {
+          "path": "visuals.v3.total_ms",
+          "equals": 1542,
+          "why": "Average each step over the three runs before adding them up: one run is noisy and three summed overstate the time."
+        },
+        {
+          "path": "visuals.v6.total_ms",
+          "equals": 1170,
+          "why": "Average each step over the three runs before adding them up: one run is noisy and three summed overstate the time."
+        },
+        {
+          "path": "slowest",
+          "equals": "v1",
+          "why": "The slowest visual has the largest average total."
+        }
+      ],
+      "pass": "The averages and totals are right.",
+      "fail": "A visual's total isn't the average of the three runs."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/findings.json",
+      "rules": [
+        {
+          "path": "visuals.v1.biggest",
+          "equals": "dax_query",
+          "why": "Compare the three steps' averages for each visual."
+        },
+        {
+          "path": "visuals.v2.biggest",
+          "equals": "visual_display",
+          "why": "Compare the three steps' averages for each visual."
+        },
+        {
+          "path": "visuals.v4.biggest",
+          "equals": "other",
+          "why": "Compare the three steps' averages for each visual."
+        },
+        {
+          "path": "visuals.v7.biggest",
+          "equals": "visual_display",
+          "why": "Compare the three steps' averages for each visual."
+        }
+      ],
+      "pass": "You found where each visual's time goes.",
+      "fail": "A visual's biggest step isn't right."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/findings.json",
+      "rules": [
+        {
+          "path": "visuals.v1.fix",
+          "equals": "tune_dax",
+          "why": "Most of its time is the DAX query, so the measure or model is the place to look."
+        },
+        {
+          "path": "visuals.v2.fix",
+          "equals": "simplify_visual",
+          "why": "Most of its time is drawing the visual, so simplify it or show fewer data points."
+        },
+        {
+          "path": "visuals.v3.fix",
+          "equals": "fewer_visuals",
+          "why": "Its query and drawing are quick; it spends its time in Other, waiting for other visuals, so the page has too many."
+        },
+        {
+          "path": "visuals.v5.fix",
+          "equals": "fewer_visuals",
+          "why": "Waiting in Other again: fewer visuals on the page, not a faster measure."
+        },
+        {
+          "path": "visuals.v7.fix",
+          "equals": "simplify_visual",
+          "why": "Drawing dominates, so simplify the visual."
+        },
+        {
+          "path": "visuals.v8.fix",
+          "equals": "none",
+          "why": "Under the team's 1,000 ms threshold, so no change."
+        }
+      ],
+      "pass": "Each slow visual has the fix that matches its time.",
+      "fail": "A visual's fix doesn't match where its time goes."
+    }
+  ],
+  "hints": [
+    "Group by visual and step and take the mean of ms; then pivot the steps into columns.",
+    "Other is waiting time: query preparation, other visuals, background work. Which visuals are mostly waiting?",
+    "A fix applies only at or above SLOW_MS: check the slicer's total before giving it one."
+  ],
+  "explanation": "Performance Analyzer splits each visual's time into DAX query (sending the query until results return), Visual display (drawing it, including images and geocoding) and Other (query preparation, waiting for other visuals and background work). Averaging several recordings smooths out one-off noise. Sales by customer spends most of its time in its DAX query, so tune the measure or model; the map and treemap spend it drawing, so simplify them; the cards' queries take milliseconds but they wait over a second in Other, which means the page has too many visuals. The slicer is fast enough to leave alone.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/create-reports/desktop-performance-analyzer",
+    "https://learn.microsoft.com/power-bi/guidance/power-bi-optimization"
+  ],
+  "review_notes": [
+    "Step meanings from desktop-performance-analyzer (read 2026-12-13, last updated 2025-12-01): DAX query, Direct query, Visual display, Other (query preparation, waiting for other visuals, background work), Evaluated parameters; Export saves a .json file. power-bi-optimization: limit visuals to what's necessary.",
+    "Seeded data: in runs 1 and 3 each visual's largest step is the average plus and minus a fixed spread, so the averages are whole numbers and run 1 alone overstates them."
+  ],
+  "reset": "Reset removes the out folder and puts the starter script back."
+}

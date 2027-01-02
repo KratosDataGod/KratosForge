@@ -1,0 +1,60 @@
+{
+  "_about": "A model of a Direct Lake on SQL analytics endpoint semantic model on an F64 capacity. For each value of the DirectLakeBehavior property, record each query's path: direct_lake, directquery or error. Then answer the questions about Direct Lake on OneLake and about what a DirectQuery fallback returns. fallback_query_returns is latest_data or framed_version.",
+  "model": {
+    "name": "Inventory",
+    "flavour": "Direct Lake on SQL analytics endpoint",
+    "capacity": "F64"
+  },
+  "tables": {
+    "t1": {
+      "name": "stock_levels",
+      "is": "a Delta table in the lakehouse, well within the F64 guardrails"
+    },
+    "t2": {
+      "name": "vw_open_orders",
+      "is": "a SQL view (not materialized) on the SQL analytics endpoint"
+    },
+    "t3": {
+      "name": "suppliers",
+      "is": "a Delta table with row-level security defined at the SQL analytics endpoint"
+    },
+    "t4": {
+      "name": "staff_contacts",
+      "is": "a Delta table with dynamic data masking defined at the SQL analytics endpoint"
+    }
+  },
+  "queries": {
+    "q1": "reads only stock_levels",
+    "q2": "reads only vw_open_orders",
+    "q3": "reads only suppliers",
+    "q4": "reads only staff_contacts"
+  },
+  "predictions": {
+    "Automatic": {
+      "q1": "direct_lake",
+      "q2": "directquery",
+      "q3": "directquery",
+      "q4": "directquery"
+    },
+    "DirectLakeOnly": {
+      "q1": "direct_lake",
+      "q2": "directquery",
+      "q3": "directquery",
+      "q4": "directquery"
+    },
+    "DirectQueryOnly": {
+      "q1": "directquery",
+      "q2": "directquery",
+      "q3": "directquery",
+      "q4": "directquery"
+    }
+  },
+  "default_behavior": "Automatic",
+  "on_onelake": {
+    "directlakebehavior_applies": false,
+    "sql_view_can_be_a_table": false,
+    "sql_endpoint_rls_is_enforced": false,
+    "ever_falls_back": false
+  },
+  "fallback_query_returns": "latest_data"
+}

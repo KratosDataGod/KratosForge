@@ -1,0 +1,131 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E110",
+  "title": "Composite model over a shared semantic model: limits",
+  "objectives": [
+    "3.1.7"
+  ],
+  "mode": "guided",
+  "minutes": 25,
+  "prerequisites": [],
+  "objective_text": "Know what a composite model built on a shared semantic model needs and where it stops: the tenant setting, the permission, chain length, row-level security, relationships across source groups, calculation groups and sources that aren't supported.",
+  "scenario": "Fernhill Outdoor's regional analysts want their own reports on the certified Sales model, with sales targets from an Excel file added beside it. One team plans to build on the regional model, and an analyst wants a personal model on top of that. The BI lead wants every limit known before anyone starts.",
+  "engine_label": "Simulation of service behaviour: a model of composite models built on a shared semantic model, checked on this PC",
+  "verifies": [
+    "Your answers match the composite models documentation on the tenant setting, Build permission, the chain limit of three, where RLS applies, limited relationships across source groups, calculation groups on a remote model and My workspace sources, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That a composite model can be built or queried: nothing connects to a service and no DAX runs here.",
+    "Licence combinations for consumers, aggregations and storage modes of the analyst's own tables."
+  ],
+  "expected": {
+    "description": "Allow DirectQuery connection to Power BI semantic models; Build; regional and team supported, personal not; Sales RLS applies to Sales tables only; limited; calculation group not safe; My workspace not a source; data can move."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "The tenant setting and permission are right.",
+      "fail": "The tenant setting or the permission on the source model isn't right.",
+      "rules": [
+        {
+          "path": "tenant_setting",
+          "equals": "Allow DirectQuery connection to Power BI semantic models",
+          "why": "DirectQuery connections to Power BI semantic models are controlled by this admin setting; with it off, nobody can build these composite models."
+        },
+        {
+          "path": "permission_on_source",
+          "equals": "Build",
+          "why": "The author needs Build permission on the semantic models used as sources."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "You know where the chain stops.",
+      "fail": "The chain of models isn't right.",
+      "rules": [
+        {
+          "path": "chain.regional.supported",
+          "equals": true,
+          "why": "A composite model on one source model is a chain of two."
+        },
+        {
+          "path": "chain.team.supported",
+          "equals": true,
+          "why": "A composite model can be the source of another; this makes a chain of three, the maximum."
+        },
+        {
+          "path": "chain.personal.supported",
+          "equals": false,
+          "why": "The chain length is limited to three; a fourth model isn't supported."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "You know where row-level security applies and what the relationship is.",
+      "fail": "Where RLS applies, or the kind of relationship to the local table, isn't right.",
+      "rules": [
+        {
+          "path": "rls.sales_rules_apply_to_sales_tables",
+          "equals": true,
+          "why": "RLS rules apply on the source on which they're defined."
+        },
+        {
+          "path": "rls.sales_rules_apply_to_targets",
+          "equals": false,
+          "why": "RLS rules on a remote source don't apply to other sources in the model, so Targets needs its own rules."
+        },
+        {
+          "path": "relationship_kind",
+          "equals": "limited",
+          "why": "A relationship across source groups is always a limited relationship."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "You know the documented limits and the data movement risk.",
+      "fail": "A limit or the data movement risk isn't right.",
+      "rules": [
+        {
+          "path": "remote_calculation_group_is_safe",
+          "equals": false,
+          "why": "Calculation groups on remote sources can give undefined query results."
+        },
+        {
+          "path": "my_workspace_model_can_be_a_source",
+          "equals": false,
+          "why": "Semantic models stored in My workspace aren't supported as sources."
+        },
+        {
+          "path": "data_can_move_between_sources",
+          "equals": true,
+          "why": "A query can carry values from one source into the query sent to another, so data can move between sources."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "The tenant setting's name says what it allows: a DirectQuery connection to what?",
+    "Count the models in the chain, starting with Sales as one. What is the maximum length?",
+    "RLS lives with the model that defines it. And what kind of relationship joins two source groups?"
+  ],
+  "explanation": "Composite models on a shared semantic model use DirectQuery for Power BI semantic models: the admin setting Allow DirectQuery connection to Power BI semantic models has to be on, and the author needs Build on the source. Chains are limited to three models, so Sales, regional and team work but a personal model on top doesn't. RLS rules apply on the source where they're defined and not to other sources, so the imported Targets table isn't secured by Sales's rules. The relationship from Targets to a Sales table crosses source groups, so it's limited. Calculation groups on a remote model can give undefined results, My workspace models can't be sources, and a query can move values between sources.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/transform-model/desktop-composite-models",
+    "https://learn.microsoft.com/power-bi/transform-model/desktop-storage-mode"
+  ],
+  "review_notes": [
+    "Facts from desktop-composite-models (read 2026-12-13, last updated 2025-12-01): Build permissions on the source semantic models; admin setting 'Allow DirectQuery connection to Power BI semantic models' (on by default); chain length maximum three; 'RLS rules apply on the source on which they're defined, but don't apply to any other semantic models in the model'; relationships across source groups are always limited; calculation groups on remote sources can give undefined query results; semantic models in My workspace aren't supported; data can move between sources (security warning)."
+  ]
+}

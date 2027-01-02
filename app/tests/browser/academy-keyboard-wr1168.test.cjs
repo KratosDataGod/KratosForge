@@ -158,6 +158,15 @@ test("Assessments: each new view puts focus on its heading; Show filters and Nex
   await page().locator(".assess-cards").waitFor();
   await press(page().locator(".assess-card .tool.primary", { hasText: "Start practice exam" }));
   await page().locator(".assess-qpanel").waitFor();
+  // The exam's questions are drawn at random, and a digit only answers a choice question: move on with N (a
+  // shortcut too) to the first one, so an ordering or matching question first doesn't leave "2" answering nothing.
+  const choice = () => page().evaluate(() => ["single", "multiple"].includes(assess.view.items[assess.cur].type));
+  for (let i = 0; !(await choice()); i++) {
+    assert.ok(i < 50, "no choice question in the practice exam");
+    const at = await page().evaluate(() => assess.cur);
+    await press(page().locator(".assess-stem"), "n");
+    await page().waitForFunction((n) => assess.cur === n + 1, at);
+  }
   await press(page().locator(".assess-stem"), "2");
   await page().waitForFunction(() => assess.view.items[assess.cur].answer);
   await press(page().locator(".assess .tool", { hasText: "Review and finish" }).first());

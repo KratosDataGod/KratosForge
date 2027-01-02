@@ -1,0 +1,375 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "operations.execution_log",
+  "version": "1.0.0",
+  "name": "Log a step's execution",
+  "description": "Adds one row per pipeline step to a run log: the step's name, when it started and ended, rows in and out, and its status. The log is kept as a list across cells and as a DataFrame you can show or save.",
+  "category": "operations",
+  "tags": [
+    "execution log",
+    "run log",
+    "logging",
+    "lineage",
+    "observability",
+    "row counts",
+    "operations"
+  ],
+  "purpose": "When a run goes wrong the first questions are which step, when, and how many rows it saw. A small structured log answers them without reading through cell output.",
+  "learning_objectives": [
+    "Record each step's start, end, rows and status.",
+    "Keep a run log that grows across notebook cells.",
+    "Use rows in and out to spot a step that lost data."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The step's input, counted as rows in (optional)."
+    },
+    {
+      "name": "result",
+      "kind": "dataframe",
+      "description": "The step's output, counted as rows out (optional)."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "entry_name",
+      "kind": "dict",
+      "description": "This step's row: step, status, started, ended, seconds, rows_in, rows_out."
+    },
+    {
+      "name": "log_name",
+      "kind": "value",
+      "description": "The list of every row so far."
+    },
+    {
+      "name": "frame_name",
+      "kind": "dataframe",
+      "description": "The log as a DataFrame."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "step_name",
+      "label": "Step name",
+      "type": "text",
+      "default": "load",
+      "help": "The step this row is about."
+    },
+    {
+      "name": "status",
+      "label": "Status",
+      "type": "option",
+      "options": [
+        "succeeded",
+        "failed",
+        "skipped"
+      ],
+      "default": "succeeded",
+      "help": "How the step ended."
+    },
+    {
+      "name": "source",
+      "label": "Input data (optional)",
+      "type": "variable",
+      "required": false,
+      "help": "A DataFrame variable to count as rows in."
+    },
+    {
+      "name": "result",
+      "label": "Output data (optional)",
+      "type": "variable",
+      "required": false,
+      "help": "A DataFrame variable to count as rows out."
+    },
+    {
+      "name": "started",
+      "label": "Started at",
+      "type": "text",
+      "required": false,
+      "help": "When the step started, like 2026-12-01T06:00:00. Leave blank when you don't track it."
+    },
+    {
+      "name": "ended",
+      "label": "Ended at",
+      "type": "text",
+      "required": false,
+      "help": "When the step ended. Leave blank for now (UTC)."
+    },
+    {
+      "name": "entry_name",
+      "label": "Row variable",
+      "type": "variable",
+      "default": "log_entry",
+      "help": "Name for this step's row."
+    },
+    {
+      "name": "log_name",
+      "label": "Log variable",
+      "type": "variable",
+      "default": "run_log",
+      "help": "Name for the list of rows, shared by every log cell in the run."
+    },
+    {
+      "name": "frame_name",
+      "label": "Log DataFrame variable",
+      "type": "variable",
+      "default": "run_log_df",
+      "help": "Name for the log as a DataFrame."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "step_name": "load orders",
+      "source": "orders_raw",
+      "result": "orders_clean"
+    }
+  },
+  "expected_results": "run_log_df has one row per logged step with its times, row counts and status.",
+  "error_handling": "Raises ValueError when started or ended isn't a date and time, or when the step ended before it started.",
+  "limitations": [
+    "Kept in memory for this session only; save run_log_df to a table to keep it.",
+    "Times with a time zone are converted to UTC; times without one are taken as written.",
+    "Counting rows runs the data's plan on Spark and DuckDB; log after the step's write to avoid computing it twice."
+  ],
+  "performance": "One count per DataFrame given. The log DataFrame is rebuilt from the list, so keep it to a run's steps.",
+  "security": "Holds step names, times and counts only, never data values. Nothing is written to disk.",
+  "owner": "Data Engineering agent (pipeline operations) with the Platform agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "ops-execution-log"
+  ],
+  "tests": [
+    {
+      "name": "first step starts the log with counts and seconds",
+      "config": {
+        "step_name": "load",
+        "source": "raw",
+        "result": "clean",
+        "started": "2026-12-01T06:00:00",
+        "ended": "2026-12-01T06:02:30"
+      },
+      "inputs": {
+        "raw": {
+          "columns": {
+            "id": "int"
+          },
+          "rows": [
+            [
+              1
+            ],
+            [
+              2
+            ],
+            [
+              3
+            ]
+          ]
+        },
+        "clean": {
+          "columns": {
+            "id": "int"
+          },
+          "rows": [
+            [
+              1
+            ],
+            [
+              2
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "run_log_df": {
+            "columns": [
+              "step",
+              "status",
+              "started",
+              "ended",
+              "seconds",
+              "rows_in",
+              "rows_out"
+            ],
+            "rows": [
+              [
+                "load",
+                "succeeded",
+                "2026-12-01 06:00:00",
+                "2026-12-01 06:02:30",
+                150.0,
+                3,
+                2
+              ]
+            ]
+          }
+        },
+        "values": {
+          "log_entry": {
+            "step": "load",
+            "seconds": 150.0,
+            "rows_in": 3,
+            "rows_out": 2
+          }
+        }
+      }
+    },
+    {
+      "name": "a later step adds a row; a time zone becomes UTC",
+      "config": {
+        "step_name": "publish",
+        "status": "failed",
+        "result": "clean",
+        "started": "2026-12-01T08:00:00+02:00",
+        "ended": "2026-12-01T06:00:10Z"
+      },
+      "inputs": {
+        "clean": {
+          "columns": {
+            "id": "int"
+          },
+          "rows": [
+            [
+              1
+            ],
+            [
+              2
+            ]
+          ]
+        }
+      },
+      "scalars": {
+        "run_log": {
+          "type": "dict",
+          "value": [
+            {
+              "step": "extract",
+              "status": "succeeded",
+              "started": null,
+              "ended": null,
+              "seconds": null,
+              "rows_in": null,
+              "rows_out": 3
+            }
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "run_log_df": {
+            "columns": [
+              "step",
+              "status",
+              "started",
+              "ended",
+              "seconds",
+              "rows_in",
+              "rows_out"
+            ],
+            "rows": [
+              [
+                "extract",
+                "succeeded",
+                null,
+                null,
+                null,
+                null,
+                3
+              ],
+              [
+                "publish",
+                "failed",
+                "2026-12-01 06:00:00",
+                "2026-12-01 06:00:10",
+                10.0,
+                null,
+                2
+              ]
+            ]
+          }
+        },
+        "values": {
+          "log_entry": {
+            "step": "publish",
+            "status": "failed",
+            "seconds": 10.0,
+            "rows_in": null,
+            "rows_out": 2
+          }
+        }
+      }
+    },
+    {
+      "name": "without times or data only the step and status are kept",
+      "config": {
+        "step_name": "notify",
+        "status": "skipped"
+      },
+      "expect": {
+        "values": {
+          "log_entry": {
+            "step": "notify",
+            "status": "skipped",
+            "started": null,
+            "seconds": null,
+            "rows_in": null,
+            "rows_out": null
+          }
+        }
+      }
+    },
+    {
+      "name": "refuses an end before the start",
+      "config": {
+        "step_name": "load",
+        "started": "2026-12-01T06:00:00",
+        "ended": "2026-12-01T05:00:00"
+      },
+      "expect": {
+        "raises": "Execution log: 'load' ended (2026-12-01 05:00:00) before it started (2026-12-01 06:00:00)."
+      }
+    },
+    {
+      "name": "refuses a time that isn't a date",
+      "config": {
+        "step_name": "load",
+        "started": "this morning"
+      },
+      "expect": {
+        "raises": "started 'this morning' isn't a date and time"
+      }
+    }
+  ]
+}

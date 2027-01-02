@@ -5111,3 +5111,10 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .deploy-diff .add { color: var(--ok-ink, var(--ok)); }
 .deploy-diff .del { color: var(--danger); }
 .deploy-later { margin: 0; }
+
+
+/* OPT-007: Settings > Optimize lakehouses, Check all and each lakehouse's check */
+.opt-lakehouses-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.opt-check { margin-top: 4px; }
+.opt-check .pill-s { margin-right: 6px; }
+.opt-upgrade ul { margin: 4px 0 8px 18px; padding: 0; }

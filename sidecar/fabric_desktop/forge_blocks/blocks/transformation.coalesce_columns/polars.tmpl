@@ -1,0 +1,94 @@
+import polars as pl
+
+existing = {{source|py_ident}}.columns
+columns = {{columns|py}}
+default = {{default|py}}
+{% if overwrite_first %}target = columns[0]
+{% else %}target = {{new_column|py}}
+if not target:
+    raise ValueError("The new column needs a name. Type one in New column name.")
+# Spark and DuckDB match column names without regard to case, so "A" would replace "a".
+if target.lower() in {c.lower() for c in existing}:
+    raise ValueError(f"There's already a column named {target!r}, since names here ignore case. Pick another name, or fill in the first column instead.")
+{% endif %}EXAMPLES = {"text": "unknown", "whole": "0", "number": "0.0", "bool": "false", "date": "2024-01-31", "timestamp": "2024-01-31 08:00:00"}
+kinds = dict({{source|py_ident}}.schema)
+
+
+def family(kind):
+    if kind == pl.String:
+        return "text"
+    if kind.is_integer():
+        return "whole"
+    if kind.is_numeric():
+        return "number"
+    if kind == pl.Boolean:
+        return "bool"
+    if kind == pl.Date:
+        return "date"
+    if isinstance(kind, pl.Datetime) and kind.time_zone is None:
+        return "timestamp"
+    return None
+
+
+groups = {}
+for name in columns:
+    group = family(kinds[name])
+    if group is None:
+        raise TypeError(f"Column {name!r} is {kinds[name]}, which this block can't combine. Convert it to text, a number, a date or a timestamp first.")
+    groups[name] = group
+found = set(groups.values())
+if len(found) > 1 and found != {"whole", "number"}:
+    first = columns[0]
+    other = next(c for c in columns if groups[c] != groups[first])
+    raise TypeError(f"Column {first!r} is {kinds[first]} and column {other!r} is {kinds[other]}, so they can't share one column. Convert them to the same type first.")
+group = "number" if "number" in found else found.pop()
+
+def calendar_text(text, with_time):
+    """A date as YYYY-MM-DD, or a timestamp as YYYY-MM-DD HH:MM:SS, checked against the calendar."""
+    text = text.strip().replace("T", " ", 1)
+    shape = "0000-00-00 00:00:00" if with_time else "0000-00-00"
+    if len(text) != len(shape) or any(s.isdigit() != t.isdigit() or (not s.isdigit() and s != t) for s, t in zip(shape, text)):
+        raise ValueError(text)
+    year, month, day = int(text[0:4]), int(text[5:7]), int(text[8:10])
+    leap = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+    days = [31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    if not (1 <= year and 1 <= month <= 12 and 1 <= day <= days[month - 1]):
+        raise ValueError(text)
+    if with_time and not (int(text[11:13]) < 24 and int(text[14:16]) < 60 and int(text[17:19]) < 60):
+        raise ValueError(text)
+    return text
+
+
+# The default is read the same way on every engine, then written in the combined type.
+# Dates and timestamps stay as checked text, and each engine converts that text itself.
+fill = None
+if default is not None:
+    try:
+        if group == "text":
+            fill = default
+        elif group == "whole":
+            fill = int(default.strip())
+        elif group == "number":
+            fill = float(default)
+            if not abs(fill) < float("inf"):
+                raise ValueError(default)
+        elif group == "bool":
+            if default.strip().lower() not in ("true", "false"):
+                raise ValueError(default)
+            fill = default.strip().lower() == "true"
+        else:
+            fill = calendar_text(default, group == "timestamp")
+    except ValueError:
+        raise ValueError(f"The default {default!r} doesn't fit columns of type {group}. Type a value like {EXAMPLES[group]}, or leave the default empty.") from None
+
+# Columns of one exact type are kept as they are. Mixed whole numbers become Int64, mixed numbers Float64.
+same = len({kinds[c] for c in columns}) == 1
+dtype = kinds[columns[0]] if same else {"whole": pl.Int64, "number": pl.Float64}.get(group, kinds[columns[0]])
+parts = [pl.col(c).cast(dtype) for c in columns]
+if fill is not None and group == "date":
+    parts.append(pl.lit(fill).str.to_date("%Y-%m-%d").cast(dtype))
+elif fill is not None and group == "timestamp":
+    parts.append(pl.lit(fill).str.to_datetime("%Y-%m-%d %H:%M:%S", time_unit="us").cast(dtype))
+elif fill is not None:
+    parts.append(pl.lit(fill, dtype=dtype))
+{{output_name|py_ident}} = {{source|py_ident}}.with_columns(pl.coalesce(parts).alias(target))

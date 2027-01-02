@@ -1,0 +1,125 @@
+import duckdb
+
+picked = [("text", {{text_columns|py}}), ("integer", {{integer_columns|py}}), ("decimal", {{decimal_columns|py}}),
+          ("boolean", {{boolean_columns|py}}), ("date", {{date_columns|py}}), ("timestamp", {{timestamp_columns|py}})]
+targets, seen = {}, set()
+for target, names in picked:
+    for name in names or []:
+        # Spark and DuckDB match column names without regard to case.
+        if name.lower() in seen:
+            raise ValueError(f"Column {name!r} is picked for more than one type. Pick one type for each column.")
+        seen.add(name.lower())
+        targets[name] = target
+if not targets:
+    raise ValueError("No columns are picked yet. Pick at least one column under the type it should become.")
+
+# Each type is made only from these types, so every engine gives the same result.
+ALLOWED = {
+    "text": ["text", "integer", "boolean", "date", "timestamp"],
+    "integer": ["text", "integer", "decimal", "boolean"],
+    "decimal": ["text", "integer", "decimal", "boolean"],
+    "boolean": ["text", "integer", "boolean"],
+    "date": ["text", "date", "timestamp"],
+    "timestamp": ["text", "date", "timestamp"],
+}
+# One rule for text on every engine: trim spaces, tabs and line breaks, then accept only these shapes.
+INTEGER = r"^[+-]?[0-9]{1,18}$"
+DECIMAL = r"^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)$"
+DATE = r"^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}$"
+TIMESTAMP = r"^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}[ T]([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$"
+TRUE, FALSE = ["true", "yes", "1"], ["false", "no", "0"]
+
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+INTEGERS = {"TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT", "USMALLINT", "UINTEGER", "UBIGINT"}
+column_types = {name: str(kind) for name, kind in zip(source.columns, source.types)}
+kinds = {}
+for name in targets:
+    dtype = column_types[name]
+    if dtype == "VARCHAR":
+        kinds[name] = "text"
+    elif dtype in INTEGERS:
+        kinds[name] = "integer"
+    elif dtype in ("FLOAT", "DOUBLE") or dtype.startswith("DECIMAL"):
+        kinds[name] = "decimal"
+    elif dtype == "BOOLEAN":
+        kinds[name] = "boolean"
+    elif dtype == "DATE":
+        kinds[name] = "date"
+    elif dtype in ("TIMESTAMP", "TIMESTAMP_S", "TIMESTAMP_MS", "TIMESTAMP_NS"):
+        kinds[name] = "timestamp"
+    else:
+        kinds[name] = dtype
+for name, target in targets.items():
+    if kinds[name] not in ALLOWED[target]:
+        raise TypeError(f"Column {name!r} is {kinds[name]}, which can't become {target} here. "
+                        f"Only {', '.join(ALLOWED[target])} columns can, so pick another type for it or leave it out.")
+
+
+def quoted(name):
+    """A column name as a quoted SQL identifier."""
+    return '"' + name.replace('"', '""') + '"'
+
+
+def trimmed(name):
+    return "trim(" + quoted(name) + ", ' ' || chr(9) || chr(10) || chr(13))"
+
+
+def matches(text, pattern):
+    # The patterns are the fixed constants above, with no quotes in them.
+    return "regexp_matches(" + text + ", '" + pattern + "')"
+
+
+def converted(name, kind, target):
+    value = quoted(name)
+    if kind == "text" and target != "text":
+        text = trimmed(name)
+        if target == "integer":
+            return "CASE WHEN " + matches(text, INTEGER) + " THEN CAST(ltrim(" + text + ", '+') AS BIGINT) END"
+        if target == "decimal":
+            return "CASE WHEN " + matches(text, DECIMAL) + " THEN CAST(" + text + " AS DOUBLE) END"
+        if target == "boolean":
+            return ("CASE WHEN lower(" + text + ") IN ('true', 'yes', '1') THEN true "
+                    "WHEN lower(" + text + ") IN ('false', 'no', '0') THEN false END")
+        if target == "date":
+            return "CASE WHEN " + matches(text, DATE) + " THEN CAST(try_strptime(" + text + ", '%Y-%m-%d') AS DATE) END"
+        return ("CASE WHEN " + matches(text, TIMESTAMP) + " THEN CAST(try_strptime(replace(" + text + ", 'T', ' '), '%Y-%m-%d %H:%M:%S') AS TIMESTAMP) END")
+    if target == "text":
+        return "strftime(" + value + ", '%Y-%m-%d %H:%M:%S')" if kind == "timestamp" else "CAST(" + value + " AS VARCHAR)"
+    if target == "integer" and kind == "decimal":
+        number = "CAST(" + value + " AS DOUBLE)"
+        return ("CASE WHEN isfinite(" + number + ") AND abs(" + number + ") < 1e18 AND " + number + " % 1 = 0 "
+                "THEN CAST(" + number + " AS BIGINT) END")
+    if target == "integer":
+        return "CAST(" + value + " AS BIGINT)"
+    if target == "decimal":
+        return "CAST(" + value + " AS DOUBLE)"
+    if target == "boolean" and kind == "integer":
+        return "CASE WHEN " + value + " = 1 THEN true WHEN " + value + " = 0 THEN false END"
+    if target == "date":
+        return "CAST(" + value + " AS DATE)"
+    if target == "timestamp":
+        return "CAST(" + value + " AS TIMESTAMP)"
+    return value
+
+
+invalid, examples = {}, {}
+for name, target in targets.items():
+    kind = kinds[name]
+    shown = trimmed(name) if kind == "text" else quoted(name)
+    failed = quoted(name) + " IS NOT NULL AND (" + converted(name, kind, target) + ") IS NULL"
+    if kind == "text":
+        failed += " AND " + shown + " <> ''"
+    count, values = duckdb.sql("SELECT count(*), list(DISTINCT " + shown + ") FROM source WHERE " + failed).fetchall()[0]
+    invalid[name] = count
+    examples[name] = sorted({str(v) for v in values or []})[:5]
+rows = duckdb.sql("SELECT count(*) FROM source").fetchall()[0][0]
+{{metrics_name|py_ident}} = {"rows": rows, "types": targets, "invalid": invalid, "examples": examples}
+print({{metrics_name|py_ident}})
+{% if on_invalid == "error" %}bad = [name for name in targets if invalid[name]]
+if bad:
+    name = bad[0]
+    raise ValueError(f"{invalid[name]} of the values in column {name!r} can't become {targets[name]}, such as {examples[name][0]!r}. "
+                     "Fix them at the source, or set Values that don't convert to missing to turn them into missing values and count them.")
+{% endif %}
+changes = ", ".join(converted(name, kinds[name], target) + " AS " + quoted(name) for name, target in targets.items())
+{{output_name|py_ident}} = duckdb.sql("SELECT * REPLACE (" + changes + ") FROM source")

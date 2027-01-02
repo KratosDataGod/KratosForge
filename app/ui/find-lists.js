@@ -1,10 +1,11 @@
 // Find (Ctrl+K) on every platform (Preview, PB-149, from approved mockup board 6 of "Databricks and Snowflake
 // screens"): the command bar also finds tables and items in the lists this PC has already read, labelled by
 // platform. The lists are the ones the browsers read: the OneLake catalog (Workspaces > OneLake), Unity Catalog
-// (Workspaces > Databricks > Catalog) and Snowflake (Workspaces > Snowflake, and the tasks in Monitor >
-// Snowflake > Tasks, from SHOW TASKS). Typing sends nothing: the bar
+// (Workspaces > Databricks > Catalog, and the jobs and Lakeflow pipelines in Monitor > Databricks, from the
+// runs it lists) and Snowflake (Workspaces > Snowflake, and the tasks in Monitor > Snowflake > Tasks, from
+// SHOW TASKS). Typing sends nothing: the bar
 // searches what is already here. The lists are kept for this session only, in memory, never written to disk.
-// "Read lists again" sends the same reads the browsers sent (GETs on Unity Catalog, SHOW in Snowflake), so
+// "Read lists again" sends the same reads the browsers sent (GETs on Databricks, SHOW in Snowflake), so
 // no cluster or warehouse starts. A list belongs to the connection, and to who that
 // connection signs in as: Settings pointing a connection at another workspace, account or role drops what it
 // read, as the browsers do (ucWho, sfWho). The OneLake catalog's lists go with the Fabric account
@@ -15,10 +16,11 @@ const FIND_PER_GROUP = 6;      // hits per platform when every platform is shown
 const FIND_ONE_PLATFORM = 50;  // hits when one platform is picked
 const FIND_LISTS_KEPT = 300;   // lists kept; the oldest read goes first
 const FIND_REREAD = 40;        // lists "Read lists again" reads, the most recent first
+const FIND_DBX_RUNS_GROUP = "Databricks: Jobs and pipelines";  // below Unity Catalog's hits
 
 const FIND_PLATFORMS = {
   fabric: { label: "Fabric", group: "Fabric: OneLake catalog", place: "OneLake" },
-  databricks: { label: "Databricks", group: "Databricks: Unity Catalog", place: "Unity Catalog" },
+  databricks: { label: "Databricks", group: "Databricks: Unity Catalog", place: "Databricks" },
   snowflake: { label: "Snowflake", group: "Snowflake", place: "Snowflake" },
 };
 
@@ -91,21 +93,29 @@ function findHits(platform, text, max) {
   } else {
     for (const l of findCurrentLists(platform)) {
       for (const t of l.items) {
-        const parts = platform === "databricks" ? [l.params.catalog, l.params.schema, t.name]
+        const runs = platform === "databricks" && l.params.kind === "runs";
+        const parts = runs ? [t.name] : platform === "databricks" ? [l.params.catalog, l.params.schema, t.name]
           : [t.database || l.params.database, t.schema || l.params.schema, t.name];
         const full = parts.join(".");
-        const row = platform === "databricks" ? findDatabricksRow(l, t, parts) : findSnowflakeRow(l, t, parts);
+        const row = runs ? findDatabricksRunRow(l, t) : platform === "databricks" ? findDatabricksRow(l, t, parts) : findSnowflakeRow(l, t, parts);
         add(findScore(q, t.name, full), { label: full, ...row });
       }
     }
   }
-  hits.sort((a, b) => b.score - a.score || a.row.label.localeCompare(b.row.label));
-  // A name read twice (two pages of one list, or a view listed with the tables) shows once.
+  // Rows with a group of their own (Databricks jobs and pipelines) come after the platform's tables. The sort is
+  // stable, so a job's runs stay newest first and Enter opens the newest.
+  hits.sort((a, b) => !!a.row.group - !!b.row.group || b.score - a.score || a.row.label.localeCompare(b.row.label));
+  // A name read twice (two pages of one list, a view listed with the tables, or a job's many runs) shows once.
   const seen = new Set();
+  const per = {};
   return hits.map((x) => x.row).filter((r) => {
     const k = `${r.label}\u0000${r.detail}`;
-    return !seen.has(k) && seen.add(k);
-  }).slice(0, max).map((r) => ({ ...r, group: FIND_PLATFORMS[platform].group, scope: platform, platform }));
+    if (seen.has(k)) return false;
+    seen.add(k);
+    const g = r.group || "";
+    per[g] = (per[g] || 0) + 1;
+    return per[g] <= max;
+  }).map((r) => ({ ...r, group: r.group || FIND_PLATFORMS[platform].group, scope: platform, platform }));
 }
 
 function findDatabricksRow(l, t, parts) {
@@ -117,6 +127,13 @@ function findDatabricksRow(l, t, parts) {
   return { detail: `${type} · ${l.conn.name}`, icon: volume ? "folder" : "table",
     run: () => findRevealDatabricks(l.conn.key, { catalog: parts[0], schema: parts[1], name: t.name, volume, kind: t.kind }),
     alt: ref && sqlPlatformsOn() ? { label: "Open in SQL editor", run: () => sqlPlatformOpenTable(ref, parts) } : null };
+}
+
+// A job or Lakeflow pipeline from the runs Monitor > Databricks listed: one row per name, opening its newest run.
+function findDatabricksRunRow(l, t) {
+  const pipeline = t.kind === "pipeline";
+  return { detail: `${pipeline ? "Lakeflow pipeline" : "Job"} · ${l.conn.name}`, icon: "flow", group: FIND_DBX_RUNS_GROUP,
+    run: () => findRevealDatabricksRun(l.conn.key, { name: t.name, kind: pipeline ? "pipeline" : "job" }, l.params) };
 }
 
 function findSnowflakeRow(l, t, parts) {
@@ -157,11 +174,15 @@ async function findReadAgain(done) {
   try {
     for (const l of lists) {
       const tasks = l.platform === "snowflake" && l.params.kind === "tasks";
-      const method = l.platform === "databricks" ? "databricks_catalog" : tasks ? "snowflake_tasks" : "snowflake_objects";
-      const params = tasks ? {} : { ...l.params, ...(l.platform === "snowflake" ? { after: "" } : {}) };
+      const runs = l.platform === "databricks" && l.params.kind === "runs";
+      const method = runs ? "databricks_runs" : l.platform === "databricks" ? "databricks_catalog" : tasks ? "snowflake_tasks" : "snowflake_objects";
+      const params = tasks ? {} : runs ? { days: l.params.days, mine: l.params.mine }
+        : { ...l.params, ...(l.platform === "snowflake" ? { after: "" } : {}) };
       const out = await rpc(method, { connection: l.conn.key, ...params }).catch(() => ({ ok: false }));
-      if (!out?.ok) { failed++; continue; }
-      let items = l.platform === "databricks" ? out.value : out.items;
+      // The runs read has no ok: it says it wasn't signed in, or gives an error with no rows.
+      const read = runs ? Array.isArray(out?.rows) && out.signed_in !== false && !(out.error && !out.rows.length) : out?.ok;
+      if (!read) { failed++; continue; }
+      let items = runs ? out.rows : l.platform === "databricks" ? out.value : out.items;
       // A Snowflake list read page by page comes back as its first page: the later pages read before are kept.
       if (l.platform === "snowflake" && out.next) {
         const fresh = new Set((items || []).map((t) => t.name));
@@ -189,6 +210,14 @@ function findRevealDatabricks(key, pick) {
   ucUse(key);
   ucState.reveal = pick;
   go("databricks_catalog");
+}
+
+// A job or Lakeflow pipeline opens in Monitor > Databricks, with the connection and the Last and Whose choices
+// of the list it was found in, its newest run's row marked and focused (dbx-monitor.js dbxMonReveal).
+function findRevealDatabricksRun(key, pick, params) {
+  Object.assign(dbxMon, { connection: key, days: params.days, mine: params.mine, kind: "all", selected: null, detail: null, reveal: pick });
+  monitorPage.panel = "databricks";
+  go("monitor");
 }
 
 // A task opens in Monitor > Snowflake > Tasks, its row marked and focused (snowflake.js sfMonReveal).

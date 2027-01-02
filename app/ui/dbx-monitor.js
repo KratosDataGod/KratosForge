@@ -4,7 +4,7 @@
 // run come from billing, which Optimize > Cost reads after asking first.
 // Mockup: https://claude.ai/artifact/XgpknxChxChHfHTKHKHugD (Jobs)
 
-const dbxMon = { connection: "", mine: true, days: 1, kind: "all", selected: null, detail: null };
+const dbxMon = { connection: "", mine: true, days: 1, kind: "all", selected: null, detail: null, reveal: null };
 
 function dbxTook(s) {
   if (!s) return "";
@@ -35,6 +35,7 @@ async function dbxMonLoad(box) {
     return;
   }
   if (!conns.some((c) => c.key === dbxMon.connection)) dbxMon.connection = conns[0].key;
+  ucState.conns = conns;  // the same engine_connections read Catalog takes, so Find (Ctrl+K) knows who each signs in as
   const seg = (key, label, options) => h("div", { class: "seg", role: "group", "aria-label": label }, options.map(([value, text]) =>
     h("button", { class: dbxMon[key] === value ? "on" : null, "aria-pressed": String(dbxMon[key] === value),
       onclick: () => { dbxMon[key] = value; dbxMon.selected = null; render(); } }, text)));
@@ -49,7 +50,26 @@ async function dbxMonLoad(box) {
     "Couldn't read Databricks runs");
   if (state.view !== "monitor" || monitorPage.panel !== "databricks") return;
   if (!out) { box.replaceChildren(h("p", { class: "pad muted-text" }, "The runs couldn't be read.")); return; }
+  if (out.signed_in !== false && Array.isArray(out.rows)) {
+    const conn = conns.find((c) => c.key === dbxMon.connection);
+    findRecord("databricks", { key: conn.key, name: ucConnName(conn) }, ucWho(conn.key),
+      { kind: "runs", days: dbxMon.days, mine: dbxMon.mine }, out.rows);
+  }
   dbxMonDraw(box, out);
+  dbxMonReveal(box, out);
+}
+
+// A job or Lakeflow pipeline Find (Ctrl+K) opened (find-lists.js): its newest run's row is marked and focused.
+function dbxMonReveal(box, out) {
+  const r = dbxMon.reveal;
+  dbxMon.reveal = null;
+  if (!r || out.signed_in === false) return;
+  const row = [...box.querySelectorAll("tr[data-run-name]")].find((tr) => tr.dataset.runName === r.name && tr.dataset.runKind === r.kind);
+  if (!row) { announce(`${r.name} isn't in the runs list any more. This is the current list.`); return; }
+  row.classList.add("picked");
+  row.setAttribute("tabindex", "-1");
+  row.scrollIntoView({ block: "nearest" });
+  row.focus();
 }
 
 function dbxMonDraw(box, out) {
@@ -64,7 +84,7 @@ function dbxMonDraw(box, out) {
     h("thead", {}, h("tr", {}, ["Name", "Started", "Result", "Took", "Compute", "Trigger"].map((t) => h("th", {}, t)))),
     h("tbody", {}, rows.map((r) => {
       const open = r.kind === "job" ? () => dbxMonOpen(box, out, r) : null;
-      return h("tr", { class: `${open ? "click" : ""}${dbxMon.selected === r.id ? " selected" : ""}` },
+      return h("tr", { class: `${open ? "click" : ""}${dbxMon.selected === r.id ? " selected" : ""}`, "data-run-name": r.name, "data-run-kind": r.kind },
         h("td", {}, open ? h("button", { class: "tool link", onclick: open }, r.name) : r.name,
           r.kind === "pipeline" ? h("span", { class: "muted-text small" }, " · Lakeflow") : null),
         h("td", {}, r.started ? relTime(r.started) : ""),

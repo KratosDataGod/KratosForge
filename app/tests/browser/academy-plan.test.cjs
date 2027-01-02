@@ -68,6 +68,11 @@ test("a plan to a date that doesn't fit says so, lists what's left and Use fits 
   assert.match(await page().locator(".academy-notice.ok").textContent(), /^Everything fits, with \d+ activities and a practice exam in the last week\.$/);
   assert.match(await page().locator(".academy-weeks button").last().textContent(), /exam/);
   assert.strictEqual(await page().locator("#academy-plan-make").textContent(), "Change the study plan");
+  // Plan again from today keeps the exam date (sent as exam_date) rather than falling back to a template.
+  await page().locator(".academy-plan-links button", { hasText: "Plan again from today" }).click();
+  await page().locator(".toast", { hasText: "Planned again from today" }).waitFor();
+  assert.strictEqual(await page().evaluate(() => rpc("academy_plan", { pack_id: "dp-700" }).then((r) => r.plan.settings.target)), inDays(49));
+  assert.strictEqual(await page().locator(".academy-weeks button").count(), 7);
 });
 
 test("the plan is kept: leaving and coming back shows it, and a template plans by days", { skip }, async () => {

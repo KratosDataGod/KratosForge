@@ -456,9 +456,12 @@ def _branch_interval(node: exp.Expr) -> Type | None:
     else:
         return None
     found = [_spark_type(v) if v is not None else ("null",) for v in values]
-    if any(t is None or t[0] not in ("interval", "null") for t in found) or all(t[0] == "null" for t in found):
+    if any(t is None or t[0] not in ("interval", "null") for t in found):
         return None
-    return _common(cast(list[Type], found), _wider_interval_or_null)
+    known = cast(list[Type], found)
+    if all(t[0] == "null" for t in known):
+        return None
+    return _common(known, _wider_interval_or_null)
 
 
 def _wider_interval_or_null(a: Type, b: Type) -> Type | None:

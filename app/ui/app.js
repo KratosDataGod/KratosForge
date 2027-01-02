@@ -1769,7 +1769,7 @@ function workspacesTabs(active) {
     // is Preview too: a connection's databases, schemas, tables and views.
     (previewShown() ? [...tabs, ["databricks_sync", "Databricks"], ["snowflake_objects", "Snowflake"]] : tabs).map(([view, label]) =>
       h("button", { class: `tab${active === view ? " active" : ""}`, role: "tab", "aria-selected": active === view ? "true" : "false",
-        onclick: () => go(view === "databricks_sync" ? dbxLastView : view) }, label, ["databricks_sync", "powerbi", "snowflake_objects"].includes(view) ? previewTag() : null)));
+        onclick: () => go(view === "databricks_sync" ? dbxLastView : view === "snowflake_objects" ? sfLastView : view) }, label, ["databricks_sync", "powerbi", "snowflake_objects"].includes(view) ? previewTag() : null)));
 }
 
 // Opening a warehouse or SQL analytics endpoint by its name: the Warehouse page unless Settings says
@@ -3367,9 +3367,9 @@ registerFeature({
   ],
 });
 registerFeature({
-  id: "workspaces", rail: { label: "Workspaces", icon: "workspaces", order: 30, also: ["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "databricks_compute", "databricks_jobs", "snowflake_objects", "powerbi", "embedstudio"] },
+  id: "workspaces", rail: { label: "Workspaces", icon: "workspaces", order: 30, also: ["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "databricks_compute", "databricks_jobs", "snowflake_objects", "snowflake_compute", "powerbi", "embedstudio"] },
   views: { workspaces: renderWorkspaces, workspace: renderWorkspace, lakehouse: renderLakehouse, query: renderQuery,
-    databricks_sync: () => renderDatabricksSync(), databricks_catalog: () => renderDatabricksCatalog(), databricks_compute: () => renderDatabricksCompute(), databricks_jobs: () => renderDatabricksJobs(), snowflake_objects: () => renderSnowflakeObjects() },
+    databricks_sync: () => renderDatabricksSync(), databricks_catalog: () => renderDatabricksCatalog(), databricks_compute: () => renderDatabricksCompute(), databricks_jobs: () => renderDatabricksJobs(), snowflake_objects: () => renderSnowflakeObjects(), snowflake_compute: () => renderSnowflakeCompute() },
 });
 registerFeature({
   id: "onelake", rail: { label: "OneLake", icon: "onelake", order: 40 }, views: { onelake: renderOneLake },

@@ -1,0 +1,162 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E118",
+  "title": "Framing and refresh: when do new rows appear",
+  "objectives": [
+    "3.2.3"
+  ],
+  "mode": "guided",
+  "minutes": 25,
+  "prerequisites": [],
+  "objective_text": "Predict when a Direct Lake model's reports see newly loaded rows under automatic updates, a scheduled refresh or a refresh at the end of the load, and choose the setup that never shows tables out of step.",
+  "scenario": "Driftwood Telecom loads new customers and then their first orders into a lakehouse every night, and its Direct Lake model feeds the morning sales report. Last week a manager saw new customers with no orders at 01:10, and on another night the 03:00 report had no new rows at all. The BI lead wants to know what each setup shows at each time and which one to use.",
+  "engine_label": "Simulation of service behaviour: a model of Direct Lake framing under three refresh setups, checked on this PC",
+  "verifies": [
+    "Your predictions match how framing works: Direct Lake queries see the table versions fixed at the last framing, automatic updates reframe changed tables as they change, and a refresh as the pipeline's last step shows all tables at once, checked against a model on this PC.",
+    "You know a refresh reads Delta metadata only, and that changed columns may be loaded again after reframing."
+  ],
+  "does_not_verify": [
+    "That a model reframed or any query ran: nothing connects to Fabric here.",
+    "How long automatic updates take to reframe, which this model leaves out by querying well after each step.",
+    "Fallback to DirectQuery, which returns the latest data whatever was framed."
+  ],
+  "expected": {
+    "description": "A sees new sales at 03:00 and 07:00 and can show a mismatch; B only at 07:00; C at 03:00 and 07:00; recommend C; refresh reads delta_metadata; first query after reframe may_load_columns_again."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "You predicted when each setup shows the new rows.",
+      "fail": "A prediction of when new rows appear isn't right.",
+      "rules": [
+        {
+          "path": "cases.A.sees_new_sales.00:30",
+          "equals": false,
+          "why": "With automatic updates on, the model is reframed after the Delta tables change, so queries after the load see the new rows."
+        },
+        {
+          "path": "cases.A.sees_new_sales.01:10",
+          "equals": false,
+          "why": "With automatic updates on, the model is reframed after the Delta tables change, so queries after the load see the new rows."
+        },
+        {
+          "path": "cases.A.sees_new_sales.03:00",
+          "equals": true,
+          "why": "With automatic updates on, the model is reframed after the Delta tables change, so queries after the load see the new rows."
+        },
+        {
+          "path": "cases.A.sees_new_sales.07:00",
+          "equals": true,
+          "why": "With automatic updates on, the model is reframed after the Delta tables change, so queries after the load see the new rows."
+        },
+        {
+          "path": "cases.B.sees_new_sales.00:30",
+          "equals": false,
+          "why": "With automatic updates off, new Parquet files aren't visible until the next framing, the 06:00 scheduled refresh."
+        },
+        {
+          "path": "cases.B.sees_new_sales.01:10",
+          "equals": false,
+          "why": "With automatic updates off, new Parquet files aren't visible until the next framing, the 06:00 scheduled refresh."
+        },
+        {
+          "path": "cases.B.sees_new_sales.03:00",
+          "equals": false,
+          "why": "With automatic updates off, new Parquet files aren't visible until the next framing, the 06:00 scheduled refresh."
+        },
+        {
+          "path": "cases.B.sees_new_sales.07:00",
+          "equals": true,
+          "why": "With automatic updates off, new Parquet files aren't visible until the next framing, the 06:00 scheduled refresh."
+        },
+        {
+          "path": "cases.C.sees_new_sales.00:30",
+          "equals": false,
+          "why": "The pipeline's last activity frames the model once every table is loaded, so queries after 01:50 see the new rows."
+        },
+        {
+          "path": "cases.C.sees_new_sales.01:10",
+          "equals": false,
+          "why": "The pipeline's last activity frames the model once every table is loaded, so queries after 01:50 see the new rows."
+        },
+        {
+          "path": "cases.C.sees_new_sales.03:00",
+          "equals": true,
+          "why": "The pipeline's last activity frames the model once every table is loaded, so queries after 01:50 see the new rows."
+        },
+        {
+          "path": "cases.C.sees_new_sales.07:00",
+          "equals": true,
+          "why": "The pipeline's last activity frames the model once every table is loaded, so queries after 01:50 see the new rows."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "You know which setup can show tables out of step and which to use.",
+      "fail": "The mismatch answers or the recommended setup aren't right.",
+      "rules": [
+        {
+          "path": "cases.A.mid_load_mismatch_possible",
+          "equals": true,
+          "why": "Automatic updates reframe each changed table as it changes, so a query between the two loads can see new customers without their orders."
+        },
+        {
+          "path": "cases.B.mid_load_mismatch_possible",
+          "equals": false,
+          "why": "Nothing is framed until the scheduled refresh, after every table is loaded."
+        },
+        {
+          "path": "cases.C.mid_load_mismatch_possible",
+          "equals": false,
+          "why": "The model is framed once, after every table is loaded."
+        },
+        {
+          "path": "recommended_case",
+          "equals": "C",
+          "why": "Load every table, maintain it, then frame once as the pipeline's last step: reports never see one table ahead of another, and they see the new data as soon as it's complete."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "You know what a refresh does and what it costs the next query.",
+      "fail": "What a Direct Lake refresh reads, or the first query after it, isn't right.",
+      "rules": [
+        {
+          "path": "refresh_reads",
+          "equals": "delta_metadata",
+          "why": "Framing analyzes the latest Delta table metadata and points the model at the current Parquet files; it takes seconds and copies no rows."
+        },
+        {
+          "path": "first_query_after_reframe",
+          "equals": "may_load_columns_again",
+          "why": "After reframing, resident columns can be evicted if their data changed, so the next query may load them again."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "A Direct Lake query reads the files that were current at the last framing. When is each case framed?",
+    "In case A, which tables are reframed after 01:00 but before 01:20?",
+    "Which case frames once, right after the last table is ready? And does framing copy rows?"
+  ],
+  "explanation": "Direct Lake queries read the Delta table versions fixed at the last framing; files added later aren't visible until the next one. With Keep your Direct Lake data up to date on, the model is reframed after each table changes, so reports see the new rows by 03:00, but a query between the two loads can see new customers without their orders. With it off and a 06:00 schedule, nothing new appears until 06:00. Turning it off and refreshing as the pipeline's last step frames every table at once, as soon as the load is complete. Framing reads Delta metadata in seconds and copies no rows; afterwards, columns whose data changed can be evicted and loaded again by the next query.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/fundamentals/direct-lake-how-it-works",
+    "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview"
+  ],
+  "review_notes": [
+    "Facts from direct-lake-how-it-works (read 2026-12-13, last updated 2026-08-14): framing analyzes the latest Delta metadata and updates Parquet file references in a few seconds; 'Keep your Direct Lake data up to date' is on by default and frames when Delta changes are detected, scoped to changed tables; new Parquet files aren't visible until the next framing; resident columns can be evicted after reframing if data changed.",
+    "DP-600 bank 3.2.3 (verified 2026-12-12): load all tables, maintain, then frame once; many teams turn automatic updates off and refresh as the pipeline's last step."
+  ]
+}

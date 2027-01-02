@@ -190,9 +190,10 @@ def test_user_sign_in_is_the_desktop_authenticator_without_prompts(monkeypatch):
     made = []
 
     class Authenticator:
-        def __init__(self, client_id, interactive=True):
+        def __init__(self, client_id, interactive=True, account=None):
             made.append((client_id, interactive))
     monkeypatch.setattr("fabric_desktop.auth.Authenticator", Authenticator)
+    monkeypatch.setattr("fabric_desktop.auth.cached_accounts", lambda path=None: [])
     monkeypatch.setattr("fabric_desktop.app_settings.value", lambda key: "policy-client-id" if key == "client_id" else None)
     from_config({"type": "user", "client_id": CLIENT})
     from_config({"type": "user"})

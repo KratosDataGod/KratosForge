@@ -5,8 +5,8 @@ which Snowpark Python calls KratosForge could check on this PC. When it was writ
 and no parity cell changed.
 
 - **Status.** Chris approved option C first, then option A, and the new dependency for A. Both are
-  built, as Preview: the [Snowpark API compatibility check](../engines.md#snowpark-api-compatibility-check-preview)
-  and [Snowpark on this PC](../engines.md#snowpark-on-this-pc-preview), whose runtime packages and
+  built, as Preview: the [Snowpark API compatibility check](../engines.md#snowpark-api-compatibility-check)
+  and [Snowpark on this PC](../engines.md#snowpark-on-this-pc), whose runtime packages and
   licenses are listed there for Security's review. `session.sql` stays refused.
 
 - **Researched.** 2026-11-21, against Snowpark Python 1.58.0, the latest release on

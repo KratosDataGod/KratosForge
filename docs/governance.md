@@ -1,6 +1,6 @@
 # Governance policies
 
-**Preview.** KratosForge keeps your organization's governance standards in one place, the platform's catalog, so they are defined once and every project is checked against the same thing. This page covers the policy registry (GOV-001): writing, publishing and assigning policies, and how a project's policies are worked out. [Best practices: checks and templates](#best-practices-checks-and-templates-preview) adds reusable policy templates and **Check now**, which checks a project against its policies on your PC. A policy set to **Block** stops a promote ([Block stops promote](#block-stops-promote)). Blocking deployment and the later governance features build on it. For a walk-through with worked examples, and what can and can't be enforced today, see the [governance guide](governance-guide.md).
+**Preview.** KratosForge keeps your organization's governance standards in one place, the platform's catalog, so they are defined once and every project is checked against the same thing. This page covers the policy registry (GOV-001): writing, publishing and assigning policies, and how a project's policies are worked out. [Best practices: checks and templates](#best-practices-checks-and-templates) adds reusable policy templates and **Check now**, which checks a project against its policies on your PC. A policy set to **Block** stops a promote ([Block stops promote](#block-stops-promote)). Blocking deployment and the later governance features build on it. For a walk-through with worked examples, and what can and can't be enforced today, see the [governance guide](governance-guide.md).
 
 It complements Microsoft Fabric rather than repeating it: sensitivity labels and tenant-wide classification stay with your tenant's own tools, and Fabric keeps workspace roles and domains. The registry holds the engineering standards a development team works to on its own PC (naming, schemas, quality, ownership, contracts, deployment readiness) so they can be checked before anything reaches Fabric.
 
@@ -110,7 +110,7 @@ Anyone asks for an exception on **Data mesh > Requests** (or **Ask for one** on 
 
 An older `UDF_Platform` without the end operation says so: a platform admin runs **Platform > Settings > Finish or repair** once.
 
-## Best practices: checks and templates (Preview)
+## Best practices: checks and templates
 
 ### Templates
 
@@ -171,7 +171,7 @@ Each finding names its policy and what's wrong. Where a safe fix exists in the a
 | `contract.endorsed` | `catalog.endorsement` ([endorsement](data-mesh.md#endorsement)) |
 | `contract.description` | The product's description |
 
-`contract.endorsed` passes only when every one of the product's items is endorsed with an accepted value; a finding names the ones that aren't. Its items are the lakehouses the product's ports live in. Semantic models and reports grouped under a product (`catalog.product_item`, [Tables, semantic models and reports](data-mesh.md#tables-semantic-models-and-reports-preview)) show their own badges on its page and don't change this check.
+`contract.endorsed` passes only when every one of the product's items is endorsed with an accepted value; a finding names the ones that aren't. Its items are the lakehouses the product's ports live in. Semantic models and reports grouped under a product (`catalog.product_item`, [Tables, semantic models and reports](data-mesh.md#tables-semantic-models-and-reports)) show their own badges on its page and don't change this check.
 
 `contract.terms_linked` (Business terms linked) is retired. Nothing checks it. A policy whose **Checked by** still names it says "Business terms linked: retired, no longer checked." and its other rules still run.
 

@@ -1,7 +1,15 @@
 // Fabric Desktop UI. Every data action is one call to the Python sidecar
 // through the shell; all compute runs on this PC.
 const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
-const rpc = (method, params = {}) => invoke("rpc", { method, params });
+// accountEpoch goes up at each account switch (settings.js, Preview): an answer to a call made for the last
+// account is dropped, never drawn into the new account's page.
+let accountEpoch = 0;
+const rpc = (method, params = {}) => {
+  const epoch = accountEpoch;
+  const stale = () => new Promise(() => {});
+  return invoke("rpc", { method, params }).then((r) => (epoch === accountEpoch ? r : stale()),
+    (e) => (epoch === accountEpoch ? Promise.reject(e) : stale()));
+};
 
 const state = {
   view: "home",
@@ -753,6 +761,15 @@ function renderChrome() {
     account.before(tag);
   } else if (!guestIn) tag?.remove();
   if (tag?.isConnected) tag.title = `Guest in ${guestIn}`;
+  // The organization and account KratosForge works as, always in view as text (account switcher, Preview).
+  const line = typeof accountLine === "function" ? accountLine() : "";
+  let who = document.getElementById("account-org");
+  if (line && !who) {
+    who = h("span", { id: "account-org", class: "account-org" });
+    account.before(who);
+  } else if (!line) who?.remove();
+  if (who?.isConnected) who.textContent = line;
+  if (typeof loadAccountsOnce === "function") loadAccountsOnce();
 
   const railMain = railFeatures();  // skins.js adds the "KratosForge" label in a platform skin
   document.getElementById("rail-main").replaceChildren(...(typeof skinRailChildren === "function" ? skinRailChildren(railMain, railItem) : railMain.map(railItem)));
@@ -1190,17 +1207,17 @@ const POP_OUT = ["runs", "fabric", "report"].find((s) => new URLSearchParams(loc
 const popOuts = new Set();
 // Monitor > Operations holds the workload views (UX-010). Each keeps its own panel id, so links to it still work.
 const MONITOR_OPS = [
-  { panel: "workloads", feature: "workloads", label: "Workloads", anchor: "workloads-preview",
+  { panel: "workloads", feature: "workloads", label: "Workloads", anchor: "workloads",
     text: "Everything you build and run: on this PC, on agents and in Fabric, with its health and owner" },
-  { panel: "queue", feature: "queue", label: "Queue", anchor: "queue-preview",
+  { panel: "queue", feature: "queue", label: "Queue", anchor: "queue",
     text: "What is running and what runs next, on this PC, on agents and in Fabric, and who owns it" },
-  { panel: "agents", feature: "agents", label: "Agents", anchor: "agents-preview",
+  { panel: "agents", feature: "agents", label: "Agents", anchor: "agents",
     text: "KratosForge on your own servers, from the status they report" },
-  { panel: "runas", feature: "runAs", label: "Run as", anchor: "run-as-preview",
+  { panel: "runas", feature: "runAs", label: "Run as", anchor: "run-as",
     text: "Which identity runs your workloads in each place, and with what credential" },
-  { panel: "incidents", feature: "incidents", label: "Incidents", anchor: "incidents-preview",
+  { panel: "incidents", feature: "incidents", label: "Incidents", anchor: "incidents",
     text: "One record per problem, shared by everyone who can read the environment" },
-  { panel: "data_health", feature: "dataHealth", label: "Data health", anchor: "data-health-preview",
+  { panel: "data_health", feature: "dataHealth", label: "Data health", anchor: "data-health",
     text: "The tables you watch: freshness, rows per load and schema, read from each table's Delta log" },
 ];
 // Monitor's tabs are by source, the way Data mesh groups its pages: what KratosForge ran and schedules, and
@@ -2853,7 +2870,7 @@ function keptInFabricBanner(nb) {
     h("div", { class: "grow kept-text" },
       h("b", {}, `${ref.workspace_name || "This workspace"} is kept in Fabric by your organization`),
       h("span", {}, "Its data can't be read on this PC, so this notebook can't run here. Run it in Fabric instead.")),
-    run, docLink("security.md#keep-workspaces-in-fabric-preview", "Learn more"));
+    run, docLink("security.md#keep-workspaces-in-fabric", "Learn more"));
 }
 
 // A note at the top of the notebook when it can't run where it is set to, or how a Fabric run works.

@@ -1,4 +1,4 @@
-# Semantic model rules (Preview)
+# Semantic model rules
 
 KratosForge checks the semantic model a layer gets, the one **Update model** writes, against
 best-practice rules on this PC. The model is worked out from the metadata project: its tables and

@@ -1,0 +1,32 @@
+{
+  "_about": "A model of five semantic model requests at a hospital group, all on a Fabric capacity. For each model record flavour: onelake (Direct Lake on OneLake), sql_endpoint (Direct Lake on SQL analytics endpoint) or neither (Direct Lake can't do it), and can_fall_back_to_directquery (true or false) for the flavour you chose (null for neither). Then answer the questions about licensing and guardrails. onelake_model_over_a_guardrail is falls_back, refresh_fails or nothing_happens.",
+  "models": {
+    "mA": {
+      "needs": "Combines Delta tables from the Sales lakehouse and the Finance warehouse, plus a budget table imported from Excel.",
+      "flavour": "onelake",
+      "can_fall_back_to_directquery": false
+    },
+    "mB": {
+      "needs": "Must show vw_active_contracts, a SQL view (not materialized) that the contracts team maintains on the SQL analytics endpoint.",
+      "flavour": "sql_endpoint",
+      "can_fall_back_to_directquery": true
+    },
+    "mC": {
+      "needs": "The security team defines row-level security once at the SQL analytics endpoint and wants the model to respect it; slower queries on those tables are accepted.",
+      "flavour": "sql_endpoint",
+      "can_fall_back_to_directquery": true
+    },
+    "mD": {
+      "needs": "Needs a calculated table that groups products into price bands, built in the model.",
+      "flavour": "onelake",
+      "can_fall_back_to_directquery": false
+    },
+    "mE": {
+      "needs": "Wants a hybrid table: imported history plus a real-time DirectQuery partition in the model, on one lakehouse.",
+      "flavour": "onelake",
+      "can_fall_back_to_directquery": false
+    }
+  },
+  "pro_workspace_can_host_direct_lake": false,
+  "onelake_model_over_a_guardrail": "refresh_fails"
+}

@@ -192,7 +192,7 @@ function practicesContent(nb) {
     changes: "Nothing. The cells aren't run, and nothing is saved or sent to Fabric.",
     results: "This panel only. Check now on the Governance page runs the rules a policy names on every notebook on this PC.",
     more: [["Not checked here", "display() and %pip in a scheduled notebook (NB004, NB008): they matter only for scheduled runs. Scala, R and other %% cells, except %%sql."]],
-    anchor: "notebook-best-practices-preview" }))];
+    anchor: "notebook-best-practices" }))];
 }
 
 registerFeature({

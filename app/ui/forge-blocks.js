@@ -285,7 +285,7 @@ async function renderForgeLibrary() {
     h("div", { class: "page-head" },
       h("div", {}, h("h1", {}, "Library ", previewTag()),
         h("p", { class: "sub" }, "Blocks and cells you saved. My library stays on this PC and works offline. A project library lives in its Git repository. ",
-          learnMore("forge-blocks-and-the-library-preview"))),
+          learnMore("forge-blocks-and-the-library"))),
       h("div", { class: "head-actions" }, lib.standard ? null : btn("Import file", "arrowUpload", fbImport, "tool outline"))),
     slot));
   if (lib.standard) return fbDrawStandard(slot);

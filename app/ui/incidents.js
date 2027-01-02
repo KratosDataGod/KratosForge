@@ -112,7 +112,7 @@ function incidentsPanel() {
       "Check now, and the check this app makes every 10 minutes while no running agent checks the environment, open and recover incidents. Nothing here runs anything or changes data."],
     results: "Everyone who can read the environment, and every agent that serves it, sees the same list. Only the app's own 10-minute check posts new incidents to Teams, to the webhook in Settings > Notifications if one is set; Check now never posts. Agents post to the routes their admin set.",
     more: [["Can't check is not failing", "When an environment can't be read, that is its own incident kind, never a workload failure, and an open incident is only marked Recovered after a check that could read the environment."]],
-    anchor: "incidents-preview",
+    anchor: "incidents",
   })));
 }
 
@@ -196,7 +196,7 @@ function incReportsPanel() {
     reads: "Each incident's latest state in the central KratosForge lakehouse, and your organization's SLA targets.",
     changes: "First it copies incident changes this PC hasn't copied yet to the central lakehouse, so the report counts them. Rows are only ever added. Nothing runs and no incident changes.",
     results: "On this screen only. Nothing is estimated: an incident without the times a measure needs is left out of that measure.",
-    anchor: "sla-reports-preview",
+    anchor: "sla-reports",
   })));
 }
 
@@ -576,7 +576,7 @@ async function renderIncident() {
         h("h1", {}, incTitle(inc), " ", incStatePill(inc), " ", incPriority(inc), inc.escalated_at ? h("span", { class: "pill-s wrn" }, "Escalated") : null,
           preview("incidents", h("span", {}))),
         h("p", { class: "sub" }, [inc.kind_label, inc.criticality ? inc.criticality[0].toUpperCase() + inc.criticality.slice(1) : "",
-          envName(inc.env), opened, seen].filter(Boolean).join(" · "), " ", learnMore("incidents-preview"))),
+          envName(inc.env), opened, seen].filter(Boolean).join(" · "), " ", learnMore("incidents"))),
       h("div", { class: "row" },
         inc.state === "open" ? btn("Acknowledge", null, () => acknowledgeIncident(inc, reload), "tool primary")
           : inc.state === "acknowledged" ? btn("Resolve", "ok", () => resolveIncident(inc, reload), "tool primary") : null,
@@ -613,7 +613,7 @@ function incImpactCard(inc, reload) {
       "It also adds a note to this incident saying who was told, with your name and the time. Nothing runs and no data changes."],
     results: "The people below read about it in the Teams channel the route posts to. Telling again only posts when someone new is reached.",
     more: [["One hop", "It shows the projects that link to these products. What those projects build from the data isn't traced further."]],
-    anchor: "whos-affected-preview",
+    anchor: "whos-affected",
   }));
 }
 

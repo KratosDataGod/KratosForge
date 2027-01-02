@@ -75,7 +75,7 @@ METHODS = {"environment", "pending_writes_left", "readiness_check", "readiness_w
            "meta_entity_shortcuts", "access_review", "access_set_role", "access_find_person", "access_lakehouse",
            "access_save_role", "access_delete_role", "access_who_can_read", "meta_tests", "meta_varlib",
            "meta_publish_varlib", "add_pc_schedule", "pc_schedules_for", "delete_pc_schedule",
-           "set_pc_schedule_enabled", "update_pc_schedule", "set_pc_schedule_signed_out", "run_pc_schedule_now", "sync_pc_schedules", "pc_schedule_runs", "notebook_runs", "all_schedules",
+           "set_pc_schedule_enabled", "update_pc_schedule", "set_pc_schedule_signed_out", "set_pc_schedule_account", "run_pc_schedule_now", "sync_pc_schedules", "pc_schedule_runs", "notebook_runs", "all_schedules",
            "set_fabric_schedule_enabled", "update_fabric_schedule", "time_zones", "delete_fabric_schedule", "run_fabric_item_now",
            "xray", "xray_pause", "xray_dismiss", "xray_optimize", "xray_optimize_check", "xray_vacuum", "xray_vacuum_preview", "xray_staging_preview", "xray_remove_staging",
            "xray_adopt_plan", "xray_adopt",
@@ -152,6 +152,11 @@ METHODS |= ORGANIZATION_METHODS
 from .commercial_service import METHODS as COMMERCIAL_METHODS  # noqa: E402
 
 METHODS |= COMMERCIAL_METHODS
+
+# The account menu: saved accounts, switch, add, sign out of one (accounts_service.py).
+from .accounts_service import METHODS as ACCOUNT_METHODS  # noqa: E402
+
+METHODS |= ACCOUNT_METHODS
 
 # The optimization engine's assessment (opportunities_service.py, engine only).
 from .opportunities_service import METHODS as OPPORTUNITY_METHODS  # noqa: E402

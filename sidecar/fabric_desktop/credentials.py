@@ -229,8 +229,14 @@ def from_config(auth: dict[str, Any]) -> Credential:
         return ManagedIdentity(auth.get("client_id", ""), auth.get("tenant_id", ""))
     if kind == "user":
         from . import app_settings
-        from .auth import Authenticator
+        from .auth import NO_ACCOUNT, Authenticator, cached_accounts
         tenant = app_settings.value("sign_in_tenant")
+        # The account it runs as: agent.toml's account (a home_account_id), else the PC's one saved account. With
+        # several saved and none named, none: an agent never picks one of them by its place in the list.
+        account = str(auth.get("account") or "")
+        if not account:
+            saved = cached_accounts()
+            account = saved[0]["id"] if len(saved) == 1 else NO_ACCOUNT
         return Authenticator(auth.get("client_id", "") or app_settings.value("client_id"),
-                             interactive=False, **({"tenant": tenant} if tenant else {}))
+                             interactive=False, account=account, **({"tenant": tenant} if tenant else {}))
     raise ValueError('[auth] type is "service_principal", "managed_identity" or "user"')

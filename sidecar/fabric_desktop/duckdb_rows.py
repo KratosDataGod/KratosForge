@@ -23,7 +23,7 @@ def keep_try_cast(con: duckdb.DuckDBPyConnection) -> duckdb.DuckDBPyConnection:
     on a value that doesn't fit instead of giving NULL. DuckDB 1.x has no such optimizer (nor the name).
 
     WR-1330: it also registers the functions translated T-SQL calls (duckdb_functions), so each connection that
-    runs it, in the app, an Academy lab or the parity harness, has them."""
+    runs it, in the app, an Academy lab or the parity harness, has them (JSON_MODIFY's too, WR-1033)."""
     from .duckdb_functions import register
     if duckdb_major() >= 2:
         con.execute("SET disabled_optimizers = 'type_pushdown'")

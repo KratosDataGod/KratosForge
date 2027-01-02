@@ -123,7 +123,7 @@ async function renderDfCopyJobs() {
       reads: "The copy jobs in the workspace you pick, the definition of the one you open (its source, destination and tables) and its run history. Reading starts no Fabric job.",
       changes: "Nothing until you press Run in Fabric, which starts the copy job in Fabric after a confirm and the risk check: it uses capacity and copies each of its tables into the destination. Running one on this PC comes later. If Workloads doesn't list the workspace yet, Pin and read again pins it on this PC first.",
       results: "Shown here only, kept in memory while the page is open. Only the workspace you pick is remembered.",
-      anchor: "data-factory-copy-jobs-preview",
+      anchor: "data-factory-copy-jobs",
     }))));
   if (!state.user) {
     fill(body, btn("Sign in to list copy jobs", "person", async () => { await loadWorkspaces(); render(); }, "tool outline"));

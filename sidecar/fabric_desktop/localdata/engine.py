@@ -553,7 +553,7 @@ class LocalEngine:
                 raise _friendly_open_error(exc, p.database) from None
             # UTC, like Fabric. SET, not connect's config: that tries to download ICU, which fails offline.
             con.execute("SET TimeZone = 'UTC'")
-            keep_try_cast(con)
+            keep_try_cast(con)  # also registers WR-1033's JSON_MODIFY function
             if p.storage != "memory":
                 _remove_leftover_spill(p.temp_dir)
             con.execute(f"SET temp_directory = {lit(str(p.temp_dir))}")

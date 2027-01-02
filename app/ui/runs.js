@@ -2,7 +2,7 @@
 // recent runs, like Fabric's Recent runs and Databricks' job runs. It lists this PC's scheduled runs and the Fabric runs
 // this app started for the notebook, newest first, from the engine's notebook_runs (schedule_service.py),
 // which reads the two run logs Monitor > Runs reads. Opening it asks Fabric nothing; Refresh status
-// asks Fabric for runs still going, as Monitor does. docs/notebooks.md#recent-runs-preview describes it.
+// asks Fabric for runs still going, as Monitor does. docs/notebooks.md#recent-runs describes it.
 
 // ---------- pure helpers (app/tests/ui.test.cjs runs these) ----------
 
@@ -155,7 +155,7 @@ function runsHow() {
     reads: "Two run logs in the app's folder on this PC, for this notebook only: this PC's scheduled runs (schedule_runs.jsonl) and the Fabric jobs this app started (fabric_runs.jsonl). Monitor > Runs reads the same logs. Opening the panel or Refresh asks Fabric nothing.",
     changes: "Nothing in Fabric or the lakehouse. Refresh status asks Fabric for the status of runs still going and saves the answer in fabric_runs.jsonl on this PC, as Monitor does. It starts no job.",
     results: "Shown here only. The same runs are in Monitor > Runs, with every other run.",
-    anchor: "notebook-runs-preview",
+    anchor: "notebook-runs",
   }));
 }
 

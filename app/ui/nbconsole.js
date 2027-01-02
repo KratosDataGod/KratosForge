@@ -43,7 +43,7 @@ function consolePanel(nb) {
     h("div", { class: "explorer-head" }, "Scratch", previewTag(), h("span", { class: "spacer" }),
       h("button", { class: "tool small", onclick: () => { c.entries = []; renderNotebook(); }, disabled: c.entries.length ? null : true }, "Clear"),
       h("button", { class: "tool small", "aria-label": "Close Scratch", onclick: () => { c.open = false; renderNotebook(); } }, icon("dismiss", 14))),
-    h("p", { class: "muted-text small console-note" }, "Runs in this notebook's session. Not saved in the notebook. ", learnMore("scratch-console-preview")),
+    h("p", { class: "muted-text small console-note" }, "Runs in this notebook's session. Not saved in the notebook. ", learnMore("scratch-console")),
     blocked ? h("p", { class: "muted-text small", role: "note" }, blocked) : null,
     log, input,
     h("div", { class: "row wrap console-actions" },

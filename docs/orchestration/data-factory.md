@@ -48,7 +48,7 @@ Both calls take Fabric GUIDs only. Nothing is written to disk: the definition st
 
 ## DF-2 screen: In a Fabric workspace
 
-The Pipelines page's open dialog has an **In a Fabric workspace** section (Preview) under the repository list. Signed out, it offers sign-in. Signed in, it lists the workspaces; picking one lists its pipelines with `workspace_pipelines`, and clicking one reads it with `workspace_pipeline_definition` and opens its `text` on the Pipelines page, the same way a file opens. The page header then has **Open in Fabric**.
+The Pipelines page's open dialog has an **In a Fabric workspace** section under the repository list. Signed out, it offers sign-in. Signed in, it lists the workspaces; picking one lists its pipelines with `workspace_pipelines`, and clicking one reads it with `workspace_pipeline_definition` and opens its `text` on the Pipelines page, the same way a file opens. The page header then has **Open in Fabric**.
 
 The definition text holds SecureString defaults, so the page keeps it in memory only: it is never written to localStorage or the console. Only the picked workspace id is remembered (`fd.pipelines.workspace`). The Copy jobs, Dataflows and Connections tabs from the mockup come with their stories (DF-5, DF-6, DF-7), so the page shows no empty tabs until then.
 
@@ -74,7 +74,7 @@ The M text is only read, never evaluated: there's no local M engine. It passes t
 
 ## DF-7 screen: Dataflows tab
 
-The Pipelines page's **Dataflows** tab (Preview) sits between Pipelines and Connections. You pick a workspace (the same one the open dialog remembers, `fd.pipelines.workspace`) and its dataflows are listed with `workspace_dataflows`. Opening one reads `workspace_dataflow_definition` and `fabric_dataflow_refreshes` together. Its views are **Queries (M)**, with hidden destination and helper queries folded away, **Destinations** (and the connections the dataflow names) and **Refresh history**. **Open in Fabric** opens the workspace, because the address of a dataflow's own page isn't confirmed yet. The mockup's "Changes since Git" view comes with the Git diff work (DF-8).
+The Pipelines page's **Dataflows** tab sits between Pipelines and Connections. You pick a workspace (the same one the open dialog remembers, `fd.pipelines.workspace`) and its dataflows are listed with `workspace_dataflows`. Opening one reads `workspace_dataflow_definition` and `fabric_dataflow_refreshes` together. Its views are **Queries (M)**, with hidden destination and helper queries folded away, **Destinations** (and the connections the dataflow names) and **Refresh history**. **Open in Fabric** opens the workspace, because the address of a dataflow's own page isn't confirmed yet. The mockup's "Changes since Git" view comes with the Git diff work (DF-8).
 
 **Refresh in Fabric…** starts the dataflow's refresh through Workloads (see Run in Fabric below). A refresh ran on a tenant on 2026-10-27 ([Tested on a tenant](#tested-on-a-tenant)).
 
@@ -95,7 +95,7 @@ The field names follow the examples in Microsoft's Copy job definition article. 
 
 ## DF-6 screen: Copy jobs tab
 
-The Pipelines page's **Copy jobs** tab (Preview) sits between Pipelines and Dataflows. It works like the Dataflows tab: you pick a workspace (the same remembered `fd.pipelines.workspace`), its copy jobs are listed with `workspace_copy_jobs`, and opening one reads `workspace_copy_job_definition` and `fabric_copy_job_runs` together. The summary shows source, destination, mode, timeout, connection count and the `local_check` line. Its views are **Tables** and **Run history**. **Open in Fabric** opens the workspace until a copy job's own page address is confirmed. **Run in Fabric…** starts it through Workloads (below). Run on this PC needs the copy engine (DF-3).
+The Pipelines page's **Copy jobs** tab sits between Pipelines and Dataflows. It works like the Dataflows tab: you pick a workspace (the same remembered `fd.pipelines.workspace`), its copy jobs are listed with `workspace_copy_jobs`, and opening one reads `workspace_copy_job_definition` and `fabric_copy_job_runs` together. The summary shows source, destination, mode, timeout, connection count and the `local_check` line. Its views are **Tables** and **Run history**. **Open in Fabric** opens the workspace until a copy job's own page address is confirmed. **Run in Fabric…** starts it through Workloads (below). Run on this PC needs the copy engine (DF-3).
 
 ## DF-6 engine: Run in Fabric for copy jobs and dataflows
 

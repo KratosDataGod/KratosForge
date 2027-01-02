@@ -230,7 +230,7 @@ async function openSqlDiagram(source) {
       ...(source.kind === "warehouse" ? [h("span", { class: "sql-diagram-solid", "aria-hidden": "true" }), " From the warehouse's keys "] : []),
       h("span", { class: "sql-diagram-dashed", "aria-hidden": "true" }),
       source.kind === "warehouse" ? " Guessed from column names." : " Guessed from column names (a lakehouse has no keys).",
-      " Click a table to open it in the Explorer. Read only: nothing here changes a key. ", learnMore("table-diagram-preview"))),
+      " Click a table to open it in the Explorer. Read only: nothing here changes a key. ", learnMore("table-diagram"))),
   [btn("Close", null, closeDialog, "tool primary")]);
   overlay.querySelector(".dialog").classList.add("wide");
   await load();

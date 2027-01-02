@@ -154,7 +154,7 @@ Sizes: S under a day, M one to two days, L more. Each is one PR with tests.
 | AS-04 | Project format: save, open, save as, clone, export, import, versions, secret scan | 1 | M | AS-02 | Round-trip tests; secret in spec refused; corrupt file set aside. |
 | AS-05 | Model connections: adapter interface, Anthropic/OpenAI/Azure OpenAI/Gemini/Ollama/compatible, Credential Manager refs, validate, capabilities, spend limits, consent | 1 | L | AS-01 | Mocked-HTTP tests per provider; key never in output; security read. |
 | AS-06 | Engine RPCs for projects and connections | 1 | S | AS-04, AS-05 | RPC param tests; audited writes. |
-| AS-07 | App Studio page shell (Preview): Create / Open / Import, project list | 1 | M | AS-06 | UI tests; hidden when Preview is off. |
+| AS-07 | App Studio page shell: Create / Open / Import, project list | 1 | M | AS-06 | UI tests; hidden when Preview is off. |
 | AS-08 | Local preview renderer for spec pages (cards, bar/line, table, slicer, cross-filter) on sample data | 1 | M | AS-02, AS-07 | Browser test renders the reference template. |
 | AS-09 | Discovery: semantic model tables, columns, measures as sanitized metadata | 2 | M | AS-06 | Reads only; no rows; redaction tested. |
 | AS-10 | Generation: describe → plan (permissions, pages) → approve → spec | 2 | M | AS-05, AS-09 | Fake-model tests; bad JSON refused. |

@@ -630,7 +630,10 @@ function confirmDialog(title, text, okLabel = "OK", opts = {}) {
           onkeydown: (e) => { if (e.key === "Enter" && !ok.disabled) done(true); } }));
     }
     // opts.after: a closing sentence under the list, such as what can't be undone.
-    showDialog(title, h("div", {}, h("p", { class: "text" }, text), opts.items?.length ? gateList(opts.items) : null,
+    // A Prod or danger confirm says which organization and account it acts in (account switcher, Preview).
+    const where = (opts.danger || opts.typeToConfirm) && typeof accountLine === "function" ? accountLine() : "";
+    showDialog(title, h("div", {}, where ? h("p", { class: "text account-where" }, h("b", {}, "In "), where) : null,
+      h("p", { class: "text" }, text), opts.items?.length ? gateList(opts.items) : null,
       opts.after ? h("p", { class: "text" }, opts.after) : null, typed), [cancel, ok],
       () => { if (!settled) { settled = true; resolve(false); } });
     if (opts.danger && (!typed || why)) cancel.focus();
@@ -1052,7 +1055,7 @@ async function chooseDeltaFeatures(e, select, note) {
 }
 
 function deltaRefusedNote(text) {
-  return h("div", { class: "problems" }, h("p", {}, text), docLink("delta-reader-matrix.md#each-tables-own-choice-preview", "See the reader matrix"));
+  return h("div", { class: "problems" }, h("p", {}, text), docLink("delta-reader-matrix.md#each-tables-own-choice", "See the reader matrix"));
 }
 
 // This PC or Fabric runs the environment's entities. Fabric can only reach tables in OneLake.
@@ -2331,7 +2334,7 @@ function ossieImportResult(res, file) {
 // folder (meta_model_semantic_view_status), and its only buttons copy text, open that folder on this PC
 // (meta_model_semantic_view_reveal, audited), or save
 // the view's files there (meta_model_semantic_view_save, previewed and confirmed). Each step links the Learn
-// section it follows (docs/semantic-model-ossie.md#publish-the-view-in-fabric-preview).
+// section it follows (docs/semantic-model-ossie.md#publish-the-view-in-fabric).
 const SV_LEARN = {
   create: "https://learn.microsoft.com/en-us/fabric/fundamentals/semantic-views-create#create-a-view-with-the-starter-file",
   upload: "https://learn.microsoft.com/en-us/fabric/fundamentals/semantic-views-create#upload-existing-yaml-files",

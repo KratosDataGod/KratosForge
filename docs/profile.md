@@ -1,4 +1,4 @@
-# Profile (Preview)
+# Profile
 
 Your profile is a private record of work KratosForge has verified, what it adds up to, and a
 review-ready report you can take to a performance or development conversation. Open it from the

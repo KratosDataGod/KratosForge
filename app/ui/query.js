@@ -2072,7 +2072,7 @@ function renderQuery() {
         title: whChangesTicked(ref) ? `Queries run in Fabric on ${ref.name} and use capacity. A change runs only after it shows what it changes and you confirm.`
           : `Queries run in Fabric on ${ref.name} and use capacity. Only a query that reads runs here.` },
         whChangesTicked(ref) ? "Runs in Fabric · uses capacity · changes after you confirm" : "Runs in Fabric · uses capacity · reads only"),
-      learnMore("warehouse-queries-preview"))),
+      learnMore("warehouse-queries"))),
     h("div", { class: "nb-body" },
       sqlExplorerStrip(explorerOpen), h("aside", { class: "explorer sql-explorer", hidden: !explorerOpen }, h("div", { class: "explorer-head sql-views-head" },
         h("div", { class: "sql-views", role: "tablist", "aria-label": "Explorer views" },
@@ -2095,7 +2095,7 @@ function renderQuery() {
             ["Project", "The Project tab reads and writes .sql files in a <warehouse>.Warehouse folder of a Git repository you opened, in Fabric's Git layout. Import from the warehouse and Compare run catalog queries in Fabric. Import writes new files and, only if you tick it, replaces files that differ; Compare writes nothing unless you take the warehouse's version of an object. Nothing is committed and no file is removed. Deploy changes the warehouse: it previews each change and runs only the ones you tick, each as a confirmed change; Test and Prod deploy only committed, pushed files."],
             ["Monitoring", "Reads the workspace's monitoring KQL database (Fabric's WarehouseExecutions table), one small KQL query a view, as you; it uses capacity at Eventhouse rates. Build views creates or updates a KQL queryset per warehouse in the workspace, after you confirm, or without asking in a workspace where you ticked that; other tabs in it stay. Who runs what lists each person's sign-in name with their queries and CPU time."],
             ["History", "Each run here is kept with its SQL in the app's storage on this PC (up to 200 per warehouse) until you clear it. Query insights run a query on the warehouse's queryinsights views in Fabric."]],
-          anchor: "warehouse-queries-preview" }))),
+          anchor: "warehouse-queries" }))),
       h("section", { class: "sql-main" }, tabs,
         monitorOn ? whMonitorView(ref, { insight: openInsight })
           : compareOn ? whCompareView(ref, { open: openProjectFile })

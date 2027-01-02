@@ -2,7 +2,7 @@
 
 Approved by Chris. Screen: Workspaces > Databricks > Volumes on this PC (Preview, `app/ui/dbx-volumes.js`), from UX's
 approved mockup (`ux/uc-volumes-local/mockup.html`), with its RPCs in `sidecar/fabric_desktop/databricks_volumes_service.py`. User docs:
-[engines.md](../engines.md#unity-catalog-volumes-on-this-pc-preview). Code: `sidecar/fabric_desktop/databricks_volumes.py`.
+[engines.md](../engines.md#unity-catalog-volumes-on-this-pc). Code: `sidecar/fabric_desktop/databricks_volumes.py`.
 
 ## Sources (docs.databricks.com, read 2026-11-24)
 

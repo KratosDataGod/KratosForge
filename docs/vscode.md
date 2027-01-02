@@ -1,4 +1,4 @@
-# VS Code and KratosForge (Preview)
+# VS Code and KratosForge
 
 Use VS Code and KratosForge together on the same notebooks. Notebooks are plain `.ipynb` files, so VS Code opens them as they are, and KratosForge keeps running them on this PC, side by side with Fabric, and publishing them.
 

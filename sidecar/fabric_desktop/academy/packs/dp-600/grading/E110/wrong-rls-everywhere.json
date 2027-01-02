@@ -1,0 +1,40 @@
+{
+  "_about": "A model of a request to build composite models on a shared semantic model. Record each answer: tenant_setting is the admin setting's name; permission_on_source is Read, Build or Write; each chain model's supported is true or false; the RLS answers, relationship_kind (regular or limited) and the other answers are true or false.",
+  "source_model": {
+    "name": "Sales (certified)",
+    "workspace": "Fabric F64 capacity",
+    "has": [
+      "row-level security by region",
+      "a calculation group: Time intelligence"
+    ]
+  },
+  "tenant_setting": "Allow DirectQuery connection to Power BI semantic models",
+  "permission_on_source": "Build",
+  "chain": {
+    "regional": {
+      "built_on": "Sales (certified)",
+      "supported": true
+    },
+    "team": {
+      "built_on": "regional",
+      "supported": true
+    },
+    "personal": {
+      "built_on": "team",
+      "supported": false
+    }
+  },
+  "local_table": {
+    "name": "Targets",
+    "source": "an Excel file the analyst imports",
+    "related_on": "Region"
+  },
+  "rls": {
+    "sales_rules_apply_to_sales_tables": true,
+    "sales_rules_apply_to_targets": true
+  },
+  "relationship_kind": "regular",
+  "remote_calculation_group_is_safe": false,
+  "my_workspace_model_can_be_a_source": false,
+  "data_can_move_between_sources": true
+}

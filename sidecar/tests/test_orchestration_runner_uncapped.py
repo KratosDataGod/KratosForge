@@ -247,3 +247,23 @@ def test_a_mock_for_the_parents_step_doesnt_refuse_a_child_pipeline():
     # The top-level run still says when a mock names no activity of it.
     problems = PipelineRun(loads(pipeline(wait("W"))), mocks={"Nothing": {}}).check()
     assert [p["message"] for p in problems] == ["There is no activity 'Nothing' to mock."]
+
+
+def test_a_mock_can_name_a_step_inside_a_child_pipeline():
+    """WR-1292: the top-level run counted only its own activities, so a mock for a child pipeline's step (a Copy
+    that can't run on this PC) was refused before the run: "There is no activity 'Child copy' to mock"."""
+    grandchild = pipeline(act("Deep copy", "Copy"), name="g")
+    child = pipeline(act("Child copy", "Copy"), act("Run g", "ExecutePipeline", ("Child copy",), pipeline={"referenceName": "g"}),
+                     name="c")
+    text = pipeline(wait("First"), act("Run child", "ExecutePipeline", ("First",), pipeline={"referenceName": "c"}))
+    mocks = {"Child copy": {}, "Deep copy": {}}
+    assert PipelineRun(loads(text), children={"c": child, "g": grandchild}, mocks=mocks).check() == []
+    r = PipelineRun(loads(text), children={"c": child, "g": grandchild}, mocks=mocks, wait_scale=0).run()
+    assert r.state == "succeeded", r.to_json()["activities"]
+    assert r.to_json()["real"]["mocked"] == ["Child copy", "Deep copy"]
+    # A mock that names no activity anywhere the run reaches is still refused, once.
+    problems = PipelineRun(loads(text), children={"c": child, "g": grandchild}, mocks=mocks | {"Nowhere": {}}).check()
+    assert [p["message"] for p in problems] == ["There is no activity 'Nowhere' to mock."]
+    # Without the child's definition, the child's step names are unknown too (and check says the definition is missing).
+    codes = [p["code"] for p in PipelineRun(loads(text), mocks={"Child copy": {}}).check()]
+    assert codes.count("unknown_mock") == 1 and "child_definition_missing" in codes

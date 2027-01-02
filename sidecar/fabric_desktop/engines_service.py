@@ -90,7 +90,8 @@ METHODS = {"engine_catalog", "engine_connections", "engine_prepare", "engine_sel
            "databricks_job_validate", "databricks_job_create", "databricks_job_run", "databricks_jobs_named",
            "snowflake_query_credits", "snowpark_api_check",
             "snowflake_objects", "snowflake_object", "access_platform_grants", "snowflake_history", "snowflake_credits",
-            "snowflake_tasks", "snowflake_dynamic_tables", "snowflake_task_runs", "snowflake_refreshes", "snowflake_loads"}
+            "snowflake_tasks", "snowflake_dynamic_tables", "snowflake_task_runs", "snowflake_refreshes", "snowflake_loads",
+            "snowflake_warehouses"}
 # One JobAuthoring per workspace and sign-in for the life of the process. Each confirmed call makes its own
 # grant (authorization.confirmed), so the single-use step is the app's confirm dialog with its busy guard,
 # as for every confirmed action; JobAuthoring's spent set only stops one grant object being used twice.
@@ -514,6 +515,18 @@ class EnginesMixin:
         except (snowflake_auth.SnowflakeAuthError, snowflake_remote.SnowflakeError) as exc:
             return {"ok": False, "kind": kind, "items": [], "next": "", "error": redact.secrets(str(exc))}
         return redact.walk(page | {"ok": True})
+
+    def snowflake_warehouses(self, connection: str) -> dict[str, Any]:
+        """Workspaces > Snowflake > Compute: the warehouses the connection's role sees, from SHOW
+        WAREHOUSES as that role, with no warehouse: nothing resumes and no warehouse credits are used.
+        Read only: nothing here starts, stops or changes a warehouse."""
+        from .engines import snowflake_auth, snowflake_compute, snowflake_remote
+        conn, _, _ = self._snowflake_connection(connection)
+        try:
+            out = snowflake_compute.warehouses(conn, self._snowflake_client(conn))
+        except (snowflake_auth.SnowflakeAuthError, snowflake_remote.SnowflakeError) as exc:
+            return {"ok": False, "items": [], "error": redact.secrets(str(exc))}
+        return redact.walk(out | {"ok": True})
 
     def access_platform_grants(self, databricks: str = "", databricks_objects: list[Any] | None = None,
                                snowflake: str = "", snowflake_objects: list[Any] | None = None) -> dict[str, Any]:

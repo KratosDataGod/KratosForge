@@ -56,3 +56,12 @@ def register(con: duckdb.DuckDBPyConnection) -> None:
     except duckdb.Error as exc:  # already registered on this connection
         if "already" not in str(exc).lower():
             raise
+    try:  # WR-1033: JSON_MODIFY's function; a learner's package has no T-SQL translator, so nothing calls it there
+        from .localdata import tsql_json_modify
+    except ImportError:
+        return
+    try:
+        tsql_json_modify.register(con)
+    except duckdb.Error as exc:  # already registered on this connection
+        if "already" not in str(exc).lower():
+            raise

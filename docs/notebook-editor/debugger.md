@@ -1,4 +1,4 @@
-# Debug a notebook (Preview)
+# Debug a notebook
 
 Set breakpoints in notebook cells, run to them, step through the code line by line and look at
 the variables at each step. The debugger is in Preview: it shows while **Settings > Preview

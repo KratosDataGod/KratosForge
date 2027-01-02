@@ -278,7 +278,7 @@ Each failed request, and each drop, also adds a `notice_not_delivered` line to t
 
 ## Incidents
 
-The agent opens one incident per problem in each environment's `incidents/incidents.json`. [Incidents (Preview)](agent.md#incidents-preview) lists when each kind opens and recovers. These entries cover what to do.
+The agent opens one incident per problem in each environment's `incidents/incidents.json`. [Incidents](agent.md#incidents) lists when each kind opens and recovers. These entries cover what to do.
 
 ### Run failed
 
@@ -324,7 +324,7 @@ The agent opens one incident per problem in each environment's `incidents/incide
 
 - **Message** (`workloads/evaluate.py`, incident title): `<table> is below its success objective in <Env>`
 
-**Means.** Fewer of the table's recent runs succeeded than its [objective](metadata-guide.md#reliability-objectives-preview) asks. The text gives the count and the rate.
+**Means.** Fewer of the table's recent runs succeeded than its [objective](metadata-guide.md#reliability-objectives) asks. The text gives the count and the rate.
 
 **Check first.** The table's recent failed runs. Look for a pattern, such as one time of day or one category.
 

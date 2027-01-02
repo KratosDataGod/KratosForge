@@ -19,7 +19,7 @@ KratosForge lets many teams build on one platform without stepping on each other
 
 All of it happens on the **Platform** page (the central team), **Data mesh > Requests** (requests from everyone), **Data mesh > Project > Products and links** (a project's own products and links) and **Data mesh > Products** (finding other teams' products). See [The platform](platform.md#who-can-do-what).
 
-## Home: the mesh for who you are (Preview)
+## Home: the mesh for who you are
 
 **Data mesh > Home** is where the page opens. It shows the same catalog three ways, one for each of the people who run a mesh; pick one at the top right and KratosForge remembers it on this PC. The first time, it starts on **My team** if you own a data product or have a project open, on **On call** if you're a platform admin, and on **Organization** otherwise. Home needs no metadata project open: a CDO or an on-call engineer can use it without one.
 
@@ -29,19 +29,19 @@ All of it happens on the **Platform** page (the central team), **Data mesh > Req
 | **On call** | Whoever is on call | Active incidents that reach a data product, with its readers and owners, who to wake, landing sources late in Prod, shortcuts broken at their last check, and owner gaps |
 | **Organization** | The CDO and domain leads | Totals, one row per top-level domain (subdomains count toward their parent), and requests that have waited more than 5 days |
 
-Home only reads: the catalog (products, requests, follows, access reviews, domains, shortcuts, owner coverage), the landing zone on On call, and the incident lists of the project open on this PC. Each card opens the page that acts: **Decide** opens [Requests](#requests-preview), a product opens its page, an incident opens it in Monitor. Something it couldn't read is named at the top and its card says so, rather than showing a zero. Incidents need a project open, because incident lists belong to a project's environments.
+Home only reads: the catalog (products, requests, follows, access reviews, domains, shortcuts, owner coverage), the landing zone on On call, and the incident lists of the project open on this PC. Each card opens the page that acts: **Decide** opens [Requests](#requests), a product opens its page, an incident opens it in Monitor. Something it couldn't read is named at the top and its card says so, rather than showing a zero. Incidents need a project open, because incident lists belong to a project's environments.
 
-## Products (Preview)
+## Products
 
-**Data mesh > Products** is every team's published data products, for producers and readers alike, and works with no project open. It was **OneLake > Data products**; that tab and every link now open it here. Open a product for its page: endorsement, its checklist, who has access (with access reviews for its owner), Follow, and Ask for a change. For a product of the project open on this PC, **Edit definition** opens **Project > Products and links**, where its definition file is edited. See [Data products](user-guide.md#data-products-preview).
+**Data mesh > Products** is every team's published data products, for producers and readers alike, and works with no project open. It was **OneLake > Data products**; that tab and every link now open it here. Open a product for its page: endorsement, its checklist, who has access (with access reviews for its owner), Follow, and Ask for a change. For a product of the project open on this PC, **Edit definition** opens **Project > Products and links**, where its definition file is edited. See [Data products](user-guide.md#data-products).
 
-## Requests (Preview)
+## Requests
 
 **Data mesh > Requests** is everyone's inbox for the mesh, and works with no project open. **Waiting on you** lists what you can decide: a data product's owner decides who else may read it and changes to it, a domain's owners answer requests for a new product from their domain, and platform admins decide the rest and can decide any request. **Sent by you** lists what you asked for, who decided it and their note. **Everything** shows every request in the catalog. It opens on Waiting on you when something waits on you, and on Sent by you otherwise.
 
 It was Platform > Requests, and older links open it here. Approve does what was asked (for access, it gives the project access in the catalog), Accept on a data request records your reply and builds nothing, Decline records your note, and Withdraw takes back your own request. **Ask for data** and **New request** send one.
 
-## Domains (Preview)
+## Domains
 
 **Data mesh > Domains** has three tabs. **Domains** lists every domain and subdomain with its owners, the projects that joined it and their published data products, and **Access groups** for its Entra ID groups. Everyone sees it, with or without a project open; only platform admins see **Import from Fabric**, **New domain**, **Edit** and **Delete** (see [Domains come from Fabric](#domains-come-from-fabric)). It was Platform > Set up > Domains, and older links open it here. **Map** shows how domains feed each other (below). **This project** is the open project's own domain and workspaces (see [Join the mesh](#join-the-mesh)).
 
@@ -88,7 +88,7 @@ format = 2
 
 Nothing else in the project changes, and a project without `project.toml` works exactly as before. Domains come from the platform; platform admins create them on **Data mesh > Domains > Domains**.
 
-### Members and joining a domain (Preview)
+### Members and joining a domain
 
 A project in the catalog has **owners** and **members**, listed in the **Members** card on **Data mesh > Domains > This project**. Only a project's members, or a platform admin, can:
 
@@ -107,12 +107,12 @@ What it writes: `catalog.project_member` (one row per person and project) and, f
 
 The mesh's domains and subdomains are the ones defined in Fabric (Admin portal > Domains), so a project's domain here is the same one its workspaces have in Fabric.
 
-Each domain's roles (owners, contributors, workspace admins, creators, readers, viewers, stewards) go to Entra ID security groups: **Access groups** on a domain suggests a name for each, links groups you already have, and writes the scripts to create them. See [Entra ID groups per domain](platform.md#entra-id-groups-per-domain-preview).
+Each domain's roles (owners, contributors, workspace admins, creators, readers, viewers, stewards) go to Entra ID security groups: **Access groups** on a domain suggests a name for each, links groups you already have, and writes the scripts to create them. See [Entra ID groups per domain](platform.md#entra-id-groups-per-domain).
 
 | Step | Who | Needs |
 | --- | --- | --- |
 | **Import from Fabric** on **Data mesh > Domains** copies every Fabric domain and subdomain into the platform's catalog | A platform admin who is also a **Fabric administrator** | Fabric's domain list is an admin API (`GET /v1/admin/domains`, `Tenant.Read.All`). KratosForge asks for it only at this step. Each domain's admins are read too (`GET /v1/admin/domains/{id}/roleAssignments`, same permission). No app registration |
-| **New domain** on **Data mesh > Domains** creates the domain or subdomain in Fabric, then keeps it in the platform linked to it (Preview) | A platform admin who is also a **Fabric administrator** | `POST /v1/admin/domains` with `Tenant.ReadWrite.All`, asked for only at this step. The platform's checks (name, parent, platform admin) run first, so a domain the platform would refuse is never created in Fabric. Someone who isn't a Fabric administrator is told so, and can save the domain in the platform only. Not yet tried against a real tenant |
+| **New domain** on **Data mesh > Domains** creates the domain or subdomain in Fabric, then keeps it in the platform linked to it | A platform admin who is also a **Fabric administrator** | `POST /v1/admin/domains` with `Tenant.ReadWrite.All`, asked for only at this step. The platform's checks (name, parent, platform admin) run first, so a domain the platform would refuse is never created in Fabric. Someone who isn't a Fabric administrator is told so, and can save the domain in the platform only. Not yet tried against a real tenant |
 | Seeing the domains, joining one, and the mesh map on Home | Everyone | Nothing: the names are read from the platform's catalog |
 | **Data mesh > Domains > This project** shows which Fabric domain each of the project's workspaces is in, with **Use it** to pick it | Anyone who can see the workspace | Nothing new: each workspace says its domain to its members. Without an import, only the domain's id is known, so the tab asks for a Fabric administrator to import |
 
@@ -181,11 +181,11 @@ entity = "gold.dim_customer"
 
 A reader that hasn't listed its columns counts as relying on every column of the port it links to.
 
-**The change window (Preview).** A platform can agree when changes reach Prod, for example Monday to Thursday, 08:00 to 16:00 London time. A promote to an environment the window covers (Prod unless it says otherwise) that changes products other projects read, outside the window, gets a warning naming those projects. It never blocks: you can still promote, and the promote's answer repeats the warning. A project nobody else reads, a platform without a window, and a platform made before change windows get no warning. Platform admins set it in Platform > Govern > Governance, on the Change window card (shown unless your organization's policy turns it off): pick the days, the From and Until times on the same day, the time zone and whether it covers Prod or Test and Prod, or clear it. Everyone else sees it there read only. Behind the screen it's the platform's `save_change_window` operation (`days` from mon to sun, `start` and `end` as "HH:MM", `time_zone` such as "Europe/London", `envs` from test and prod), and anyone can read it with `change_window`. The time is judged in the window's time zone, so it's the same on every PC.
+**The change window.** A platform can agree when changes reach Prod, for example Monday to Thursday, 08:00 to 16:00 London time. A promote to an environment the window covers (Prod unless it says otherwise) that changes products other projects read, outside the window, gets a warning naming those projects. It never blocks: you can still promote, and the promote's answer repeats the warning. A project nobody else reads, a platform without a window, and a platform made before change windows get no warning. Platform admins set it in Platform > Govern > Governance, on the Change window card (shown unless your organization's policy turns it off): pick the days, the From and Until times on the same day, the time zone and whether it covers Prod or Test and Prod, or clear it. Everyone else sees it there read only. Behind the screen it's the platform's `save_change_window` operation (`days` from mon to sun, `start` and `end` as "HH:MM", `time_zone` such as "Europe/London", `envs` from test and prod), and anyone can read it with `change_window`. The time is judged in the window's time zone, so it's the same on every PC.
 
 **Deprecating a product.** Set `status = "deprecated"` and `deprecated_on`, then promote or publish. The first publish as deprecated, or one with a new date, sends one Teams notice (`product.deprecated`) to the projects that link to it, through the platform's Teams routes (see [the governance guide](governance-guide.md#teams-notices-for-requests-and-shortcuts)); the publish's answer lists who was told. A notice that can't be sent never stops the publish: the answer says so. From the date on, the catalog takes no new links to it, and a project that still links to it can't promote until it moves the link (before the date, its promote gets a note saying when). Runs aren't stopped: a running pipeline keeps reading until its team moves it.
 
-## Promises to readers (Preview)
+## Promises to readers
 
 A product can promise its readers how fresh and how clean its data is, in its own file:
 
@@ -205,19 +205,19 @@ Any one of `within_hours`, `by` and `max_rejected_pct` is enough. The save gate 
 
 **When it's broken.** Each incident check (an agent on its timer, the app every 10 minutes, or **Check now** on Monitor > Incidents) checks every port's table against its products' promises, from the run log alone. A late load or too many rejected rows opens one **Promise broken** incident for that table, naming the products and why, and it resolves itself once a later load keeps the promise. When the table's own `[freshness]` already reports it late, the promise doesn't report the same lateness again. From there it's an incident like any other: who's affected, Teams notices and the incident's SLA.
 
-## Follow a product (Preview)
+## Follow a product
 
 **Follow** on a product's page (**Data mesh > Products >** the product) tells you in Teams when a promote to Prod changes it: it's deprecated (and when it stops), it has a new version, or a port's columns are added, removed or retyped. Whoever links a project to a product follows it without asking, so its readers hear too. **Following** on the list shows only the products you follow; choose **Following** on a product's page to stop.
 
 Only Prod counts, because that's what readers' projects read. Each environment keeps what it last published (`catalog.product_env`), so a change is told once, when it reaches Prod, not again on the next promote. The notice goes to the platform's Teams routes as `product.changed`, naming the people it's for ([governance-guide.md](governance-guide.md)), except whoever promoted it. Who follows a product is personal data: only its owners and platform admins can list its followers. People a deprecation was already sent to as `product.deprecated` don't get it again in `product.changed`; other followers do. A platform made before following shows no Follow button until a platform admin runs **Finish or repair** once.
 
-**How each product is doing now (Preview).** **Status** on **Data mesh > Products** shows each product as Red, Amber or Green in one environment (Prod unless you pick Test or Dev). Red means an open incident stops its load: a failed load of one of its tables, or an agent offline when no other agent in that environment is live. Amber means one of its tables is late, it broke its promise to readers, or an agent is offline while another live agent carries on. Green means nothing is open. Red rows come first. Each row says why (the kind of problem and the table, for example "Load failed: silver.orders"), how many readers a Red product affects, and what its team last did (for example "Acknowledged by its team"). Incident text, notes and people's names stay with the team. Readers can't see a team's incidents, so the team's own incident check reports the status: the app while it's open, or the team's agent when one checks the environment. It writes `catalog.product_status` only when a product's status changed, and only a project's own members or a platform admin can report for it. A product nobody has checked shows **Not checked**, and a status older than a day says when it was last checked. A platform made before the Status view shows no **Status** button until a platform admin runs **Finish or repair** once.
+**How each product is doing now.** **Status** on **Data mesh > Products** shows each product as Red, Amber or Green in one environment (Prod unless you pick Test or Dev). Red means an open incident stops its load: a failed load of one of its tables, or an agent offline when no other agent in that environment is live. Amber means one of its tables is late, it broke its promise to readers, or an agent is offline while another live agent carries on. Green means nothing is open. Red rows come first. Each row says why (the kind of problem and the table, for example "Load failed: silver.orders"), how many readers a Red product affects, and what its team last did (for example "Acknowledged by its team"). Incident text, notes and people's names stay with the team. Readers can't see a team's incidents, so the team's own incident check reports the status: the app while it's open, or the team's agent when one checks the environment. It writes `catalog.product_status` only when a product's status changed, and only a project's own members or a platform admin can report for it. A product nobody has checked shows **Not checked**, and a status older than a day says when it was last checked. A platform made before the Status view shows no **Status** button until a platform admin runs **Finish or repair** once.
 
 ## Endorsement
 
 Preview. **Data mesh > Products**, then select a product's name. The product's page shows its endorsement next to its name.
 
-**Endorsement** (Certified, Promoted or Master data) is set in Fabric, on the item's settings. KratosForge reads it and never sets it. The items are the lakehouse each port lives in, in the highest environment the product is published to (Prod, else Test, else Dev), and the semantic models and reports its owner grouped under it ([Tables, semantic models and reports](#tables-semantic-models-and-reports-preview)). When a product has a semantic model, the badge by its name is the model's endorsement.
+**Endorsement** (Certified, Promoted or Master data) is set in Fabric, on the item's settings. KratosForge reads it and never sets it. The items are the lakehouse each port lives in, in the highest environment the product is published to (Prod, else Test, else Dev), and the semantic models and reports its owner grouped under it ([Tables, semantic models and reports](#tables-semantic-models-and-reports)). When a product has a semantic model, the badge by its name is the model's endorsement.
 
 - **Only Fabric administrators can read it.** Fabric shows endorsement through an API only in Power BI's admin tenant scan (`POST /v1.0/myorg/admin/workspaces/getInfo`, then `scanStatus` and `scanResult`); Fabric's Get Item doesn't return it. **Scan now** shows to platform admins. It works for one who is also a Fabric administrator; anyone else is told so and nothing is saved.
 - **What a scan reads and writes.** It scans only the workspaces the platform's published products, and their semantic models and reports, live in, at most 100 a call, and asks for no lineage, data sources, schemas, expressions or users. It writes what it read for each product item to `catalog.endorsement` in the platform's catalog: the endorsement, who certified it when Fabric says, when, and who scanned. Each scan is in the platform's audit log, without the certifier's name.
@@ -226,7 +226,7 @@ Preview. **Data mesh > Products**, then select a product's name. The product's p
 
 An older UDF_Platform doesn't have these functions yet. The page then says: *After an update, a platform admin runs Platform > Settings > Finish or repair once.*
 
-## Tables, semantic models and reports (Preview)
+## Tables, semantic models and reports
 
 A data product's page groups what it offers under **What it offers**: **Tables**, **Semantic models** and **Reports**, each with how many. Each semantic model and report shows its own endorsement badge, as the last tenant scan read it (**Endorsement unknown** until a scan has read it). Tables show their lakehouse and environment and have no badge of their own: their lakehouse's endorsement is on the Endorsement card.
 
@@ -244,7 +244,7 @@ The product's checklist (`contract.endorsed`) still reads the lakehouses its por
 
 **Data mesh > Products > Link**, **Data products > Other teams' products > Link**, or **Links > New link.** Pick a product and port, a name for it, and which of their environments each of yours reads. Dev usually reads their Prod, so you build against real data without copying it. The catalog refuses a link to a draft, to a private product, or to a domain product from another domain, unless the product's owner let your project in: **Data mesh > Products > Request access** sends them a request, and once they approve it on **Data mesh > Requests**, **Link** works. Approving lets the link be made; the owner still gives read access in OneLake (a data access role on their Product workspace). The owner can take that access away later on the product's page under **Access given**; a link already made stays.
 
-**Ask for data (Preview).** When the product you need doesn't exist yet, or needs a change, ask the team that would make it: **Data mesh > Products > Ask for data**, or **Ask for a change** on a product's page. Say what you need it for and, if it matters, by when. A new product goes to its domain's owners, a change to the product's owner, and either can be answered by a platform admin. Whoever accepts replies with how and when, and you see the answer on **Data mesh > Requests**. Nothing is built for you: accepting is the team's promise, recorded in the platform's audit log.
+**Ask for data.** When the product you need doesn't exist yet, or needs a change, ask the team that would make it: **Data mesh > Products > Ask for data**, or **Ask for a change** on a product's page. Say what you need it for and, if it matters, by when. A new product goes to its domain's owners, a change to the product's owner, and either can be answered by a platform admin. Whoever accepts replies with how and when, and you see the answer on **Data mesh > Requests**. Nothing is built for you: accepting is the team's promise, recorded in the platform's audit log.
 
 An entity reads a link like any source:
 
@@ -278,7 +278,7 @@ To widen `accepts` or change `[columns]`, edit `links/<alias>.toml`. Your next p
 
 An older UDF_Platform keeps neither. The link still saves, with `accepts` in its file, and says: *A platform admin runs Platform > Settings > Finish or repair once.* The same goes for a product's history: the publish works, and says the history needs **Finish or repair**.
 
-When a table behind a product has an incident, the incident page lists the products built on it, the projects linked to them and who to tell, with **Tell them** to post it in Teams. See [Who's affected](user-guide.md#whos-affected-preview).
+When a table behind a product has an incident, the incident page lists the products built on it, the projects linked to them and who to tell, with **Tell them** to post it in Teams. See [Who's affected](user-guide.md#whos-affected).
 
 ## Catalog text (About)
 
@@ -297,7 +297,7 @@ description = "Primary email address"
 classification = "confidential"
 ```
 
-### Scan for sensitive data (Preview)
+### Scan for sensitive data
 
 **Scan for sensitive data** on the About card reads the first 10,000 rows of the entity's Dev table on this PC and suggests which columns hold personal (PII), health (PHI) or payment (PCI) data, from the values (email addresses, phone numbers, US SSNs, card numbers that pass the Luhn check, IBANs that pass their check digits, IP addresses) or, when the values say nothing, from the column's name. A column is suggested when at least 80% of its non-empty sampled values match one pattern.
 

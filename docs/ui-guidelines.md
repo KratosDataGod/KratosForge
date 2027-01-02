@@ -82,7 +82,7 @@ body.replaceChildren(withHowItWorks(content, howItWorks("platform.overview", {
 
 ## Pop-out windows
 
-A section people watch while they work elsewhere (a run list, a monitoring hub) can open in a window of its own, to keep on another screen. Monitor's runs list and Fabric hub are the first ([user guide](user-guide.md#pop-out-windows-preview)); a new one uses the same pattern, in the same words:
+A section people watch while they work elsewhere (a run list, a monitoring hub) can open in a window of its own, to keep on another screen. Monitor's runs list and Fabric hub are the first ([user guide](user-guide.md#pop-out-windows)); a new one uses the same pattern, in the same words:
 
 - **Pop out** (`popOutButton(section, label)`, icon `open`) is the page's button, top right, named for what it pops out (**Pop out runs**, **Pop out hub**). It shows only in the main window.
 - While the section is out, the main window keeps a band in its place (`poppedOutBand`): the section's title, "In a window of its own", **Show window** and **Dock back**. The rest of the page takes the room.

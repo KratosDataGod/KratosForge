@@ -1,4 +1,4 @@
-# Academy (Preview)
+# Academy
 
 **Academy** is at the bottom of the left rail, above Source control and Settings, where Learn used to
 be. It prepares you for a certification, starting with DP-700 (Implementing Data Engineering Solutions
@@ -84,7 +84,7 @@ Academy uses KratosForge's own exercises and questions, never real exam question
 
 The plan behind Academy is in [Academy plan](academy/README.md).
 
-## Completion certificates (Preview)
+## Completion certificates
 
 Academy > Portfolio > **Certificates** shows what you need to do for a path's completion certificate: pass
 every hands-on exercise on the path (LOCAL VERIFIED) and score 70% or more on one practice exam (SIMULATED).

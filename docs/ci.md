@@ -1,8 +1,8 @@
-# Project checks in your CI pipeline (Preview)
+# Project checks in your CI pipeline
 
 `fabric-desktop ci check` runs a project's checks on a pull request, in your own GitHub Actions or Azure DevOps pipeline, so a team can make them a merge gate. The checks are the same ones KratosForge runs before a promote. It prints one report and exits with a code your pipeline gates on. It is a command for your pipeline, with no screen in the app.
 
-By default it reads files on the runner only. It signs in to nothing and calls no platform, Fabric or OneLake. KratosForge stores no secret, and the example pipelines give their checks jobs none. To also compare the deploy plan with the Test workspace, a separate job signs in as your pipeline's own identity and only reads ([Compare with the workspace](#compare-with-the-workspace-preview)).
+By default it reads files on the runner only. It signs in to nothing and calls no platform, Fabric or OneLake. KratosForge stores no secret, and the example pipelines give their checks jobs none. To also compare the deploy plan with the Test workspace, a separate job signs in as your pipeline's own identity and only reads ([Compare with the workspace](#compare-with-the-workspace)).
 
 ## What it checks
 
@@ -80,7 +80,7 @@ fabric-desktop ci check --part code --project project --report kratosforge-code.
 - **Pin the engine.** Install KratosForge from a reviewed commit, so an update reaches your pipeline only when you change the commit.
 - **What it doesn't do.** It doesn't run the project's transforms, read data or check data quality. Those need the platform, Fabric or OneLake. Only `--compare-workspace` reads Fabric, and only the workspace's item list and definitions. `fabric-desktop parity-check` checks KratosForge's own translations, not your project, so it isn't part of this check.
 
-## Compare with the workspace (Preview)
+## Compare with the workspace
 
 `--compare-workspace` also compares the deploy plan with the target workspace, so the report says what a deploy would do there. It needs `--deploy-env`, `--workspace-id` and `--part policy`, and it runs in its own job, apart from the jobs that run the pull request's code.
 
@@ -105,7 +105,7 @@ To set it up:
 
 This hasn't been tried on a live tenant yet, so it is Preview. It is an option of the pipeline command, with no screen in the app.
 
-## Run a notebook in your pipeline (Preview)
+## Run a notebook in your pipeline
 
 `fabric-desktop nb run` runs a notebook file from top to bottom, with no screen and no sign-in, so a pipeline can check that it still runs. It uses the same kernel as the app's local runs, so `spark`, `display` and `notebookutils` work as they do on a PC.
 
@@ -135,5 +135,5 @@ This is stage 2 of PB-145. Each later stage builds on the one before, and none s
 | Stage | What it adds | Rules it keeps |
 | --- | --- | --- |
 | **1. Checks and a plan from files** (this page) | `ci check` with the save gate, tests, governance and a deploy plan from the files, in a policy part and a code part, with a JSON report, exit codes, and two-job example pipelines tested against fakes on a Windows runner. | Nothing signs in, nothing is stored, nothing is written. |
-| **2. Plan against the workspace** ([above](#compare-with-the-workspace-preview)) | `ci check --compare-workspace items` or `definitions`: the deployment preview's compare (New, Changed, Same, only in the workspace), read with the pipeline's own identity. That is a GitHub OpenID Connect federated credential or an Azure DevOps workload identity service connection, set up by the team, never by KratosForge. It runs in a separate job, behind an approval on the identity. | Read-only Fabric calls, enforced by the client. KratosForge registers no app, keeps no token on disk and never sees a client secret. Untested on a live tenant until a test-workspace run, so it stays Preview. |
+| **2. Plan against the workspace** ([above](#compare-with-the-workspace)) | `ci check --compare-workspace items` or `definitions`: the deployment preview's compare (New, Changed, Same, only in the workspace), read with the pipeline's own identity. That is a GitHub OpenID Connect federated credential or an Azure DevOps workload identity service connection, set up by the team, never by KratosForge. It runs in a separate job, behind an approval on the identity. | Read-only Fabric calls, enforced by the client. KratosForge registers no app, keeps no token on disk and never sees a client secret. Untested on a live tenant until a test-workspace run, so it stays Preview. |
 | **3. Apply** | `ci check --apply`, which deploys the plan only when the pipeline passes `--apply`, the plan has no errors, the fingerprint matches the plan the pull request showed, and the target environment's policy allows a CI deploy. A Prod target also needs its name typed in the pipeline (`--confirm-name`), as a Prod write does in the app. | Without `--apply` it stays a plan. An item that is only in the workspace is never removed. A live run on the test workspace comes first and needs the product owner's approval. |

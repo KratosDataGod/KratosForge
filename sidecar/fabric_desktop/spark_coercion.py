@@ -34,7 +34,7 @@ from sqlglot.optimizer.annotate_types import annotate_types
 from sqlglot.optimizer.qualify import qualify
 from sqlglot.schema import MappingSchema
 
-from .spark_decimals import Refused
+from .spark_decimals import Refused, lateral_view_types
 
 log = logging.getLogger(__name__)
 
@@ -216,6 +216,7 @@ def _star_set_types(statement: exp.Expr, conn: Any, schema: MappingSchema | None
         copy = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
                        quote_identifiers=False, identify=False, expand_stars=True)
         annotate_types(copy, schema=schema, dialect="spark")
+        lateral_view_types(copy, schema)  # WR-1087
         given: dict[tuple[int, int], list[Type | None]] = {}
         for side in (n for n in copy.walk() if _STAR_SIDE in n.meta):
             for number in side.meta[_STAR_SIDE]:
@@ -584,7 +585,10 @@ def _to_sql(value: str, t: Type, to: Type, depth: int = 0) -> str:
         name = f"kf_coerce_m{depth}"
         key = _to_sql(f"{name}.key", t[1], to[1], depth + 1)
         val = _to_sql(f"{name}.value", t[2], to[2], depth + 1)
-        return f"MAP_FROM_ENTRIES(LIST_TRANSFORM(MAP_ENTRIES({value}), lambda {name}: {{'key': {key}, 'value': {val}}}))"
+        # cast to the map's own type so what reads it can type it (sqlglot can't type MAP_FROM_ENTRIES): a CAST of an
+        # array of such maps to STRING is then written as Spark writes maps, {1 -> 1.5}, not {1=1.5} (WR-1220)
+        return (f"CAST(MAP_FROM_ENTRIES(LIST_TRANSFORM(MAP_ENTRIES({value}), lambda {name}: "
+                f"{{'key': {key}, 'value': {val}}})) AS {_duck_name(to)})")
     if t[0] == "null":
         return value
     if t[0] == "string" and to[0] == "int":
@@ -701,6 +705,8 @@ def spark_coercions(statement: exp.Expr, conn: Any, schema: MappingSchema | None
                 _ansi_check(kind, what, code, ordered)
                 continue
             if arrays_only and not any(t[0] in ("array", "map") for t in ordered):
+                if len({t[1] for t in ordered if t[0] == "interval"}) > 1:
+                    _plan(kind, what, code, ordered)  # a day-time with a year-month interval: no one type (WR-1221)
                 continue  # plain values: spark_branch_types' to type (it runs first, so retyping them here too
                 # would give the same type; skipped so each value is written once)
             if kind == _SET and len(ordered) > 2 and not any(t[0] == "other" for t in ordered):
@@ -839,6 +845,7 @@ def _type_columns(statement: exp.Expr, conn: Any, schema: MappingSchema | None,
         copy = qualify(copy, schema=schema, dialect="spark", validate_qualify_columns=False,
                        quote_identifiers=False, identify=False)
         annotate_types(copy, schema=schema, dialect="spark")
+        lateral_view_types(copy, schema)  # WR-1087
     except Exception as exc:  # noqa: BLE001 - columns go untyped; literals and casts are still typed; logged
         log.info("Spark coercions: columns not typed: %s: %s", type(exc).__name__, exc)
         return

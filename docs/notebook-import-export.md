@@ -1,4 +1,4 @@
-# Fabric and Databricks notebook formats (Preview)
+# Fabric and Databricks notebook formats
 
 KratosForge reads and writes notebooks in the formats Fabric, Databricks and Jupyter tools use, so you can bring work in from another tool and hand a notebook to someone who doesn't use KratosForge. This is in Preview: the Fabric and Databricks formats follow what those products write, but haven't yet been checked against every version of a live workspace.
 
@@ -63,7 +63,7 @@ Every Databricks import (source files and `.dbc` archives) and every export as D
 | `dbutils.library.restartPython()` | Kept; it runs on this PC. In Fabric the call is `notebookutils.session.restartPython()`, and scheduled runs should get their packages from the Fabric environment | Before running in Fabric |
 | `dbutils.fs.mount` and other mount calls, `dbutils.library.install`, `dbutils.credentials` | Kept, but there's no equivalent on this PC | Check |
 | `dbfs:/`, `/dbfs/` and `/Workspace/` paths | Kept, but neither this PC nor Fabric can reach Databricks storage: use `Files/` or `Tables/` in a lakehouse | Check |
-| `/Volumes/...` and `dbfs:/Volumes/...` paths | Kept; on this PC they read and write a Unity Catalog volume's folder here ([volumes on this PC](engines.md#unity-catalog-volumes-on-this-pc-preview)). Fabric has no volumes: point them at `Files/` in a lakehouse | Before running in Fabric |
+| `/Volumes/...` and `dbfs:/Volumes/...` paths | Kept; on this PC they read and write a Unity Catalog volume's folder here ([volumes on this PC](engines.md#unity-catalog-volumes-on-this-pc)). Fabric has no volumes: point them at `Files/` in a lakehouse | Before running in Fabric |
 | Delta Live Tables: `import dlt`, `@dlt.` decorators, `CREATE OR REFRESH`, `CREATE STREAMING TABLE`, `CREATE LIVE TABLE`, `APPLY CHANGES INTO`, `EXPECT` constraints | Kept, but only a Databricks pipeline runs them. Rewrite each dataset as a cell that writes its table and run the cells from a pipeline | Check |
 | `spark.databricks.` settings other than `spark.databricks.delta.` (for example `spark.databricks.io.cache.enabled`) | Kept, but Fabric doesn't have them: setting one does nothing there, and reading one fails unless the call gives a default. Delta's own settings work in Fabric and aren't listed | Before running in Fabric |
 | Streams with `trigger(processingTime=...)` or `trigger(continuous=...)` | Kept; on this PC they run once, as `availableNow`. In Fabric a stream that keeps running uses capacity the whole time, and continuous triggers aren't supported: run `trigger(availableNow=True)` on a schedule | Before running in Fabric |

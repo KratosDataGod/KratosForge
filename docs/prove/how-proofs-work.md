@@ -1,6 +1,6 @@
 # How a proof works
 
-A proof runs one notebook on your PC and in Fabric as a controlled experiment, checks whether both produced the same results under rules you can see, and keeps a receipt anyone can check. Open it with **Prove** in the notebook ribbon ([Notebooks and SQL](../notebooks.md#prove-this-notebook-preview) describes the panel). This page describes what happens underneath; the [program plan](plan.md) lists what comes next.
+A proof runs one notebook on your PC and in Fabric as a controlled experiment, checks whether both produced the same results under rules you can see, and keeps a receipt anyone can check. Open it with **Prove** in the notebook ribbon ([Notebooks and SQL](../notebooks.md#prove-this-notebook) describes the panel). This page describes what happens underneath; the [program plan](plan.md) lists what comes next.
 
 !!! note "Preview"
     The Fabric half has been tested by running the exact notebook Fabric would get, in a separate Python process, against Delta tables on disk. A Spark notebook's copy was run on Apache Spark 3.5 with Delta Lake 3.2 on a developer PC standing in for Fabric's Spark. It hasn't run on a live Fabric tenant yet. [Live check](#live-check) lists what to try first.
@@ -18,7 +18,7 @@ Only one proof runs at a time, and the notebook kernel can't run other cells whi
 
 ## Spark notebooks
 
-A notebook that uses Spark (or has `%%sql` cells and doesn't use the lakehouse module) is proven too, including MERGE INTO, UPDATE and DELETE (Preview). On this PC its cells run with this PC's Spark, which already reads and writes through the proof's rules. In Fabric the copy is a Spark notebook, and its first cell points Fabric's own `spark` at the proof before any of your cells run. This is a guardrail on Spark's usual ways to a table, not a sandbox: code that goes around them isn't contained (see the end of this section).
+A notebook that uses Spark (or has `%%sql` cells and doesn't use the lakehouse module) is proven too, including MERGE INTO, UPDATE and DELETE. On this PC its cells run with this PC's Spark, which already reads and writes through the proof's rules. In Fabric the copy is a Spark notebook, and its first cell points Fabric's own `spark` at the proof before any of your cells run. This is a guardrail on Spark's usual ways to a table, not a sandbox: code that goes around them isn't contained (see the end of this section).
 
 - Every table a statement or call reads (`spark.sql`, `%%sql`, `spark.table`, `spark.read.table`, `DeltaTable.forName`, a `Tables/` folder, including one given as `option("path", ...)` or as a `file:/lakehouse/default/...` path) is read at its pinned version, or from this run's own copy once the notebook has changed it.
 - MERGE INTO, UPDATE, DELETE, INSERT, CREATE TABLE, `saveAsTable` and writes to a `Tables/` folder change this run's copy under `Files/_fabric_desktop/proofs/<proof>/fabric/tables/`. The first change to a table that existed copies its pinned version in first, as on this PC, so both runs change the same rows. Spark's rules still apply: CREATE TABLE of a table that exists fails, `mode("append")` adds to it, `IF NOT EXISTS` does nothing.

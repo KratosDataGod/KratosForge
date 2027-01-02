@@ -1055,7 +1055,7 @@ async function chooseDeltaFeatures(e, select, note) {
 }
 
 function deltaRefusedNote(text) {
-  return h("div", { class: "problems" }, h("p", {}, text), docLink("delta-reader-matrix.md#each-tables-own-choice-preview", "See the reader matrix"));
+  return h("div", { class: "problems" }, h("p", {}, text), docLink("delta-reader-matrix.md#each-tables-own-choice", "See the reader matrix"));
 }
 
 // This PC or Fabric runs the environment's entities. Fabric can only reach tables in OneLake.
@@ -2334,7 +2334,7 @@ function ossieImportResult(res, file) {
 // folder (meta_model_semantic_view_status), and its only buttons copy text, open that folder on this PC
 // (meta_model_semantic_view_reveal, audited), or save
 // the view's files there (meta_model_semantic_view_save, previewed and confirmed). Each step links the Learn
-// section it follows (docs/semantic-model-ossie.md#publish-the-view-in-fabric-preview).
+// section it follows (docs/semantic-model-ossie.md#publish-the-view-in-fabric).
 const SV_LEARN = {
   create: "https://learn.microsoft.com/en-us/fabric/fundamentals/semantic-views-create#create-a-view-with-the-starter-file",
   upload: "https://learn.microsoft.com/en-us/fabric/fundamentals/semantic-views-create#upload-existing-yaml-files",

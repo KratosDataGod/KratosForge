@@ -4,7 +4,7 @@ The metadata framework builds and runs your medallion layers (Bronze, Silver, Go
 
 This guide goes from an empty folder to Prod. The [reference](#reference) at the end lists every setting.
 
-> **Tested and not yet tested.** Everything that runs on your PC, including Dev on the PC, the four gates and every load mode, is covered by automated tests on every build. Features that talk to Fabric (promote to Test and Prod, runs in Fabric, Optimize, the semantic model, history and restore, the variable library) are built to Fabric's documented APIs but haven't yet been tried on a live tenant. Several are tagged **Preview** in the app. Some things this guide marks Preview are settings in your project files rather than screens, such as reading **in batches** (`batch_by`), [reliability objectives](#reliability-objectives-preview) and [release records](#release-records). Turning these features off by policy (`show_preview`) hides screens only, so these still run whenever a project sets them. The exception is a notebook's MERGE INTO, UPDATE and DELETE, which then run in Fabric instead of on this PC.
+> **Tested and not yet tested.** Everything that runs on your PC, including Dev on the PC, the four gates and every load mode, is covered by automated tests on every build. Features that talk to Fabric (promote to Test and Prod, runs in Fabric, Optimize, the semantic model, history and restore, the variable library) are built to Fabric's documented APIs but haven't yet been tried on a live tenant. Several are tagged **Preview** in the app. Some things this guide marks Preview are settings in your project files rather than screens, such as reading **in batches** (`batch_by`), [reliability objectives](#reliability-objectives) and [release records](#release-records). Turning these features off by policy (`show_preview`) hides screens only, so these still run whenever a project sets them. The exception is a notebook's MERGE INTO, UPDATE and DELETE, which then run in Fabric instead of on this PC.
 
 ## Ideas in one page
 
@@ -62,7 +62,7 @@ When you're ready to use Fabric for Dev, assign it a workspace (step 7) and swit
 | Column | What it sets |
 | --- | --- |
 | **Layer** | The name. The lakehouse is `LH_<Name>` in every environment. |
-| **Workspace** | Which workspace of each environment holds the layer's lakehouse: **Environment's own**, or a workspace set in Data mesh > Domains > This project (Preview). |
+| **Workspace** | Which workspace of each environment holds the layer's lakehouse: **Environment's own**, or a workspace set in Data mesh > Domains > This project. |
 | **Can read from** | **Any earlier layer**, or **Only** one earlier layer. The first layer reads files and sources. |
 | **Schema drift** | What happens when a source has a column the contract doesn't: **Keep new columns**, **Ignore new columns**, or **Stop on new columns**. An entity can override this. |
 | **Required checks** | **Key not null** and **Key unique**: every table in the layer must have these checks on its key. |
@@ -144,7 +144,7 @@ Replayed quarantine rows go in the same way.
 
 Columns are written in the types Fabric reads, as a Local data project writes them. An unsigned integer (a Polars count such as `len()` is one) becomes the next larger signed type, and float16 becomes float. A TIME, an INTERVAL, or a column that is NULL in every row (with no type) stops the load before anything is written, with a message naming the table and column and saying how to cast it. When rows are appended, a column that is NULL in every row takes the table's type.
 
-### Late rows and source deletes (Preview)
+### Late rows and source deletes
 
 These are settings in your entity files, not a screen, so **Settings > Preview features** has nothing to hide for them.
 
@@ -172,7 +172,7 @@ deletes = "soft"         # none (default) | soft | hard
 
 A run in Fabric uses the same engine, so it behaves the same. The settings are checked when you save: `lookback` and `deletes` need an incremental load of a Delta source with keys, `deletes` can't be used with a custom step or with keys this entity makes, a lookback is a duration or a whole number, and `max_deletes` is a share like `"20%"` or a whole number.
 
-Full loads and rebuilds replace the whole table. A source too big to read at once can be read **in batches** (Preview): set `batch_by` under `[load]` to a column the source has, usually a date such as `order_date`. A full load, an incremental entity's first load, or a full rebuild then reads the source one batch of that column's values at a time, sorted, with as many rows in a batch as fit in free memory with the copies the later steps make. Each batch goes through every step (contract, keys, cleaning, derived columns, hooks, lookups, checks) on its own, and the batches are streamed into the table, which is replaced in **one Delta commit** at the end: readers see the old table until the whole load has worked, and a load that stops (a check, an error, a closed app) leaves the table as it was. When a check or an error stops a load on this PC, the data files the stream had already written are removed, and a **clean up** step says how many. That happens only if the run still holds the table and no other writer committed to it meanwhile; otherwise they, like the files of a closed app, are left for `VACUUM`, which removes files no version of the table uses. In OneLake nothing is removed and the clean up step says the files are left for `VACUUM`: a Fabric job may be writing the same table, and its files that aren't committed yet can't be told apart from this load's. The run shows a **plan batches** step, for example *8 batches by order_date, the largest 1,900,000 rows*, and one step per step name with the batches added up.
+Full loads and rebuilds replace the whole table. A source too big to read at once can be read **in batches**: set `batch_by` under `[load]` to a column the source has, usually a date such as `order_date`. A full load, an incremental entity's first load, or a full rebuild then reads the source one batch of that column's values at a time, sorted, with as many rows in a batch as fit in free memory with the copies the later steps make. Each batch goes through every step (contract, keys, cleaning, derived columns, hooks, lookups, checks) on its own, and the batches are streamed into the table, which is replaced in **one Delta commit** at the end: readers see the old table until the whole load has worked, and a load that stops (a check, an error, a closed app) leaves the table as it was. When a check or an error stops a load on this PC, the data files the stream had already written are removed, and a **clean up** step says how many. That happens only if the run still holds the table and no other writer committed to it meanwhile; otherwise they, like the files of a closed app, are left for `VACUUM`, which removes files no version of the table uses. In OneLake nothing is removed and the clean up step says the files are left for `VACUUM`: a Fabric job may be writing the same table, and its files that aren't committed yet can't be told apart from this load's. The run shows a **plan batches** step, for example *8 batches by order_date, the largest 1,900,000 rows*, and one step per step name with the batches added up.
 
 - Batching reads the source column once to count its values, then each batch's rows. When everything fits in one batch, the load is one ordinary read. Measured on a 15 GB PC with a 60 million row table (16 columns, about 13 GB in memory read at once, too big for one read): 6 batches, 52 seconds, peaking at 7.2 GB. The script is `examples/benchmark/batched_loads.py`.
 - A batch never splits one value. When a single value holds more rows than fit, the memory guard stops the run and names that value: batch by a column with more values.
@@ -201,7 +201,7 @@ Measured on one Linux machine (4 cores, 16 GB), local Delta tables, one incremen
 
 Both ways end with the same rows. When the changed rows are spread over every file, a MERGE has to rewrite every file too, and the gain is mostly memory. Most of a dimension's remaining time and memory is reading its 5-million-row source snapshot, which both ways do. These are local Delta tables; OneLake adds network time to both.
 
-### Schema changes (Preview)
+### Schema changes
 
 This is how runs treat a table's schema, not a screen of its own, so **Settings > Preview features** has nothing to hide for it. A run changes a table's schema in one of three ways, and records every change.
 
@@ -266,10 +266,10 @@ expires = "2026-11-01"
 | --- | --- |
 | **Profile** | Reads what the entity reads, every row, on your PC, before cleaning: nulls, distinct values, ranges, lengths, most common values and what looks wrong. It suggests `[[clean]]` rules (trim, turn `N/A` into nulls, fold `Shipped`/`SHIPPED`, parse dates stored as text) and `[[check]]` rules (not null, unique, accepted values, ranges; warn by default, stop for the table's own key). Tick cleaning rules to see rows before and after; **Add to entity** appends the ticked blocks through the save gate. Problems a rule already handles are marked as handled and not suggested again. **Profile its table instead** profiles what was written. |
 | **Compare** | Puts the table in two places side by side: Dev against Test or Prod, or now against an earlier Delta version. Row counts, keys only on one side, columns that changed value for the same key, and how each number column's total moved. Surrogate keys, run stamps and Type 2 dates are left out, since each environment issues its own. A table with more than 5,000,000 rows on either side isn't loaded into memory: KratosForge streams both sides and compares row counts, totals and a checksum of every row instead, and the result says **Compared: counts, totals and a checksum** rather than **Compared: every row by key**. A checksum that differs says some rows differ, not which keys. |
-| **History** (Preview) | Every Delta version: when, what happened, which run. **Restore** brings back an earlier version (as a new version, so it can be undone too), moves an incremental table's watermark back, and offers to run the tables that read it. |
+| **History** | Every Delta version: when, what happened, which run. **Restore** brings back an earlier version (as a new version, so it can be undone too), moves an incremental table's watermark back, and offers to run the tables that read it. |
 | **Schema drift** card | Reads the source now and lists new, gone and retyped columns. Add a new column to the contract, mark a gone column as renamed (`[source] rename`), take a new type, or set this table's drift policy. **Save to config** writes it through the save gate. |
 | **Freshness** card | See [Freshness promises](#freshness-promises). |
-| **Quarantine** card | Shows held-back rows and the check that held each. Fix values in place, or fix the check and save, then **Replay selected** (Preview): they go through the contract, derived columns and checks again, and are written as a `replay` run without moving the watermark. Rows that still fail stay in quarantine with the new reason. **Discard selected** removes rows that should never load. After a replay the app offers to rebuild downstream tables. |
+| **Quarantine** card | Shows held-back rows and the check that held each. Fix values in place, or fix the check and save, then **Replay selected**: they go through the contract, derived columns and checks again, and are written as a `replay` run without moving the watermark. Rows that still fail stay in quarantine with the new reason. **Discard selected** removes rows that should never load. After a replay the app offers to rebuild downstream tables. |
 | **Cell 1: surrogate keys** card | The Spark SQL MERGE that issues this table's keys, for running in Fabric. **Create template notebook** makes a notebook that starts with it. Once the environment's keys come from the platform (SQL_Platform, or SQL_Keys when Dev, Test and Prod share one keys database), there's no MERGE: the card says where keys come from, and runs from Data mesh take them from there. |
 
 ### Freshness promises
@@ -283,9 +283,9 @@ by = "07:00"          # and one by 7:00 each day, this PC's clock
 envs = ["prod"]
 ```
 
-Late tables show on Home and in the bell. To get them in Teams, a flow or email, **Settings > Notifications > Incident alerts** (or **Set up alerts** on the card) takes the address of a Teams Workflows webhook ("Post to a channel when a webhook request is received"), a Power Automate flow's HTTP trigger as `flow:https://...`, or `mailto:` and up to 20 addresses, sent through the company mail server. The app checks at startup and every 10 minutes while it's open. Late and failed tables become [incidents](user-guide.md#incidents-preview) (Preview), shared with everyone who can read the environment, and each new incident is posted once, and again when it recovers. An environment that a running [agent](agent.md#incidents-preview) already checks is left to the agent, so Teams hears about a problem once. Teams hears about a table only from its incident, also with preview features hidden; then the bell shows late tables but not the incidents. For an environment in Fabric, the check reads and writes the incident list in its `LH_Meta` lakehouse, which uses capacity.
+Late tables show on Home and in the bell. To get them in Teams, a flow or email, **Settings > Notifications > Incident alerts** (or **Set up alerts** on the card) takes the address of a Teams Workflows webhook ("Post to a channel when a webhook request is received"), a Power Automate flow's HTTP trigger as `flow:https://...`, or `mailto:` and up to 20 addresses, sent through the company mail server. The app checks at startup and every 10 minutes while it's open. Late and failed tables become [incidents](user-guide.md#incidents), shared with everyone who can read the environment, and each new incident is posted once, and again when it recovers. An environment that a running [agent](agent.md#incidents) already checks is left to the agent, so Teams hears about a problem once. Teams hears about a table only from its incident, also with preview features hidden; then the bell shows late tables but not the incidents. For an environment in Fabric, the check reads and writes the incident list in its `LH_Meta` lakehouse, which uses capacity.
 
-### Reliability objectives (Preview)
+### Reliability objectives
 
 An objective says how often a table's runs must succeed:
 
@@ -297,13 +297,13 @@ runs = 20              # how many recent runs count (at least 5)
 envs = ["prod"]        # Test and Prod when left out
 ```
 
-Criticality sets the rate when `success_rate` is left out: critical 99 %, high 95 %, standard 90 %, low none. Skipped runs and runs still going don't count, and fewer than five finished runs say nothing. A table under its objective opens an "Objective missed" incident wherever incidents are evaluated (the [agent](agent.md#incidents-preview), for now). A completion time is the freshness promise's `by`.
+Criticality sets the rate when `success_rate` is left out: critical 99 %, high 95 %, standard 90 %, low none. Skipped runs and runs still going don't count, and fewer than five finished runs say nothing. A table under its objective opens an "Objective missed" incident wherever incidents are evaluated (the [agent](agent.md#incidents), for now). A completion time is the freshness promise's `by`.
 
-### Tests (Preview)
+### Tests
 
 **Data mesh > Quality > Tests** runs the `test_*.py` files in the project's `tests` folder. A test is a function named `test_something` that uses `assert`, as in pytest; it can take `tmp_path` for a scratch folder. Each run imports `transforms/` and `tests/` fresh, so it tests what you just saved. Promote runs them first and won't promote while one fails.
 
-### Table health (Preview)
+### Table health
 
 **Data mesh > Quality > Table health** reads every managed table's Delta log in the picked environment: files, size, average file size, V-Order, versions since the last VACUUM and the last OPTIMIZE, with advice.
 
@@ -314,7 +314,7 @@ Criticality sets the rate when `success_rate` is left out: critical 99 %, high 9
   - Compact only touches files named the way Delta names them. Anything else in the folder stays, such as a note or a CSV someone put there. Compact never goes into a linked folder (a symbolic link or a junction).
   - The project's own meta tables on this PC (the run log, watermarks and the rest) are compacted by themselves at every 100th commit, so runs don't slow down as they add up.
 
-### Data health (Preview)
+### Data health
 
 Data health checks one table from its Delta log, on this PC for Dev and in OneLake for Test and Prod: no Fabric job runs, and nothing in the table changes. It reports three things.
 
@@ -322,7 +322,7 @@ Data health checks one table from its Delta log, on this PC for Dev and in OneLa
 - **Volume**: rows written by each load (WRITE, MERGE, COPY INTO or a streaming batch), read from the commit's own metrics. The usual is the median of the last 20 loads, and the spread is their median distance from it. The latest load is unusual when it is more than 3 spreads from the median. When loads barely vary, it is unusual when it is more than 10% above or below the median. With fewer than 10 loads that recorded their rows, it says "Not enough history" and doesn't alert. A load that didn't record its rows is left out and counted, never estimated.
 - **Schema**: columns added, removed or retyped since the load before the latest.
 
-The rule is returned with every result, so the screen can show it beside each alert. Monitor > KratosForge > Operations > [Data health](user-guide.md#data-health-preview) shows it for the tables you watch.
+The rule is returned with every result, so the screen can show it beside each alert. Monitor > KratosForge > Operations > [Data health](user-guide.md#data-health) shows it for the tables you watch.
 
 ## 7. Environments and promote
 
@@ -335,11 +335,11 @@ Promote to a Fabric workspace is in Preview: it is tested against local stores a
 | **Assign workspace** / **Change** | Picks the environment's workspace, or **Create a new workspace** on a capacity you choose. The layer lakehouses and `LH_Meta` live there. |
 | **Tables in: Workspace / This PC only** | Whether the environment reads and writes the workspace's lakehouses or the project's `.local` folder. |
 | **Runs on: This PC / Fabric** | Where its runs execute. See below. |
-| **Schedules** (Preview) | Runs every entity on a schedule, on this PC or in Fabric. |
+| **Schedules** | Runs every entity on a schedule, on this PC or in Fabric. |
 
 Below the cards are **Promote Dev to Test** and **Promote Test to Prod**. Each shows whether the promote gate passes and, if not, what to do first. It also lists the tables whose logic differs from what last ran in the target, each with **Compare**, so you see what a promote does to the numbers before you press it. Under each table it lists what changed in its settings since the version promoted there, by meaning rather than by line: *column channel added (string)*, *check returns_are_negative changed on_fail from quarantine to stop*. Comments, spacing and the order of settings don't count.
 
-**Delta table features at publish** (Preview), below the promote buttons, lists each table with the Delta features a run may leave on it when it publishes it. A choice that one of the table's readers can't read asks you to type the table's name first. The choice is kept in the entity file, so it reaches Test and Prod with the next promote. See [Each table's own choice](delta-reader-matrix.md#each-tables-own-choice-preview).
+**Delta table features at publish**, below the promote buttons, lists each table with the Delta features a run may leave on it when it publishes it. A choice that one of the table's readers can't read asks you to type the table's name first. The choice is kept in the entity file, so it reaches Test and Prod with the next promote. See [Each table's own choice](delta-reader-matrix.md#each-tables-own-choice).
 
 **Promote to Test** (or Prod):
 
@@ -413,11 +413,11 @@ Whoever promoted a metadata version to Test then can't also promote it to Prod. 
 
 Each environment card has **Runs on: This PC | Fabric**, saved as `compute` in `environments.toml`. Fabric needs the tables in OneLake, so an environment with **This PC only** tables runs on the PC until you point it at a workspace.
 
-With **Fabric** (Preview), **Run all** (and running one entity, backfills and rebuilds) uploads the metadata project and the app's engine to `LH_Meta/Files/_fabric_desktop/current`, and starts one notebook in the workspace, `nb_fabric_desktop_runner`. It's a Fabric Python notebook that runs the same engine against the same lakehouses. The upload is skipped when nothing changed. The app follows the job and shows the results when it finishes; the run log, checks and quarantine land in the same `LH_Meta` tables, so it doesn't matter where a run happened. The runner fails its Fabric job when a table fails, so Fabric's Monitoring hub shows it too. A Fabric schedule runs every entity even when your PC is off, from the project as it was last uploaded.
+With **Fabric**, **Run all** (and running one entity, backfills and rebuilds) uploads the metadata project and the app's engine to `LH_Meta/Files/_fabric_desktop/current`, and starts one notebook in the workspace, `nb_fabric_desktop_runner`. It's a Fabric Python notebook that runs the same engine against the same lakehouses. The upload is skipped when nothing changed. The app follows the job and shows the results when it finishes; the run log, checks and quarantine land in the same `LH_Meta` tables, so it doesn't matter where a run happened. The runner fails its Fabric job when a table fails, so Fabric's Monitoring hub shows it too. A Fabric schedule runs every entity even when your PC is off, from the project as it was last uploaded.
 
 ## 8. Surrogate keys
 
-Surrogate keys are issued in one place. The recommended setup is [one keys database for Dev, Test and Prod](platform.md#one-keys-database-for-dev-test-and-prod) (Preview), in one Keys workspace, so a business key has the same surrogate key in every environment. Without the [platform](platform.md), each environment issues its own keys in `LH_Keys`, in a dedicated Keys workspace (Dev keeps it on the PC); the rest of this section describes that setup. Each business key has its own key table, `sk.<name>`, with three columns: `<name>_sk` (INT), `<name>_bk` (the business key, unique) and `create_date`. Customer ABC gets one key, say 123, and every source that has Customer ABC maps to 123.
+Surrogate keys are issued in one place. The recommended setup is [one keys database for Dev, Test and Prod](platform.md#one-keys-database-for-dev-test-and-prod), in one Keys workspace, so a business key has the same surrogate key in every environment. Without the [platform](platform.md), each environment issues its own keys in `LH_Keys`, in a dedicated Keys workspace (Dev keeps it on the PC); the rest of this section describes that setup. Each business key has its own key table, `sk.<name>`, with three columns: `<name>_sk` (INT), `<name>_bk` (the business key, unique) and `create_date`. Customer ABC gets one key, say 123, and every source that has Customer ABC maps to 123.
 
 **Sync to LH_Keys** is in Preview for Fabric environments: it has not yet been run on a tenant.
 
@@ -446,7 +446,7 @@ In an environment whose keys are in the platform, the project doesn't make its o
 
 **Data mesh > Design > Source systems** keeps every source's fixed id, code (like `CRM`), name, type, owner and active flag, and its connection in Dev, Test and Prod: server, port, database, schema, base URL, file path, authentication, tenant, username, Key Vault URL and secret name, Fabric connection id, gateway and extra options. Switch environment with the Dev / Test / Prod buttons above the connection fields.
 
-Unless your organization's policy turns it off, the platform's list is the one list of source systems: **Add a source this project reads** picks a source from it with its id, code, name, owner and type, and the project keeps only its connection. Sources made before the platform's list existed show under "Only in this project" until **Move sources to the platform** copies them there with the same ids. See [One list of source systems](platform.md#one-list-of-source-systems-preview).
+Unless your organization's policy turns it off, the platform's list is the one list of source systems: **Add a source this project reads** picks a source from it with its id, code, name, owner and type, and the project keeps only its connection. Sources made before the platform's list existed show under "Only in this project" until **Move sources to the platform** copies them there with the same ids. See [One list of source systems](platform.md#one-list-of-source-systems).
 
 **Passwords and keys never go here.** Give the Key Vault URL and the secret's name; the notebook reads the secret when it runs.
 
@@ -460,7 +460,7 @@ lib = notebookutils.variableLibrary.getLibrary("VL_Sources")
 lib.CRM_server_host
 ```
 
-## 10. Semantic model (Preview)
+## 10. Semantic model
 
 **Data mesh > Deploy > Semantic model** builds a Direct Lake semantic model over a layer's tables (the last layer, usually Gold) in Test or Prod. It reads the layer's lakehouse through its SQL analytics endpoint, with no import and no refresh schedule.
 
@@ -494,11 +494,11 @@ Dev on the PC has no Direct Lake model: switch the environment to Test or Prod.
 
 ## 11. Bring existing tables under management
 
-To manage tables that already exist in a lakehouse, use **Adopt** on the lakehouse in the Estate X-ray on Home (Preview). It writes an entity for each table with `[source] table` pointing at the existing table and a contract from its columns. Review the files, then run them.
+To manage tables that already exist in a lakehouse, use **Adopt** on the lakehouse in the Estate X-ray on Home. It writes an entity for each table with `[source] table` pointing at the existing table and a contract from its columns. Review the files, then run them.
 
 ## 12. Run on a schedule or a server
 
-- **On this PC or in Fabric:** **Schedule** at the top of Data mesh, or **Schedules** on an environment card (Preview). Listed in **Monitor > KratosForge > Schedules and Monitor > Fabric > Schedules**.
+- **On this PC or in Fabric:** **Schedule** at the top of Data mesh, or **Schedules** on an environment card. Listed in **Monitor > KratosForge > Schedules and Monitor > Fabric > Schedules**.
 - **On a server, unattended:** the [headless agent](agent.md) runs the same engine on Windows or Linux as a service principal or managed identity, with a durable queue and retries. It hasn't yet run against a live tenant.
 
 ## Reference
@@ -560,7 +560,7 @@ business_key = "order_id"
 | Section | Key | Meaning |
 | --- | --- | --- |
 | top level | `name`, `owner`, `description` | The entity's name (`layer.table`), who owns it, and what it is |
-| | `delta_features`, `delta_readers`, `delta_accepted` | The Delta table features a run may leave on the table when it publishes it, the readers they're checked against, and the readers you allowed with a typed confirm (Preview; [Each table's own choice](delta-reader-matrix.md#each-tables-own-choice-preview)) |
+| | `delta_features`, `delta_readers`, `delta_accepted` | The Delta table features a run may leave on the table when it publishes it, the readers they're checked against, and the readers you allowed with a typed confirm (Preview; [Each table's own choice](delta-reader-matrix.md#each-tables-own-choice)) |
 | `[source]` | `files` | A file pattern under the layer's lakehouse `Files` |
 | | `entity` | One other entity it reads, by name (to combine tables, see [Where custom logic goes](#where-custom-logic-goes)) |
 | | `table` | An existing Delta table, by OneLake URI (adopted tables) |
@@ -571,12 +571,12 @@ business_key = "order_id"
 | | `watermark` | The column incremental loads move forward on |
 | | `memory_guard` | `false` lets a run start a read that's estimated not to fit in free memory ([Large tables](#large-tables)) |
 | | `batch_by` | A source column: full loads and rebuilds read the source in batches of its values and replace the table in one commit ([Large tables](#large-tables)) |
-| | `lookback` | How far before the watermark an incremental run reads again, so late rows land: `"2 hours"`, `"30 minutes"`, `"3 days"`, or a whole number for a numeric watermark ([Late rows and source deletes](#late-rows-and-source-deletes-preview)) |
-| | `deletes` | `none` (the default), `soft` or `hard`: what an incremental run does with a key the source no longer has ([Late rows and source deletes](#late-rows-and-source-deletes-preview)) |
-| | `max_deletes` | The most live keys one run may mark or remove before it stops, as a share (`"20%"`, the default) or a whole number of keys ([Late rows and source deletes](#late-rows-and-source-deletes-preview)) |
+| | `lookback` | How far before the watermark an incremental run reads again, so late rows land: `"2 hours"`, `"30 minutes"`, `"3 days"`, or a whole number for a numeric watermark ([Late rows and source deletes](#late-rows-and-source-deletes)) |
+| | `deletes` | `none` (the default), `soft` or `hard`: what an incremental run does with a key the source no longer has ([Late rows and source deletes](#late-rows-and-source-deletes)) |
+| | `max_deletes` | The most live keys one run may mark or remove before it stops, as a share (`"20%"`, the default) or a whole number of keys ([Late rows and source deletes](#late-rows-and-source-deletes)) |
 | `[contract]` | `keys` | The business key columns |
 | | `drift` | This table's schema drift policy |
-| | `overwrite_schema` | `true` lets a run narrow a column's type or change it to another kind, rewriting the table (Preview; [Schema changes](#schema-changes-preview)) |
+| | `overwrite_schema` | `true` lets a run narrow a column's type or change it to another kind, rewriting the table (Preview; [Schema changes](#schema-changes)) |
 | `[contract.columns]` | `<column> = "<type>"` | `string`, `int64`, `float64`, `bool`, `date`, `datetime`, `decimal(p,s)` |
 | `[[clean]]` | `column` plus `trim`, `case` (`lower`, `upper`, `title`), `replace` (`{ "old" = "new" }`), `null_if` (a list), `parse_date` (formats like `"dd/MM/yyyy"`), `fill_null`, `round` | Cleaning rules, applied in order |
 | | `dedupe_keep` | `"newest:<column>"` or `"oldest:<column>"`: keep one row per key |
@@ -588,12 +588,12 @@ business_key = "order_id"
 | `[[keys]]` | `table`, `business_key` | Surrogate keys from the environment's key tables (`SQL_Keys`, `SQL_Platform` or `LH_Keys`) |
 | `[[lookup]]` | `dim`, `on`, `as`, `at` | A dimension's surrogate key as of the fact's date |
 | `[scd]` | `surrogate_key`, `tracked`, `type1` | Dimension settings |
-| `[model]` | `date_column` | Makes the dimension the semantic model's date table (see [section 10](#10-semantic-model-preview)) |
+| `[model]` | `date_column` | Makes the dimension the semantic model's date table (see [section 10](#10-semantic-model)) |
 | `[hooks]` | `after_clean`, `before_write`, `reads`, `adds`, `owner`, `test` | Your Python at a fixed point. `reads` is a list of the entity names it may read, like `reads = ["silver.customers"]` |
 | `[step]` | `custom`, `reads`, `owner`, `test` | Your Python replaces the transform. `reads` is a list of the entity names it may read |
 | `[params]` | any | Values your code reads from `ctx.params` |
 | `[freshness]` | `within_hours`, `by`, `envs` | When a successful run is due |
-| `[objectives]` | `criticality`, `success_rate`, `runs`, `envs` | How often runs must succeed (Preview) |
+| `[objectives]` | `criticality`, `success_rate`, `runs`, `envs` | How often runs must succeed |
 
 Every written row also gets `_run_id` and `_loaded_at`.
 
@@ -615,7 +615,7 @@ One section per environment (`[dev]`, `[test]`, `[prod]`):
 | `keys` | `platform` (keys in the platform: `SQL_Keys` when the organization has one keys database, else `SQL_Platform`) or `lakehouse` (`LH_Keys`). Unset, keys come from the platform once the environment has one in Fabric, unless the project already has `LH_Keys` |
 | `workspaces` | A workspace per designation, like `{ ingest = { id = "...", name = "Sales Ingest - Test" } }` |
 | `require_commit` | Whether promote here takes only files a pushed Git commit holds. On by default for an environment in OneLake, off for one on this PC; `false` or `true` overrides it ([Release records](#release-records)) |
-| `openlineage_url` | Your catalog's OpenLineage endpoint, `https://` only. Each run on this PC sends its events there ([Send lineage to a catalog](#send-lineage-to-a-catalog-preview), Preview) |
+| `openlineage_url` | Your catalog's OpenLineage endpoint, `https://` only. Each run on this PC sends its events there ([Send lineage to a catalog](#send-lineage-to-a-catalog), Preview) |
 | `separate_promoter` | `true`: whoever promoted this version to the environment before can't promote it here ([Who can promote](#who-can-promote)) |
 
 Changing this file doesn't change the metadata version, so it never forces a re-promote.
@@ -628,11 +628,11 @@ A [job file](notebooks.md) run with `fabric-desktop run job.toml` can't write a 
 
 `project.toml` (the project's domain and team), `metadata/products/<name>.toml` (data products) and `metadata/links/<alias>.toml` (links to other teams' products), plus an optional `[catalog]` block in an entity file. All are described in [Data mesh](data-mesh.md).
 
-### Column lineage (Preview)
+### Column lineage
 
 KratosForge works out where every column comes from by reading the project's files, without running anything. Each column is one of: read from the source (by the same name, or through `rename`), a `[[derive]]` expression and the columns it uses, a `[[lookup]]` of a dimension's key, a `[[keys]]` surrogate key, or added by the framework. Each is labelled **declared** when a file states the link (a rename, an expression, a lookup, a key) or **inferred** when it is assumed from a matching name. Columns your Python adds (`[hooks] adds`, or every column of a `[step] custom`) are **opaque**: they're never guessed. A `[[derive]]` expression that can't be read is **unknown** and shows no inputs, rather than a guess. That includes one with more than 200 operators or brackets nested more than 32 deep, which the save gate and a run also refuse. Columns a hook runs after are flagged, because a hook can change any column. For one column, lineage follows the steps back to the landing files and finds every column built from it further on. On an entity's page, **Columns** in the Lineage card lists every column with how it's made and its label; pick one to see where it comes from and what reads it.
 
-### Impact of a column change (Preview)
+### Impact of a column change
 
 Before you drop, rename or retype a column, **Impact** in an entity's Lineage card shows what the change would touch, worked out from the same files. Nothing runs and nothing changes. Pick a column and a change; each consumer is marked **Breaks** or **Check**, with the reasons:
 
@@ -642,7 +642,7 @@ Before you drop, rename or retype a column, **Impact** in an entity's Lineage ca
 
 Tables that read the entity but not this column are counted apart. Notebooks outside a project aren't traced yet. When you save an entity whose contract drops, renames or retypes a column that something reads, KratosForge shows the same list and asks before saving. One column gone and one of the same type added reads as a rename.
 
-**Rename and fix them (Preview).** Pick **Rename it** in Impact and type the new name to see the fixes KratosForge can make, file by file, with each line that changes. The table's own file takes the new name everywhere it names the column (a column read from the source keeps reading it, through `[source] rename`). Each table that reads it as its source gets one `[source] rename` line back to the old name, so it and everything built from it read the column as before. Clear any file you'd rather fix yourself, except the table's own. What it can't fix, such as your Python, a lookup or check in another table, or the semantic model, is listed under **Left for you**. **Rename and fix** writes only those entity files, keeps every other line, comment and line ending as it was, and runs nothing. If a file changed since the preview, nothing is written. The save gate checks every file afterward.
+**Rename and fix them.** Pick **Rename it** in Impact and type the new name to see the fixes KratosForge can make, file by file, with each line that changes. The table's own file takes the new name everywhere it names the column (a column read from the source keeps reading it, through `[source] rename`). Each table that reads it as its source gets one `[source] rename` line back to the old name, so it and everything built from it read the column as before. Clear any file you'd rather fix yourself, except the table's own. What it can't fix, such as your Python, a lookup or check in another table, or the semantic model, is listed under **Left for you**. **Rename and fix** writes only those entity files, keeps every other line, comment and line ending as it was, and runs nothing. If a file changed since the preview, nothing is written. The save gate checks every file afterward.
 
 ### Lineage from Unity Catalog and Snowflake
 
@@ -650,13 +650,13 @@ When an entity's source is a copy of a Databricks or Snowflake table, `[source] 
 
 What a read finds is kept on this PC beside the project's local tables, not in the project's files, because it is what one sign-in could see at one time. Reading changes nothing on either platform: Unity Catalog is read with GET requests only, and Snowflake with one SELECT per step back, with every name passed as a value, never written into the query. A Snowflake read is a query on a warehouse, so it uses credits. Reading from a live workspace or account isn't switched on yet.
 
-### Export lineage as OpenLineage (Preview)
+### Export lineage as OpenLineage
 
 **Export OpenLineage...** in the Impact view writes the project's lineage as [OpenLineage](https://openlineage.io) run events, the open format DataHub, OpenMetadata and Marquez read. There is one event for each table's last run in the current environment: the job is the entity, the output is its table with its columns and their column lineage, and the inputs are the tables (or files) it reads. A column read as it is shows as a direct identity; a `[[derive]]` shows its expression; the columns a `[[lookup]]` matches on show as a join. A run that finished is COMPLETE and one that failed is FAIL. Tables that haven't run, or whose last run hasn't finished, are left out, and the dialog lists them first.
 
 The file is new in Downloads (`<project>-<env>-openlineage.jsonl`), one event per line, as OpenLineage's own file transport writes it. Send each line to your catalog's OpenLineage endpoint, for example Marquez's `POST /api/v1/lineage`. Tables in an environment in Fabric are named by their OneLake path (`abfss://<workspace id>@onelake.dfs.fabric.microsoft.com`, `LH_Gold.Lakehouse/Tables/<schema>/<table>`), so they line up with what Spark in Fabric reports; tables on this PC are named `kratosforge://<project>/<env>`. A source given as an object store address (`abfss://`, `wasbs://`, `s3://`, `gs://`, or OneLake's `https://` form) is named as OpenLineage names it, the container as the namespace and the path as the name, so a OneLake table another entity writes is one dataset in both events. Events carry names and how they link: no data rows and no run messages. A source given as a URL keeps only its scheme, host, port and path (no user, password, query string or path parameters such as `;jsessionid=`, where a key, SAS token or session id would sit), a file on this PC keeps only its name, and anything else credential-shaped is removed. Every event is checked against the OpenLineage spec's JSON schema in the tests.
 
-### Send lineage to a catalog (Preview)
+### Send lineage to a catalog
 
 To send each run's events to your catalog as it happens, set `openlineage_url` for the environment in `environments.toml`, as the full address of the catalog's OpenLineage endpoint:
 
@@ -665,7 +665,7 @@ To send each run's events to your catalog as it happens, set `openlineage_url` f
 openlineage_url = "https://lineage.example/api/v1/lineage"
 ```
 
-It's off until set, and each environment has its own. Each table the run finished (ok or failed) gets the same event the export writes, in one `POST` to that address. Nothing else is sent: no data rows, file contents, sign-in tokens or email addresses. The run's results say **Lineage sent (Preview)** or **Lineage not sent**, with the reason when you point at it.
+It's off until set, and each environment has its own. Each table the run finished (ok or failed) gets the same event the export writes, in one `POST` to that address. Nothing else is sent: no data rows, file contents, sign-in tokens or email addresses. The run's results say **Lineage sent** or **Lineage not sent**, with the reason when you point at it.
 
 The project names the address, but each PC decides whether to send there, because anyone who can change the project's files could otherwise choose where its metadata goes:
 

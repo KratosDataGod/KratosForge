@@ -73,7 +73,7 @@ Checking is never audited, because it only reads. That includes `meta_risk_gate`
 
 ## For AI tools
 
-The `fabric_desktop_check_run_risk` capability (Preview) returns the same result to tools connected through [MCP or the local API](../ai/README.md). It reads Fabric with your own account.
+The `fabric_desktop_check_run_risk` capability returns the same result to tools connected through [MCP or the local API](../ai/README.md). It reads Fabric with your own account.
 
 ## Limits
 

@@ -24,7 +24,7 @@ Projects are folders under this PC's KratosForge data (`appstudio/projects/<name
 
 **Model connections** (on App Studio's first page) is where you add your own AI model: Anthropic, OpenAI, Azure OpenAI, Gemini, Mistral, Ollama on this PC, or an OpenAI-compatible server.
 
-### Connect an AI (Preview)
+### Connect an AI
 
 Click the AI you use. There's nothing to type:
 

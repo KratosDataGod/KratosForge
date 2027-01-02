@@ -57,7 +57,7 @@ function kfeDraw(el) {
     : [kfe.done ? kfeDoneCard() : null, s.active ? kfeStatusCard(el, s.active) : kfeNoneCard(el)];
   el.replaceChildren(h("div", { class: "kfe-page" },
     h("h2", { class: "kfe-title" }, "KratosForge Environment ", previewTag()),
-    h("p", { class: "muted-text" }, KFE_LEAD, " ", learnMore("kratosforge-environment-preview")),
+    h("p", { class: "muted-text" }, KFE_LEAD, " ", learnMore("kratosforge-environment")),
     body, kfeProviders()));
 }
 

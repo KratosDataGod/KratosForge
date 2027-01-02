@@ -49,7 +49,7 @@ Both profiles refuse column mapping by ID, because Fabric's SQL analytics endpoi
 - **What KratosForge itself writes.** A table KratosForge creates stays at reader 1 and writer 2: delta-rs never writes deletion vectors (a DELETE rewrites files), and no feature is turned on for you. On a table that has these features, appends, overwrites, merges, updates and deletes keep the features and the rows right. We checked this with Spark reading the tables back.
 - **Column mapping limits.** delta-rs can't change a column-mapped table's columns. A write that adds or leaves out a column is refused before it starts. Change the columns in Fabric Spark first. Compacting a column-mapped table on this PC is also refused by delta-rs. Fabric's table maintenance compacts it instead.
 
-## Each table's own choice (Preview)
+## Each table's own choice
 
 In a metadata project, each table can choose the Delta features a run may leave on it when it publishes the table. Choose it in Data mesh > Deploy > Environments and promote, under **Delta table features at publish**, in each table's **Delta features** list. The choice is kept in the table's entity file, so it reaches Test and Prod with the next promote.
 

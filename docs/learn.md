@@ -1,4 +1,4 @@
-# Learn (Preview)
+# Learn
 
 **Learn** opens from [Academy](academy-guide.md) > **Practice** > **Open lessons and labs** (Academy took
 its spot in the rail), or from the command bar. It has short

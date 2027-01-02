@@ -80,7 +80,7 @@ function runAsPanel() {
     changes: "Nothing. Nothing here signs in, renews a certificate, rotates a secret or changes access. That happens in Microsoft Entra and on the agent's server.",
     results: "Nothing is stored. Agents report facts about their credential (a certificate's end date, their last token request), never the credential, its path or its thumbprint.",
     more: [["Unknown and Not visible", "Unknown means an older agent doesn't report it. Not visible means Fabric or Azure holds the credential and doesn't say when it lapses. Neither means it is broken."]],
-    anchor: "run-as-preview",
+    anchor: "run-as",
   })));
 }
 

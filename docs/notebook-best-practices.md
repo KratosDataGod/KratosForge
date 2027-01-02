@@ -1,4 +1,4 @@
-# Notebook best practices (Preview)
+# Notebook best practices
 
 KratosForge checks a notebook's code against best-practice rules on this PC. It reads the cells as
 text and, for Python cells, with Python's own parser. **Nothing runs**, nothing is read from Fabric,

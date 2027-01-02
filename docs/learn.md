@@ -102,7 +102,7 @@ first. **Leave** goes back to Learn and keeps your answers.
 
 ## Guidance
 
-**Learning guidance**, at the top right of Learn and in **Settings > Appearance > Layout > Learning
+**Learning guidance**, at the top right of Learn and in **Settings > Layout > Learning
 guidance**, sets how much explanation shows beside your work. You can change it at any time; an
 organization policy can set it, and then it can't be changed here.
 

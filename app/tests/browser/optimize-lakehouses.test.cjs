@@ -7,7 +7,7 @@
 // nothing, and axe finds nothing serious on the section or the upgrade dialog.
 const { test, before, after, beforeEach } = require("node:test");
 const assert = require("node:assert");
-const { playwright, openApp, startupReads, axeSource, axeFindings } = require("./harness.cjs");
+const { playwright, openApp, SETTINGS_FOLDS_OPEN, startupReads, axeSource, axeFindings } = require("./harness.cjs");
 // axe covers dialogs (#1673, ui.test.cjs): the cases below run axe while these are open.
 // axe covers dialogs: optimize.js:optimizeUpgradeFlow, meta.js:confirmDialog
 // (Discard… opens meta.js:confirmDialog, which the discard case runs axe on.)
@@ -78,7 +78,7 @@ const mocks = {
 before(async () => {
   if (skip) return;
   db = fresh();
-  app = await openApp({ engine: ["app_settings", "save_app_settings", "cost_report"], mocks });
+  app = await openApp({ engine: ["app_settings", "save_app_settings", "cost_report"], mocks, storage: SETTINGS_FOLDS_OPEN });  // Optimize lakehouses opened (WR-549)
   await app.page.waitForFunction(() => typeof renderOptimize === "function" && !!state.settings);
   await startupReads(app);
   app.errors.length = 0;
@@ -110,7 +110,7 @@ async function settingsSection() {
   db = fresh();
   await page().waitForFunction(() => !document.querySelector(".page.settings"));
   await page().evaluate(() => { state.settingsTab = "general"; go("settings"); });
-  const section = page().locator("section", { has: page().locator("h2:has-text('Optimize lakehouses')") });
+  const section = page().locator("section.settings-fold:has(h2:has-text('Optimize lakehouses'))");
   await section.locator(".opt-lakehouse").first().waitFor();
   return section;
 }
@@ -118,6 +118,9 @@ const lakeLine = (section, name) => section.locator(".opt-lakehouse", { has: pag
 
 test("each line shows what waits to send; Check all reads them all, writes nothing, and shows each result", { skip }, async () => {
   const section = await settingsSection();
+  // The fold's title is the group's only heading: the section's own h2 beside Check all is dropped.
+  assert.strictEqual(await section.locator("h2").count(), 1);
+  assert.strictEqual(await section.locator(".opt-lakehouses-head button", { hasText: "Check all" }).count(), 1);
   const emea = lakeLine(section, "Optimize_EMEA");
   assert.match(await emea.locator(".opt-pending").textContent(), /^38 rows in 3 batches are waiting to send\. Last error at .+: Fabric was busy \(throttled\)$/);
   assert.match(await lakeLine(section, "FabricDesktop_Central").locator(".opt-pending").textContent(), /^Nothing waiting to send\. Last sent /);

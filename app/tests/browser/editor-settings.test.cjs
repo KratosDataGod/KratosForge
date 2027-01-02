@@ -3,7 +3,7 @@
 // normal mode, and Change keys moves a command's key, refusing reserved keys and another command's.
 const { test, before, after } = require("node:test");
 const assert = require("node:assert");
-const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs");
+const { playwright, openApp, axeSource, axeFindings, SETTINGS_FOLDS_OPEN } = require("./harness.cjs");
 
 const skip = !playwright && "Playwright is not installed";
 const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
@@ -35,7 +35,7 @@ const wraps = (selector) => page().evaluate((selector) => document.querySelector
 
 before(async () => {
   if (skip) return;
-  app = await openApp({ engine: ["app_settings", "save_app_settings", "skins_list"],
+  app = await openApp({ storage: SETTINGS_FOLDS_OPEN, engine: ["app_settings", "save_app_settings", "skins_list"],
     mocks: { save_notebook: () => ({ saved: true }), notebook_syntax: () => [] } });
   await page().evaluate(() => loadSettings());
   await save({ show_preview: true });

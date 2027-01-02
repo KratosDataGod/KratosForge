@@ -3,7 +3,7 @@
 const { test, before, after } = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");
-const { playwright, openApp } = require("./harness.cjs");
+const { playwright, openApp, SETTINGS_FOLDS_OPEN } = require("./harness.cjs");
 
 let app;
 const SHOTS = process.env.SCREENSHOT_DIR;
@@ -17,6 +17,7 @@ const event = (kind, id, title, extra = {}) => ({ kind, id, title, at: "2026-10-
 before(async () => {
   if (skip) return;
   app = await openApp({
+    storage: SETTINGS_FOLDS_OPEN,
     engine: ["app_settings", "save_app_settings", "platform_notify", "platform_notify_settings", "platform_notify_save", "platform_notify_open", "mail_server_save", "mail_server_forget"],
     mocks: { readiness_check: () => [], platform_domains: () => [{ id: "finance", name: "Finance" }, { id: "sales", name: "Sales" }] },
   });
@@ -36,7 +37,7 @@ test("adding a route shows only its host, and editing keeps the address", { skip
   const text = await page().textContent(".pn-settings");
   assert.ok(text.includes("Data platform admins") && text.includes("127.0.0.1") && text.includes("Teams webhook") && text.includes("address hidden"));
   assert.ok(!text.includes("SECRET123"));
-  await page().getByRole("button", { name: "Edit" }).click();
+  await page().locator(".pn-routes").getByRole("button", { name: "Edit" }).click();
   assert.strictEqual(await page().inputValue("#pn-url"), "");
   assert.ok(await page().locator("#pn-name").isDisabled());
   await page().getByLabel("Finance").check();
@@ -123,7 +124,7 @@ test("an email route sends through the company mail server, whose password never
 
 test("removing a route asks first", { skip }, async () => {
   await page().evaluate(() => go("settings"));
-  await page().getByRole("button", { name: "Edit" }).click();
+  await page().locator(".pn-routes").getByRole("button", { name: "Edit" }).click();
   await page().getByRole("button", { name: "Remove route" }).click();
   await page().getByRole("button", { name: "Remove", exact: true }).click();
   await page().waitForFunction(async () => (await rpc("platform_notify_settings", {})).routes.length === 0);

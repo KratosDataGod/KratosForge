@@ -2247,12 +2247,55 @@ def _fill_in_one(node: exp.Expression, text: str) -> None:
         placeholder.replace(node.copy())
 
 
+_CHAIN_ROOM = {False: 8000, True: 4000}  # a varchar holds up to 8000, an nvarchar up to 4000 (data-types/nchar-and-nvarchar)
+
+
+def _text_chain_size(node: exp.Expression) -> tuple[int, bool, bool] | None:
+    """``(length, national, padded)`` of sized text or a text + chain of it, as T-SQL types a concatenation: the
+    lengths add up (string-operators-concatenation-transact-sql), an nvarchar side makes it nvarchar, and it's char
+    only when every side is. None when a side's length can't be told (MAX, unsized, a number, '')."""
+    typed = node.unnest()
+    if isinstance(typed, (exp.Add, exp.DPipe)):
+        left, right = _text_chain_size(typed.this), _text_chain_size(typed.expression)
+        if left is None or right is None:
+            return None
+        return left[0] + right[0], left[1] or right[1], left[2] and right[2]
+    if isinstance(typed, exp.National):
+        return (len(typed.name), True, False) if typed.name else None
+    if isinstance(typed, exp.Literal):
+        return (len(typed.name), False, False) if typed.is_string and typed.name else None
+    kind = typed.type
+    if not isinstance(kind, exp.DataType) or kind.this not in _SIZED or len(kind.expressions) != 1:
+        return None
+    size = kind.expressions[0].this
+    if not (isinstance(size, exp.Literal) and not size.is_string):
+        return None
+    national = kind.this in (exp.DataType.Type.NVARCHAR, exp.DataType.Type.NCHAR)
+    return int(size.name), national, kind.this in _PADDED
+
+
+def _text_chain_type(typed: exp.Expression) -> exp.DataType | None:
+    """WR-1333: the type T-SQL gives a text + chain, such as varchar(4) for ``varchar(3) + 'x'``, so ISNULL cuts its
+    second value to the whole chain's length rather than the first side's. Unsized VARCHAR for a text chain with a
+    length that can't be told (T-SQL's is MAX or past what its pages give), so it isn't cut; None for anything that
+    isn't a text chain. Every side sized text makes it one even where sqlglot doesn't type it (N'' text)."""
+    if not isinstance(typed.unnest(), (exp.Add, exp.DPipe)):
+        return None
+    found = _text_chain_size(typed)
+    if found is None:
+        return exp.DataType.build("VARCHAR") if _is(typed.type, _TEXT) else None
+    length, national, padded = found
+    name = ("NCHAR" if padded else "NVARCHAR") if national else ("CHAR" if padded else "VARCHAR")
+    return exp.DataType.build(f"{name}({min(length, _CHAIN_ROOM[national])})")
+
+
 def _isnull_first_type(node: exp.Coalesce, info: exp.Expression) -> None:
     """``ISNULL(a, b)`` has ``a``'s type in T-SQL, so ``b`` is converted to it: ``ISNULL(CAST(NULL AS
     VARCHAR(2)), 'abcd')`` is 'ab' and ``ISNULL(int_column, 2.7)`` is 2. ``COALESCE`` takes the type that
     ranks highest instead, as DuckDB does (WR-211). An ``a`` whose type can't be told is left as it is."""
     first = node.this
-    kind = first.args["to"] if isinstance(first, (exp.Cast, exp.TryCast)) else info.this.type
+    kind = first.args["to"] if isinstance(first, (exp.Cast, exp.TryCast)) else \
+        _text_chain_type(info.this) or info.this.type
     if len(node.expressions) != 1 or not isinstance(kind, exp.DataType) or _unknown(kind):
         return
     if _is(kind, _TEXT) and _unknown(info.type):  # WR-1163: so '[' + ISNULL(RIGHT(a, 1), 'n') joins text
@@ -4743,43 +4786,61 @@ def _json(tree: exp.Expression) -> list[str]:
                                   to=exp.DataType.build("JSON")))  # JSON, so an outer JSON_ARRAY or JSON_OBJECT nests it
     for value in reversed(list(tree.find_all(exp.JSONExtractScalar))):
         path, strict = _json_path(value, "JSON_VALUE")
-        doc, p = value.this, exp.Literal.string(path)
-        kind = exp.Anonymous(this="json_type", expressions=[doc.copy(), p.copy()])
-        text = exp.Anonymous(this="json_extract_string", expressions=[doc.copy(), p.copy()])
-        long = exp.GT(this=exp.Anonymous(this="length", expressions=[text.copy()]), expression=exp.Literal.number(4000))
-        nested = exp.In(this=kind.copy(), expressions=[exp.Literal.string("OBJECT"), exp.Literal.string("ARRAY")])
-        if strict:
-            ifs = [exp.If(this=exp.Is(this=doc.copy(), expression=exp.Null()), true=exp.Null()),
-                   exp.If(this=exp.Is(this=kind.copy(), expression=exp.Null()),
-                          true=_fail(f"JSON_VALUE: the property at strict path '{path}' doesn't exist.")),
-                   exp.If(this=nested, true=_fail(f"JSON_VALUE: the value at strict path '{path}' isn't a scalar. "
-                                                  "Use JSON_QUERY instead.")),
-                   exp.If(this=long, true=_fail(f"JSON_VALUE: the value at strict path '{path}' is longer than "
-                                                "4000 characters."))]
-        else:
-            ifs = [exp.If(this=nested, true=exp.Null()), exp.If(this=long, true=exp.Null())]
-        value.replace(exp.Case(ifs=ifs, default=text))
+
+        def json_value(doc: exp.Expression, path: str = path, strict: bool = strict) -> exp.Expression:
+            p = exp.Literal.string(path)
+            kind = exp.Anonymous(this="json_type", expressions=[doc.copy(), p.copy()])
+            text = exp.Anonymous(this="json_extract_string", expressions=[doc.copy(), p.copy()])
+            long = exp.GT(this=exp.Anonymous(this="length", expressions=[text.copy()]),
+                          expression=exp.Literal.number(4000))
+            nested = exp.In(this=kind.copy(), expressions=[exp.Literal.string("OBJECT"), exp.Literal.string("ARRAY")])
+            if strict:
+                ifs = [exp.If(this=exp.Is(this=doc.copy(), expression=exp.Null()), true=exp.Null()),
+                       exp.If(this=exp.Is(this=kind.copy(), expression=exp.Null()),
+                              true=_fail(f"JSON_VALUE: the property at strict path '{path}' doesn't exist.")),
+                       exp.If(this=nested, true=_fail(f"JSON_VALUE: the value at strict path '{path}' isn't a scalar. "
+                                                      "Use JSON_QUERY instead.")),
+                       exp.If(this=long, true=_fail(f"JSON_VALUE: the value at strict path '{path}' is longer than "
+                                                    "4000 characters."))]
+            else:
+                ifs = [exp.If(this=nested, true=exp.Null()), exp.If(this=long, true=exp.Null())]
+            return exp.Case(ifs=ifs, default=text)
+
+        value.replace(_doc_once(value, json_value))  # WR-1334: the document read once, so nesting grows linearly
         notes.append(_JSON_NOTE)
     for query in reversed(list(tree.find_all(exp.JSONExtract))):
         if not query.args.get("json_query"):
             continue
         path, strict = _json_path(query, "JSON_QUERY")
-        doc, p = query.this, exp.Literal.string(path)
-        kind = exp.Anonymous(this="json_type", expressions=[doc.copy(), p.copy()])
-        nested = exp.In(this=kind.copy(), expressions=[exp.Literal.string("OBJECT"), exp.Literal.string("ARRAY")])
-        got = exp.Anonymous(this="json_extract", expressions=[doc.copy(), p.copy()])  # JSON, so it nests as JSON
-        if strict:
-            ifs = [exp.If(this=exp.Is(this=doc.copy(), expression=exp.Null()), true=exp.Null()),
-                   exp.If(this=exp.Is(this=kind.copy(), expression=exp.Null()),
-                          true=_fail(f"JSON_QUERY: the property at strict path '{path}' doesn't exist.")),
-                   exp.If(this=nested, true=got)]
-            default: exp.Expression = _fail(f"JSON_QUERY: the value at strict path '{path}' isn't an object or "
-                                            "array. Use JSON_VALUE instead.")
-        else:
-            ifs, default = [exp.If(this=nested, true=got)], exp.Null()
-        query.replace(exp.Case(ifs=ifs, default=default))
+
+        def json_query(doc: exp.Expression, path: str = path, strict: bool = strict) -> exp.Expression:
+            p = exp.Literal.string(path)
+            kind = exp.Anonymous(this="json_type", expressions=[doc.copy(), p.copy()])
+            nested = exp.In(this=kind.copy(), expressions=[exp.Literal.string("OBJECT"), exp.Literal.string("ARRAY")])
+            got = exp.Anonymous(this="json_extract", expressions=[doc.copy(), p.copy()])  # JSON, so it nests as JSON
+            if strict:
+                ifs = [exp.If(this=exp.Is(this=doc.copy(), expression=exp.Null()), true=exp.Null()),
+                       exp.If(this=exp.Is(this=kind.copy(), expression=exp.Null()),
+                              true=_fail(f"JSON_QUERY: the property at strict path '{path}' doesn't exist.")),
+                       exp.If(this=nested, true=got)]
+                default: exp.Expression = _fail(f"JSON_QUERY: the value at strict path '{path}' isn't an object or "
+                                                "array. Use JSON_VALUE instead.")
+            else:
+                ifs, default = [exp.If(this=nested, true=got)], exp.Null()
+            return exp.Case(ifs=ifs, default=default)
+
+        query.replace(_doc_once(query, json_query))  # WR-1334: the document read once
         notes.append(_JSON_QUERY_NOTE)
     return notes
+
+
+def _doc_once(node: exp.Expression, build: Callable[[exp.Expression], exp.Expression]) -> exp.Expression:
+    """``build(document)`` for JSON_VALUE or JSON_QUERY ``node``, with a document that isn't small read once
+    (``_once``, or ``_once_each`` under HAVING), so a call nested in the document isn't copied into each place the
+    rewrite names it (WR-1334)."""
+    if node.find_ancestor(exp.Having):
+        return _once_each([node.this], build)
+    return _once([node.this], build)
 
 
 def _not_text_separator(separator: exp.Expression) -> bool:

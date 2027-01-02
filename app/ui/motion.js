@@ -5,7 +5,7 @@
 // FORGE_EVENTS says which effect, if any, that is. Other features add an event and a kind here and
 // its CSS, rather than animating on their own.
 //
-// Experience mode (Settings > Appearance > Living Experience, engine setting motion_level). The
+// Experience mode (Settings > Living Experience, engine setting motion_level). The
 // stored values are unchanged; only the names are new (they were Off, Minimal, Refined, Expressive):
 //   0 Professional  no decorative motion at all
 //   1 Subtle        functional transitions, and the Achievement Reveal (the default)

@@ -3,10 +3,12 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2027-01-01 23:42 UTC, main 1e3dfa2d.** Covers the PRs merged from #135 to #4255.
+**Product check of 2027-01-02 11:42 UTC, main 2d6afe96.** Covers the PRs merged from #135 to #4265.
 
 ## Summary
 
+- Morning check, 2027-01-02: 17 PRs merged after 1e3dfa2d. 1 was product data, and the other 16 were linked by title.
+  PB-148 lineage from Unity Catalog and Snowflake is In progress, built on fakes only (#4246). Also: Snowflake Compute lists warehouses read only (#4197), Optimize lakehouses gained Check all and Upgrade (#4233), saved work accounts switch from the account menu (#4201), T-SQL JSON_MODIFY runs locally (#4257), Forge Blocks gained recipes and 17 blocks (#4250, #4245, #4234), and Academy gained DP-600 model exercises and Learn lessons (#4248, #4247).
 - Evening check, 2027-01-01: 36 PRs merged after eee10d68. 3 were product data or operations, and the other 33 were linked by title.
   PB-115 Fabric Best Practice Analyzer live is Accepted with Documented Limitations (the product owner's card, 19:21Z): live run 3 passed 19 of 19 checks and returned 26 findings on a model the app built, and a rule semantic-link-labs fails on is listed as not evaluated (#4147). Also: Home has one main action (PB-113), Editions has View as, Compare and License (PB-142), notebooks run headless in CI (PB-145), T-SQL decimals past 38 digits are exact (PB-106), and Academy gained Databricks questions and capstones, DP-600 and DP-700 labs and offline certificates (PB-135, PB-128).
 - Evening check, 2026-12-31: 13 PRs merged after 2845079c. 2 were product data or the weekly review, and the other 11 were linked by title.

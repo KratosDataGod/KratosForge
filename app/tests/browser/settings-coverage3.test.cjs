@@ -6,7 +6,7 @@
 // readiness are mocked with their own reply shapes, and the shell's folder picker is set per case.
 const { test, before, after, beforeEach } = require("node:test");
 const assert = require("node:assert");
-const { playwright, openApp, startupReads } = require("./harness.cjs");
+const { playwright, openApp, startupReads, SETTINGS_FOLDS_OPEN } = require("./harness.cjs");
 
 const skip = !playwright && "Playwright is not installed";
 let app;
@@ -29,7 +29,7 @@ before(async () => {
     // local_writes_service: what's kept on this PC, and what a clear deleted and left.
     local_writes: () => ({ folder: "C:\\staging", files: 3, bytes: 3072, uploading: { files: 0, bytes: 0 }, tpch: [{ folder: "C:\\tpch", bytes: 1024 }] }),
     local_writes_clear: () => ({ bytes: 3072, in_use: ["C:\\staging\\sales.parquet"] }),
-  }, storage: { "fd.fold.settings.advanced": "0" } });
+  }, storage: { ...SETTINGS_FOLDS_OPEN, "fd.fold.settings.advanced": "0" } });
   await startupReads(app);
   await page().evaluate(() => {
     const real = window.__TAURI__.core.invoke;
@@ -144,7 +144,8 @@ test("Help and about opens the user guide and the IT admins' guide; the account 
   await shell({ open_doc: { value: null } });
   await page().evaluate(() => go("settings"));
   await page().getByRole("button", { name: "User guide" }).click();
-  await page().getByRole("button", { name: "Guide for IT admins" }).click();
+  await page().getByRole("button", { name: "More help", exact: true }).click();  // Help and about's menu (WR-549)
+  await page().getByRole("menuitem", { name: "Guide for IT admins" }).click();
   await page().waitForFunction(() => window.__fdShellCalls.filter((c) => c.cmd === "open_doc").length === 2);
   assert.deepStrictEqual(await shellCalls("open_doc"), [{ page: "user-guide.md" }, { page: "permissions.md" }]);
 

@@ -5,7 +5,7 @@
 const { test, after } = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");
-const { playwright, openApp } = require("./harness.cjs");
+const { playwright, openApp, SETTINGS_FOLDS_OPEN } = require("./harness.cjs");
 
 const SHOTS = process.env.SCREENSHOT_DIR;
 const skip = !playwright && "Playwright is not installed";
@@ -19,7 +19,7 @@ const ENGINE = ["start_cell", "poll_cell", "kernel_variables", "app_settings", "
 
 const apps = [];
 async function open({ cells = CELLS, reducedMotion = "no-preference", settings } = {}) {
-  const app = await openApp({ engine: ENGINE, mocks: settings ? { app_settings: settings } : {} });
+  const app = await openApp({ storage: SETTINGS_FOLDS_OPEN, engine: ENGINE, mocks: settings ? { app_settings: settings } : {} });
   apps.push(app);
   await app.page.emulateMedia({ reducedMotion });
   await app.page.evaluate(async ({ cells, heroic }) => {

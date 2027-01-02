@@ -32,7 +32,7 @@ New here? Install first ([install.md](install.md)). Setting it up for others? St
 | **Bell** | Top right | The activity tray (below). The number on it counts what is running plus new problems; it turns red when there's a problem you haven't seen. |
 | **Account circle** | Top right | Your initial, or **?** when signed out. Opens the account menu. A **Guest** tag beside it means you're signed in to another company's organization as a guest. |
 | **Browse…** | Beside every box that asks for a folder on this PC | Opens the Windows folder dialog and puts the folder you pick in the box. **Cancel** leaves the box as it was, and you can still type or paste a path. A folder your organization sets has no **Browse…**. |
-| **Info button** | Title bar, beside the page's title | Opens the page's one-line explanation and its **How this works** panel (what the page reads, what it changes, where results go) as a drawer. With **Settings > Appearance > Layout > Explanations** set to **Beside the page**, they show on the page instead ([Layout](#layout)). |
+| **Info button** | Title bar, beside the page's title | Opens the page's one-line explanation and its **How this works** panel (what the page reads, what it changes, where results go) as a drawer. With **Settings > Layout > Explanations** set to **Beside the page**, they show on the page instead ([Layout](#layout)). |
 
 ### Command bar (Ctrl+K)
 
@@ -72,7 +72,7 @@ To keep Find to pages, notebooks and commands, turn off **Find tables on every p
 
 ### Keyboard shortcuts
 
-Press **?** when you aren't typing in a box to see every shortcut. The list also opens from the command bar (**Keyboard shortcuts**) and from **Settings > Help and about > Keyboard shortcuts**. It is drawn from the same table the app reads its keys from, so it always matches what the keys do.
+Press **?** when you aren't typing in a box to see every shortcut. The list also opens from the command bar (**Keyboard shortcuts**) and from **Settings > Help and about > More help > Keyboard shortcuts**. It is drawn from the same table the app reads its keys from, so it always matches what the keys do.
 
 | Keys | What they do |
 | --- | --- |
@@ -754,20 +754,22 @@ Open Settings from the gear at the bottom of the left rail, or from the account 
 | Section | What's there |
 | --- | --- |
 | **Account** | Who you're signed in as and **Sign out**. **Organization** says which organization's workspaces you see. If another company invited you as a guest, **Switch organization** signs the same account in to it: pick one you used before, or type its domain (like `northwind.com`) or tenant id, which is checked before Microsoft asks you to sign in. If that sign-in doesn't finish, you stay where you were. The sign-in prompt's **Guest of another company?** opens the same choice. When IT chose the organization in policy, the row says so and there is no switch. When sign-in uses your organization's own app, **Admin approval** copies the link a Microsoft Entra admin opens once to approve it. |
-| **Updates** | Stable or Preview channel. See [Updates](#updates). |
-| **Appearance** | **Skin** (Preview, see [Choosing a skin](skins.md#choosing-a-skin)), **Color mode**, then [Layout](#layout) and [Living Experience](#motion-and-effects). |
-| **Editor** | Word wrap, font size, key bindings and shortcuts for notebook cells and SQL editors. See [Editor settings](#editor-settings). |
+| **Updates** | Stable or Preview channel and **Check for updates**. **More update options** holds the rest: the forge splash after an update, the new-build alert, **What's new in this build** and **Show the update splash**. See [Updates](#updates). |
+| **Appearance** | **Skin** (Preview, see [Choosing a skin](skins.md#choosing-a-skin)) and **Color mode**. |
+| **Layout** | Folded until you open it. How much every page shows. See [Layout](#layout). |
+| **Living Experience** | Folded until you open it. How much the app moves. See [Living Experience](#motion-and-effects). |
+| **Editor** | Folded until you open it. Word wrap, font size, key bindings and shortcuts for notebook cells and SQL editors. See [Editor settings](#editor-settings). |
 | **Preview features** | Show or hide the features tagged Preview. Promote, Sync keys, the variable library, quarantine Replay, the risk check before a run, VS Code pairing and Create workspace are core steps: they always show, with their Preview tag. |
 | **Platform** | A link to **Platform > Settings**, where each environment's [platform](platform.md) is created, joined or repaired. See [Platform settings](#platform-settings). |
-| **Optimize lakehouses** | The optimization lakehouse this PC shares results through: **Make active**, **Check** (your access and its schema) and **Disconnect…** (its data stays). **Advanced** has this installation's random ID, **New installation ID**, and an optional name everyone on the lakehouse sees. See [Optimize](optimize/README.md). |
+| **Optimize lakehouses** | Folded until you open it. The optimization lakehouse this PC shares results through: **Make active**, **Check** (your access and its schema) and **Disconnect…** (its data stays). **Advanced** has this installation's random ID, **New installation ID**, and an optional name everyone on the lakehouse sees. See [Optimize](optimize/README.md). |
 | **Usage data** | Hidden for now: usage data is off and this build sends nothing. It shows only while usage data is on, such as when your organization's policy turns it on, with **See what's sent**. When the policy sets it, only your organization can turn it off. See [Usage data](telemetry.md). |
-| **Notifications** | **Incident alerts**: send new incidents (late and failed tables, missed objectives, agents that stopped) to a Teams channel, a Power Automate flow (`flow:https://...`) or email (`mailto:a@x;b@y`, through the company mail server), unless an agent already checks that environment. See [Freshness promises](metadata-guide.md#freshness-promises). **Platform notices**: Teams channels, Power Automate flows or email for platform requests and broken shortcuts. See [Platform notices](#platform-notices). |
-| **Help and about** | This guide, **Report a problem**, **Save support bundle** (a zip with the engine's log and where each setting comes from, with the same details taken out, saved to a folder you choose and never sent from the app), the **Guide for IT admins**, the build, the engine's Python version and where the organization settings file is. |
-| **Advanced** | Folded until you open it: the App (client) ID, the notebook process and its limits, OneLake writes, the Academy exercise sandbox, and the SQL query limits. See [Advanced settings](#advanced-settings). |
+| **Notifications** | Folded until you open it. **Incident alerts**: send new incidents (late and failed tables, missed objectives, agents that stopped) to a Teams channel, a Power Automate flow (`flow:https://...`) or email (`mailto:a@x;b@y`, through the company mail server), unless an agent already checks that environment. See [Freshness promises](metadata-guide.md#freshness-promises). **Platform notices**: Teams channels, Power Automate flows or email for platform requests and broken shortcuts. See [Platform notices](#platform-notices). |
+| **Help and about** | This guide and **Report a problem**. **More help** has **Keyboard shortcuts**, **Save support bundle** (a zip with the engine's log and where each setting comes from, with the same details taken out, saved to a folder you choose and never sent from the app) and the **Guide for IT admins**. Below them are the build, the engine's Python version and where the organization settings file is. |
+| **Advanced** | Folded until you open it. The App (client) ID, the notebook process and its limits, OneLake writes, the Academy exercise sandbox, and the SQL query limits. See [Advanced settings](#advanced-settings). |
 
 **Several work accounts.** If you work for more than one organization, each with its own work account, the account menu (your picture or initial, top right) lists every account saved on this PC and says which one KratosForge works in. The app bar shows that organization and account as text, such as "Contoso · chris@contoso.com", and a confirm for a Prod or destructive action names it too. **Switch to** another account reloads your workspaces as that account and forgets the Fabric view's sign-in, so nothing of one account is used as another. **Add account** opens Microsoft's sign-in so you can pick or add an account. **Sign out of this account** forgets only that one, and your other accounts stay signed in. A schedule on this PC always runs as the account it was made under, shown as **Runs as**, whichever account you work in later. Schedules made before this version run as your one saved account. If several were saved, each says **Needs an account** and doesn't run until you choose one. An account whose organization IT doesn't allow (policy `allowed_tenants`) is never added, and no policy chooses the account for you.
 
-Anything your organization has set shows "Set by your organization's policy" and can't be changed there.
+Anything your organization has set shows "Set by your organization's policy" and can't be changed there. A folded group that holds one says "Your organization sets some of these" on its line. Each group stays open or folded the way you left it.
 
 ### Editions
 
@@ -834,7 +836,7 @@ When your organization's policy file sets one of these, or the `FABRIC_DESKTOP_C
 
 ### Layout
 
-**Settings > Appearance > Layout** sets how much every page shows. Nothing is removed by any of these:
+**Settings > Layout** sets how much every page shows. Nothing is removed by any of these:
 
 - **Explanations.** **On request** (the default) keeps the help out of the way: each page's one-line explanation and its **How this works** panel, which says what the page reads, what it changes and where results go, open together as a drawer from the info button in the title bar. Escape or the button closes it. The button shows only on pages that have help. **Beside the page** puts the explanation under the title and the panel in a column on the right, as before. Confirms before a change always say what they change, whichever you pick.
 - **Density.** **Comfortable** (the default) or **Compact**, which tightens tables, lists, toolbars and cards.
@@ -864,7 +866,7 @@ IT can set any of these for everyone with `editor_word_wrap`, `editor_font_size`
 
 ### Motion and effects
 
-**Settings > Appearance > Living Experience** sets how much the app moves. The **Experience mode** is
+**Settings > Living Experience** sets how much the app moves. The **Experience mode** is
 **Professional** (no decorative motion), **Subtle** (quick page and panel transitions only), **Heroic**
 (the default: sparks, embers, the forge strike and the wolf on real progress) or **Legendary** (the same
 moments with more character). Switches turn off one family of effects at a time: wolf

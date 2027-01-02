@@ -1,0 +1,61 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E51",
+  "version": 1,
+  "status": "draft",
+  "title": "Run history: find the job that regressed against its baseline",
+  "objectives": ["6.1"],
+  "objective_text": "Compare each job's latest run duration with a baseline built from its recent successful runs, and flag the jobs that regressed.",
+  "scenario": "The platform team gets a complaint every Monday that \"the jobs are slow\", and every Monday someone scrolls through run histories by eye. They exported a month of runs for three jobs and want a table that says, for each job, how long its latest good run took against its usual time, and whether that is a real regression.",
+  "difficulty": 2,
+  "minutes": 20,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "dbsql_lab",
+  "engine_label": "Databricks SQL translated to DuckDB on this PC",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "lesson": "lesson.md",
+  "datasets": [{"name": "ops.job_runs", "rows": 45, "size": "small", "seeded": "fixed values in setup.sql"}],
+  "starting_environment": "A table ops.job_runs (45 runs of three jobs: run_id, job_name, start_time, duration_seconds, result_state) and a starter answer.sql.",
+  "required": [
+    "One row per job in ops.duration_check: job_name, latest_run_id, latest_seconds, baseline_seconds, ratio, regressed.",
+    "The latest run is the most recent SUCCEEDED run. The baseline is the median duration of the 7 SUCCEEDED runs before it.",
+    "ratio is latest_seconds / baseline_seconds rounded to 2 places; regressed is true when the latest run took more than 1.5 times the baseline.",
+    "Running the SQL again leaves the same table."
+  ],
+  "expected": {"description": "orders_nightly regressed (1100 s against a 610 s baseline); customers_daily and inventory_hourly did not."},
+  "verifies": [
+    "Your SQL picks the latest successful run, builds a median baseline from the runs before it and flags regressions, on the exercise data and on runs you haven't seen, after translation to DuckDB on this PC.",
+    "Running it twice leaves the same table."
+  ],
+  "does_not_verify": [
+    "The Lakeflow Jobs UI: the Runs tab's matrix and list views, or an expected completion time and its warning.",
+    "It reads a recorded table of runs, not the system tables of a Databricks workspace, and it doesn't run on a SQL warehouse."
+  ],
+  "validation": [
+    {"kind": "result_matches", "table": "ops.duration_check", "data": "practice", "weight": 2, "required": true},
+    {"kind": "result_matches", "table": "ops.duration_check", "data": "hidden", "weight": 2, "required": true},
+    {"kind": "table_shape", "table": "ops.duration_check", "unique": ["job_name"],
+     "not_null": ["job_name", "latest_seconds", "baseline_seconds", "regressed"], "weight": 1, "required": true},
+    {"kind": "idempotent", "table": "ops.duration_check", "weight": 1, "required": true,
+     "fail": "Running your SQL twice changed ops.duration_check. INSERT INTO adds the rows again; CREATE OR REPLACE TABLE ... AS SELECT replaces them."}
+  ],
+  "hints": [
+    "Keep only SUCCEEDED runs first. A failed run stops early, so its short duration would drag the baseline down.",
+    "row_number() OVER (PARTITION BY job_name ORDER BY start_time DESC) numbers each job's successful runs from the newest: 1 is the latest, 2 to 8 are the 7 before it.",
+    "median(duration_seconds) for rn BETWEEN 2 AND 8. orders_nightly had one 2400 s run; an average would let it hide the regression.",
+    "inventory_hourly got bigger two weeks ago. A baseline over its whole history compares today with a job that no longer exists.",
+    "CREATE OR REPLACE TABLE ops.duration_check AS WITH ... SELECT ..."
+  ],
+  "explanation": "A duration only means something against what is normal for that job right now. Take the latest successful run, because a failed run stops early and its time says nothing, and compare it with a baseline of recent successful runs before it, never including the run being judged. A median keeps one unusually slow run, such as orders_nightly's 2400 s, from pulling the baseline up and hiding a real regression, which an average would do here. A window of the last 7 runs follows the job as its data grows, where the whole history would flag inventory_hourly just because it handles more data than a month ago. CREATE OR REPLACE makes the check safe to run every Monday.",
+  "troubleshooting": [
+    "customers_daily shows as regressed: failed runs are in the baseline, or the latest run is a failed one.",
+    "orders_nightly doesn't show as regressed: the baseline is an average, and the 2400 s outlier pulled it up.",
+    "inventory_hourly shows as regressed: the baseline uses the whole history, not the 7 runs before the latest.",
+    "The baseline is close to the latest run: the latest run is inside its own baseline; use runs 2 to 8."
+  ],
+  "remediation": ["https://docs.databricks.com/aws/en/jobs/monitor"],
+  "reset": "Reset rebuilds ops.job_runs from setup.sql and puts the starter back.",
+  "cleanup": "Everything lives in this exercise's folder on this PC; Reset or removing the exercise deletes it. Nothing is created in any workspace."
+}

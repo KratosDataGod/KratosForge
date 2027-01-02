@@ -1,0 +1,29 @@
+// Adds the format string expression but keeps FORMAT.
+// file: Harbor.SemanticModel/definition/tables/Sales.tmdl
+/// One row per order line.
+table Sales
+	/// Sales amount in US dollars.
+	measure 'Total Sales' = SUM ( Sales[Amount] )
+		formatString: #,0.00
+	/// Sales in the currency picked in the slicer.
+	measure 'Converted Sales' = FORMAT ( [Total Sales] * IF ( HASONEVALUE ( Currency[Currency] ), VALUES ( Currency[Rate] ), 1 ), SELECTEDVALUE ( Currency[Format] ) )
+		formatStringDefinition = SELECTEDVALUE ( Currency[Format], "\$#,0.00;(\$#,0.00);\$#,0.00" )
+	column DateKey
+		dataType: int64
+		isHidden
+		sourceColumn: DateKey
+	column ProductKey
+		dataType: int64
+		isHidden
+		sourceColumn: ProductKey
+	/// Units on the order line.
+	column Quantity
+		dataType: int64
+		sourceColumn: Quantity
+	/// Line amount after discount.
+	column Amount
+		dataType: decimal
+		sourceColumn: Amount
+	partition Sales = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Sales"]}[Data] in T

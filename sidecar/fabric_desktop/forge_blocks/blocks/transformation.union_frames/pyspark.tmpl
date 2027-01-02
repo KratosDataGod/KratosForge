@@ -1,0 +1,28 @@
+from pyspark.sql import functions as F
+
+first_columns, second_columns = {{first|py_ident}}.columns, {{second|py_ident}}.columns
+first_types, second_types = dict({{first|py_ident}}.dtypes), dict({{second|py_ident}}.dtypes)
+source_column = {{source_column|py}}
+# Spark and DuckDB match column names without regard to case, so "ID" and "id" would silently become one column.
+first_by_case = {c.lower(): c for c in first_columns}
+clashes = [(first_by_case[c.lower()], c) for c in second_columns if c.lower() in first_by_case and first_by_case[c.lower()] != c]
+if clashes:
+    raise ValueError(f"The column names {clashes} differ only in case between the tables. Rename one side so the names match exactly.")
+only_first = [c for c in first_columns if c not in second_columns]
+only_second = [c for c in second_columns if c not in first_columns]
+{% if on_mismatch == "error" %}if only_first or only_second:
+    raise ValueError(f"The tables have different columns. Only the first has {only_first} and only the second has {only_second}. "
+                     "Set When the columns differ to fill, or select the same columns in both first.")
+{% endif %}different = [f"{c} ({first_types[c]} and {second_types[c]})" for c in first_columns if c in second_types and first_types[c] != second_types[c]]
+if different:
+    raise ValueError(f"The columns {different} have different types in the two tables. Convert one side so the types match.")
+columns = first_columns + only_second
+if source_column is not None and source_column.lower() in {c.lower() for c in columns}:
+    raise ValueError(f"There's already a column named {source_column!r}, since names here ignore case. Pick another source column name.")
+first_part, second_part = {{first|py_ident}}, {{second|py_ident}}
+{% if source_column %}first_part = first_part.withColumn(source_column, F.lit({{first_label|py}}).cast("string"))
+second_part = second_part.withColumn(source_column, F.lit({{second_label|py}}).cast("string"))
+{% endif %}# allowMissingColumns fills any column that a table lacks with missing values.
+stacked = first_part.unionByName(second_part, allowMissingColumns=True)
+keep = columns{% if source_column %} + [source_column]{% endif %}
+{{output_name|py_ident}} = stacked.select(*[F.col("`" + c.replace("`", "``") + "`") for c in keep])

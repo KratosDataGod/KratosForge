@@ -1,0 +1,23 @@
+relationship 0f02aa10-1c2d-4e3f-8a4b-000000000060
+	fromColumn: GL.PostingDate
+	toColumn: Date.Date
+
+relationship 0f02aa10-1c2d-4e3f-8a4b-000000000061
+	fromColumn: GL.AccountKey
+	toColumn: Account.AccountKey
+
+relationship 0f02aa10-1c2d-4e3f-8a4b-000000000062
+	fromColumn: GL.CostCenterKey
+	toColumn: 'Cost Center'.CostCenterKey
+
+relationship 0f02aa10-1c2d-4e3f-8a4b-000000000063
+	fromColumn: Budget.MonthStart
+	toColumn: Date.Date
+
+relationship 0f02aa10-1c2d-4e3f-8a4b-000000000064
+	fromColumn: Budget.AccountKey
+	toColumn: Account.AccountKey
+
+relationship 0f02aa10-1c2d-4e3f-8a4b-000000000065
+	fromColumn: Budget.CostCenterKey
+	toColumn: 'Cost Center'.CostCenterKey

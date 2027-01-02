@@ -117,7 +117,7 @@ async function openObjects() {
 test("3a: a table's rows, size, owner, clustering and columns, read with SHOW and no warehouse", { skip }, async () => {
   app.calls.length = 0;
   await openObjects();
-  assert.match(await shown().locator('.page [role="tab"][aria-selected="true"]').textContent(), /^Snowflake.*Preview/);
+  assert.match(await shown().locator('.page [aria-label="Workspaces views"] [role="tab"][aria-selected="true"]').textContent(), /^Snowflake/);
   assert.strictEqual(await shown().locator('select[aria-label="Connection"] option:checked').textContent(), "analytics (contoso-xy12345)");
   assert.strictEqual(await shown().locator('input[aria-label="Filter"]').getAttribute("placeholder"), "Starts with (case sensitive)");
   assert.match(await shown().locator(".sf-note").textContent(), /^Read with SHOW as role ANALYST\. No warehouse is used, so nothing resumes and no credits are used\.$/);
@@ -398,7 +398,7 @@ test("5a: credits aren't read until you ask; the section sits after the Databric
     const dbx = document.querySelector(".dbx-cost"), sf = document.querySelector(".sf-credits");
     return !!dbx && !!(dbx.compareDocumentPosition(sf) & Node.DOCUMENT_POSITION_FOLLOWING);
   }), "after the Databricks section");
-  assert.match(await card.locator(".row").first().textContent(), /^Snowflake creditsPreviewConnection.*Read credits\.\.\.$/);
+  assert.match(await card.locator(".row").first().textContent(), /^Snowflake credits\s*Connection.*Read credits\.\.\.$/);
   assert.strictEqual(await card.locator(".sf-read-note").textContent(),
     "Credits each warehouse used per day, from Snowflake's own metering. Reading them is a query, so it runs on a warehouse and uses credits itself.");
   assert.strictEqual(await card.locator(".sf-status").textContent(),

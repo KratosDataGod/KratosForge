@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import datetime as dt
+import itertools
 import json
 from pathlib import Path
 
@@ -66,10 +67,12 @@ def test_source_paths_exist():
 
 
 def test_training_is_free():
-    """Chris, 2026-12-11: training is part of the free edition; only the organization dashboard is not."""
+    """Chris, 2026-12-11: training is part of the free edition. Only the organization dashboard, and Academy
+    Plus's certificates and coaching (his card tap, 2026-12-11), are not training."""
+    not_training = {"academy.enterprise.learning_dashboard", "academy.certificates.completion", "academy.coaching.sessions"}
     for feature in cat.load().features:
-        if feature.family == "academy" and feature.id != "academy.enterprise.learning_dashboard":
-            assert "community" in feature.editions, feature.id
+        if feature.family == "academy" and feature.id not in not_training:
+            assert "community" in (*feature.editions, *feature.planned_editions), feature.id
 
 
 def test_chris_concept_mockup_rows_are_in_the_registry():
@@ -88,6 +91,41 @@ def test_nothing_is_sold_as_ready_yet():
     """Acceptance 10 + 'do not sell experimental functionality': no feature is commercially ready without evidence."""
     sellable = {r["id"] for r in cat.load().readiness_classes if r["sellable"]}
     assert not [f.id for f in cat.load().features if f.readiness in sellable]
+
+
+def test_academy_plus_is_certificates_and_coaching():
+    """Chris, 2026-12-11. Certificates are built as Experimental (WR-1242); coaching is still a concept."""
+    catalog = cat.load()
+    own = {f.id for f in catalog.features if "academy_plus" in f.editions and "community" not in f.editions}
+    planned = {f.id for f in catalog.features if "academy_plus" in f.planned_editions and "community" not in f.planned_editions}
+    assert own == {"academy.certificates.completion"} and planned == {"academy.coaching.sessions"}
+    assert catalog.feature("academy.certificates.completion").readiness == "experimental"
+
+
+# PF-23 (persona audit 2026-12-27): before any paid edition is shown, no edition may offer a capability that
+# isn't at least Preview-built, and each paid edition needs at least one built reason to buy it.
+PAID_LADDER = ["community", "academy_plus", "professional", "team", "enterprise"]
+# Academy Plus has nothing out of Experimental of its own yet: certificates are Experimental until their
+# service is set up, and coaching is a concept. It stays a known gap until then.
+NO_BUILT_REASON_YET = {"academy_plus"}
+
+
+def test_no_edition_offers_a_concept():
+    catalog = cat.load()
+    assert not [f.id for f in catalog.features if f.readiness == "concept" and f.editions]
+    assert catalog.compare("community", "team")["planned"], "concepts still show apart as planned"
+    assert not [f for fam in catalog.compare("community", "team")["adds"].values() for f in fam if f["readiness"] == "concept"]
+
+
+def test_each_paid_edition_has_a_built_reason_to_buy():
+    catalog = cat.load()
+    for lower, edition in itertools.pairwise(PAID_LADDER):
+        built = [f.id for f in catalog.features if edition in f.editions and lower not in f.editions
+                 and f.implemented and f.readiness not in ("concept", "experimental")]
+        if edition in NO_BUILT_REASON_YET:
+            assert not built, f"{edition} now has a built reason to buy: drop it from NO_BUILT_REASON_YET"
+        else:
+            assert built, f"{edition} offers nothing built over {lower}"
 
 
 def test_every_price_is_a_hypothesis():
@@ -126,6 +164,11 @@ def test_founding_forger_is_an_attribute_not_a_rank():
     (lambda d: d["features"][0].update(owner=""), "owning lane"),
     (lambda d: d["features"][0].update(trial=365), "1 to 90 days"),
     (lambda d: d["features"][0].update(depends_on=["platform.none.here"]), "depends on unknown"),
+    (lambda d: next(f for f in d["features"] if f["readiness"] == "concept").update(editions=["enterprise"]),
+     "concept capability can't be in an edition"),
+    (lambda d: d["features"][0].update(planned_editions=["team"]), "only a concept capability has planned_editions"),
+    (lambda d: next(f for f in d["features"] if f["readiness"] == "concept").update(planned_editions=["gold"]),
+     "unknown edition 'gold'"),
 ])
 def test_validate_refuses(change, message):
     data = raw()
@@ -220,6 +263,9 @@ def test_expired_licence_falls_back_to_community_and_summary_has_no_secrets():
     offline = lic.summary(lic.Licence("team", last_validated=NOW - days(40)), NOW)
     assert offline["state"] == "grace" and offline["reconnect"] is True
     assert offline["grace_ends"].startswith("2026-12-31")
+    active = lic.summary(lic.Licence("team", last_validated=NOW - days(5)), NOW)
+    assert active["state"] == "active" and active["offline_until"] == (NOW + days(25)).isoformat()
+    assert "offline_until" not in offline and "offline_until" not in lic.summary(lic.Licence("team"), NOW)
 
 
 def test_licences_differing_only_in_validation_are_different():

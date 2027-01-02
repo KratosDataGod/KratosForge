@@ -1,0 +1,17 @@
+/// Units on hand per product and store.
+table Inventory
+	column ProductKey
+		dataType: int64
+		isHidden
+		sourceColumn: ProductKey
+	column StoreKey
+		dataType: int64
+		isHidden
+		sourceColumn: StoreKey
+	/// Units on hand.
+	column 'On Hand'
+		dataType: int64
+		sourceColumn: On Hand
+	partition Inventory = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Inventory"]}[Data] in T

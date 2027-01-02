@@ -17,10 +17,11 @@ Some files, folders, settings and markers keep a legacy name from before KratosF
 | The engine download and the Windows program name | `fabric-desktop-engine.zip`, `Fabric Desktop` | Installed copies download the engine by this name, and the program name goes with the app identity below. |
 | The earlier program file name | `fabric-desktop.exe`, published beside `kratosforge.exe` | Builds from before the name changed update by downloading this name ([the program file](#the-program-file)). |
 | The folder on your PC | `%LOCALAPPDATA%\FabricDesktop` | Your notebooks, sign-in, settings and engine are there ([where files live](install.md#where-things-are-kept-on-your-pc)). |
+| The policy file | `%ProgramData%\FabricDesktop\policy.json` | PCs IT already manages read their settings there ([Enterprise install](enterprise-install.md#deploy)). The Group Policy key is the new name, `HKLM\Software\Policies\KratosBI\KratosForge` |
 | The Windows app identity and update address | `com.kratosbi.fabricdesktop`, the `fabric-desktop` GitHub releases | Changing either would stop installed copies from updating. |
 | Platform workspaces it suggests | `Fabric Desktop Platform - <Environment>` | Existing workspaces are found by this name ([the platform](platform.md)). |
 | The central lakehouse | `FabricDesktop_Central` | Every installation in your organization shares it ([Optimize](optimize/README.md)). |
-| Cells the app adds to notebooks | `# Fabric Desktop setup`, `# Fabric Desktop proof`, `# Fabric Desktop side by side`, `# Fabric Desktop runner` | The app recognizes its own cells by these first lines, in notebooks already in Fabric too. |
+| Cells the app adds to notebooks | `# Fabric Desktop proof`, `# Fabric Desktop side by side`, `# Fabric Desktop runner` | The app recognizes its own cells by these first lines, in notebooks already in Fabric too. The setup cell Publish adds now starts `# KratosForge setup`. One that starts `# Fabric Desktop setup`, published by an earlier version, is still recognized and is replaced at the next Publish. |
 | The Python package, command and settings | `fabric_desktop`, `fabric-desktop`, `FABRIC_DESKTOP_*` variables, the `fabric_desktop_*` MCP tools | Scripts, agents, policies and AI tool setups use them. |
 
 ## The program file

@@ -182,6 +182,8 @@ class PipelineRun:
         # Child pipelines started with waitOnCompletion false, shared with every child run so the
         # top-level run waits for them all before it cleans up and ends.
         self._detached = detached if detached is not None else []
+        # Held for every change to a record in self.records, as to_json reads them under it: a field an activity's
+        # thread added while to_json copied that record was "dictionary changed size during iteration".
         self._lock = threading.RLock()
         self._cond = threading.Condition(self._lock)
         self._slots = threading.BoundedSemaphore(self.max_parallel)
@@ -231,8 +233,11 @@ class PipelineRun:
         """Why this run can't start; empty when it can. Nothing runs."""
         problems = [_problem(d.code, d.message, d.activity, d.path) for d in validate(self.imp) if d.severity == "error"]
         problems += self._parameters()
-        names = {a.name for a in self.pipeline.all_activities()}
-        for name in self.mocks:
+        # A child run gets the whole run's mocks (they name activities across the run), so one naming the
+        # parent's activity isn't a mistake there: only the top-level run says a mock names nothing (WR-1291),
+        # and it counts the activities of every child pipeline it can reach, so a child's step can be mocked (WR-1292).
+        names = self._reachable_names() if self.mocks and self.depth == 0 else set()
+        for name in self.mocks if self.depth == 0 else ():
             if name not in names:
                 problems.append(_problem("unknown_mock", f"There is no activity {name!r} to mock."))
         ctx = CheckContext(self.pipeline.parameters, self.pipeline.variables)
@@ -281,6 +286,29 @@ class PipelineRun:
         visit(self.pipeline.activities)
         self.problems = problems
         return problems
+
+    def _reachable_names(self) -> set[str]:
+        """The names of this pipeline's activities and of every child pipeline's it can reach through the
+        child definitions it was given, as deep as a run may nest. A definition that's missing or can't be
+        read adds nothing here; check says so on its own."""
+        names: set[str] = set()
+        seen: set[str] = set()
+        todo = [(self.pipeline, self.depth)]
+        while todo:
+            pipeline, depth = todo.pop()
+            for a in pipeline.all_activities():
+                names.add(a.name)
+                key = child_key(a) if a.type in CHILD_TYPES else None
+                if not key or key in seen or depth + 1 >= MAX_DEPTH:
+                    continue
+                seen.add(key)
+                try:
+                    child = self._child_definition(key)
+                except DefinitionError:
+                    child = None
+                if child is not None:
+                    todo.append((child.pipeline, depth + 1))
+        return names
 
     def _child_definition(self, key: str) -> ImportedPipeline | None:
         found = self.children.get(key)
@@ -401,34 +429,45 @@ class PipelineRun:
         names = {a.name for a in acts}
         status: dict[str, str] = {}
         threads: list[threading.Thread] = []
-        with self._cond:
-            while True:
-                for a in acts:
-                    if a.name in status:
-                        continue
-                    deps = [d for d in a.depends_on if d.activity in names]
-                    if any(status.get(d.activity) in (None, "running") for d in deps):
-                        continue
-                    if self.cancelled or _past(until):
-                        status[a.name] = "cancelled"
-                        self._record(a, label, parent, "cancelled", executed_by="not_started")
-                        self._cond.notify_all()
-                    elif any(status[d.activity] == "cancelled" for d in deps):
-                        status[a.name] = "cancelled"
-                        self._record(a, label, parent, "cancelled", executed_by="not_started")
-                    elif not all(_matches(status[d.activity], d.conditions) for d in deps):
-                        status[a.name] = "skipped"
-                        self._record(a, label, parent, "skipped", executed_by="not_started")
-                        self._cond.notify_all()
-                    else:
-                        status[a.name] = "running"
-                        t = threading.Thread(target=self._execute, args=(a, scope, label, parent, status, until),
-                                             name=f"pipeline-{a.name}", daemon=True)
-                        threads.append(t)
-                        t.start()
-                if len(status) == len(acts) and "running" not in status.values():
-                    break
-                self._cond.wait(0.2)
+        try:
+            with self._cond:
+                while True:
+                    for a in acts:
+                        if a.name in status:
+                            continue
+                        deps = [d for d in a.depends_on if d.activity in names]
+                        if any(status.get(d.activity) in (None, "running") for d in deps):
+                            continue
+                        if self.cancelled or _past(until):
+                            status[a.name] = "cancelled"
+                            self._record(a, label, parent, "cancelled", executed_by="not_started")
+                            self._cond.notify_all()
+                        elif any(status[d.activity] == "cancelled" for d in deps):
+                            status[a.name] = "cancelled"
+                            self._record(a, label, parent, "cancelled", executed_by="not_started")
+                        elif not all(_matches(status[d.activity], d.conditions) for d in deps):
+                            status[a.name] = "skipped"
+                            self._record(a, label, parent, "skipped", executed_by="not_started")
+                            self._cond.notify_all()
+                        else:
+                            status[a.name] = "running"
+                            t = threading.Thread(target=self._execute, args=(a, scope, label, parent, status, until),
+                                                 name=f"pipeline-{a.name}", daemon=True)
+                            threads.append(t)
+                            t.start()
+                    if len(status) == len(acts) and "running" not in status.values():
+                        break
+                    self._cond.wait(0.2)
+        except BaseException:
+            # This list can't go on (a thread that wouldn't start, say), so run() raises and the caller
+            # ends the run on the error. At the top, the activities already running are cancelled first;
+            # at any level, they're waited for, so none goes on to change its record after that end.
+            if parent is None:
+                self.cancel("error")
+            for t in threads:
+                if t.ident is not None:  # started
+                    t.join()
+            raise
         for t in threads:
             t.join()
         if any(v == "cancelled" for v in status.values()) and self.cancelled:
@@ -442,12 +481,13 @@ class PipelineRun:
         try:
             final = self._attempts(a, scope, rec, until)
         except Exception as exc:  # noqa: BLE001 - an adapter bug fails the activity, not the run
-            rec["error"] = {"errorCode": "LocalAdapterError", "message": f"{type(exc).__name__}: {exc}",
-                            "failureType": "SystemError"}
+            with self._lock:
+                rec["error"] = {"errorCode": "LocalAdapterError", "message": f"{type(exc).__name__}: {exc}",
+                                "failureType": "SystemError"}
         finally:
-            if isinstance(rec.get("error"), dict):
-                rec["error"] = {"failureType": "UserError", **rec["error"], "target": a.name, "details": ""}
             with self._cond:
+                if isinstance(rec.get("error"), dict):
+                    rec["error"] = {"failureType": "UserError", **rec["error"], "target": a.name, "details": ""}
                 rec["state"], rec["status"] = final, FABRIC_STATUS[final]
                 rec["ended"] = _now()
                 rec["seconds"] = round(time.monotonic() - rec.pop("_t0"), 3)
@@ -461,12 +501,14 @@ class PipelineRun:
     def _attempts(self, a: Activity, scope: Scope, rec: dict[str, Any], until: float | None = None) -> str:
         if a.inactive:
             mark = str(a.raw.get("onInactiveMarkAs", "Succeeded")).lower()
-            rec["executed_by"] = "inactive"
+            with self._lock:
+                rec["executed_by"] = "inactive"
             return mark if mark in ("succeeded", "failed", "skipped") else "succeeded"
         mock = self.mocks.get(a.name)
         adapter = self.registry.get(a.type).adapter
         leaf = mock is not None or not getattr(adapter, "container", False)
-        rec["executed_by"] = "mock" if mock is not None else "adapter"
+        with self._lock:
+            rec["executed_by"] = "mock" if mock is not None else "adapter"
         got = a.raw.get("policy")
         policy: dict[str, Any] = got if isinstance(got, dict) else {}
         retries = policy.get("retry", 0) if leaf and isinstance(policy.get("retry"), int) else 0
@@ -479,23 +521,27 @@ class PipelineRun:
                     return "cancelled"
         try:
             for attempt in range(retries + 1):
-                rec["attempts"] = attempt + 1
+                with self._lock:
+                    rec["attempts"] = attempt + 1
                 deadline = None if limit is None else awake_monotonic() + limit
                 if until is not None:  # an enclosing Until's timeout stops this activity too
                     deadline = until if deadline is None else min(deadline, until)
                 ctx = _Context(self, a, scope, rec, deadline, until)
                 try:
                     output = _run_mock(mock, ctx) if mock is not None else adapter.execute(a, ctx)
-                    rec["output"] = HIDDEN if policy.get("secureOutput") is True else output
-                    rec.pop("error", None)
+                    with self._lock:
+                        rec["output"] = HIDDEN if policy.get("secureOutput") is True else output
+                        rec.pop("error", None)
                     return "succeeded"
                 except ActivityFailed as exc:
                     if _past(until):  # stopped by the Until's timeout, not by a failure of its own
-                        rec.pop("error", None)
+                        with self._lock:
+                            rec.pop("error", None)
                         return "cancelled"
-                    rec["error"] = exc.error
-                    if exc.output is not None:
-                        rec["output"] = exc.output
+                    with self._lock:
+                        rec["error"] = exc.error
+                        if exc.output is not None:
+                            rec["output"] = exc.output
                     if attempt < retries and not self.cancelled:
                         try:
                             _Context(self, a, scope, rec, until, until).wait(interval)
@@ -554,6 +600,8 @@ class PipelineRun:
                 "notes": (self.notebooks.notes() if self.notebooks is not None else [])
                 or ["Ran on this PC; no Fabric job was started."],
             }
+            out["real"] = _how_real(self.records)
+            out["notes"].append(real_note(out["real"]))
             if any(r["type"] in DATA_TYPES and r.get("executed_by") == "adapter" and r.get("started") for r in self.records):
                 out["notes"].append("Lookup, Get Metadata and Script steps ran here; those that read a lakehouse "
                                     "read OneLake, which uses a little capacity.")
@@ -566,6 +614,58 @@ class PipelineRun:
             else:
                 out["parameters"] = sorted(self.parameters)
         return out
+
+
+def _how_real(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """How much of a run ran for real (WR-1290): of the activities that ran, by path (a ForEach's
+    iterations count once), how many ran on this PC and which used a mock instead. A child pipeline's
+    activities count as the run's own, as its record says. Marked inactive is named too: it didn't run.
+    An activity a condition skipped, or that never started, isn't one that ran (Fabric wouldn't run it
+    either), so only how many there were is kept, so the numbers add up. Mocked and inactive list names
+    once each, so a child's step that shares a name with a parent's step is listed once (counts are by path)."""
+    ran: dict[str, bool] = {}
+    unrun: set[str] = set()
+    mocked: list[str] = []
+    inactive: list[str] = []
+    real = total = skipped = 0
+    for r in records:
+        how, path = r.get("executed_by"), str(r.get("path") or r.get("name"))
+        if how == "inactive" and r["name"] not in inactive:
+            inactive.append(r["name"])
+        if how == "not_started":
+            unrun.add(path)
+        if how not in ("adapter", "mock"):
+            continue
+        if path in ran:
+            ran[path] = ran[path] and how == "adapter"
+        else:
+            ran[path] = how == "adapter"
+        if how == "mock" and r["name"] not in mocked:
+            mocked.append(r["name"])
+        child = r.get("child_run")
+        if isinstance(child, dict) and isinstance(child.get("real"), dict):
+            got = child["real"]
+            real, total = real + got["real"], total + got["ran"]
+            mocked += [m for m in got["mocked"] if m not in mocked]
+            inactive += [m for m in got["inactive"] if m not in inactive]
+            skipped += got.get("skipped", 0)
+    real += sum(1 for v in ran.values() if v)
+    total += len(ran)
+    skipped += len(unrun - set(ran))
+    return {"ran": total, "real": real, "mocked": mocked, "inactive": inactive, "skipped": skipped}
+
+
+def real_note(how: dict[str, Any]) -> str:
+    """The run's note on how many activities ran for real, and which didn't (after the note on where it ran)."""
+    text = (f"{how['real']} of {how['ran']} activit{'y' if how['ran'] == 1 else 'ies'} ran for real on this PC."
+            if how["ran"] else "No activity ran.")
+    if how["mocked"]:
+        text += f" Mocked, so they didn't run: {', '.join(how['mocked'])}."
+    if how["inactive"]:
+        text += f" Marked inactive, so they didn't run: {', '.join(how['inactive'])}."
+    if how.get("skipped"):
+        text += f" Skipped by a condition or not reached: {how['skipped']}."
+    return text
 
 
 def _matches(state: str, conditions: list[str]) -> bool:

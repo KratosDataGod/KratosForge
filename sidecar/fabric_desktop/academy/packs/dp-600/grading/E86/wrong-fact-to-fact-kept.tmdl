@@ -1,0 +1,23 @@
+// Adds the dimension relationships but keeps the fact-to-fact one.
+// file: Harbor.SemanticModel/definition/relationships.tmdl
+relationship SalesDate
+	fromColumn: Sales.DateKey
+	toColumn: Date.DateKey
+
+relationship SalesProduct
+	fromColumn: Sales.ProductKey
+	toColumn: Product.ProductKey
+
+relationship InventoryDate
+	fromColumn: Inventory.DateKey
+	toColumn: Date.DateKey
+
+relationship InventoryProduct
+	fromColumn: Inventory.ProductKey
+	toColumn: Product.ProductKey
+
+relationship InventorySales
+	fromCardinality: many
+	toCardinality: many
+	fromColumn: Inventory.ProductKey
+	toColumn: Sales.ProductKey

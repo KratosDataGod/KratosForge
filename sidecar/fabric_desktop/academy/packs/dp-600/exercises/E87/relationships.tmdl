@@ -1,0 +1,14 @@
+relationship SalesDate
+	fromColumn: Sales.DateKey
+	toColumn: Date.DateKey
+
+relationship SalesProduct
+	fromCardinality: many
+	toCardinality: many
+	fromColumn: Sales.ProductKey
+	toColumn: Product.ProductKey
+
+relationship SalesCustomer
+	crossFilteringBehavior: bothDirections
+	fromColumn: Sales.CustomerKey
+	toColumn: Customer.CustomerKey

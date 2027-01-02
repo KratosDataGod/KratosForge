@@ -1,0 +1,17 @@
+/// One row per reporting currency.
+table Currency
+	/// Currency code.
+	column Currency
+		dataType: string
+		sourceColumn: Currency
+	/// US dollars to this currency, yearly average.
+	column Rate
+		dataType: decimal
+		sourceColumn: Rate
+	/// Format string for amounts in this currency, such as €#,0.00.
+	column Format
+		dataType: string
+		sourceColumn: Format
+	partition Currency = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Currency"]}[Data] in T

@@ -94,6 +94,7 @@ function fabricPipelineRunRows(result, cloud) {
 function fabricPipelineRunNote(result) {
   if (!result) return "";
   if (result.pending) return "Reading pipeline, copy job and dataflow runs in Fabric...";
+  if (result.signed_out) return "Sign in to see pipeline, copy job and dataflow runs in Fabric.";
   if (result.error) return `Runs in Fabric not shown: ${String(result.error).replace(/\.$/, "")}`;
   return result.missed ? `Runs of ${result.missed} item${result.missed === 1 ? "" : "s"} in Fabric couldn't be read` : "";
 }
@@ -171,7 +172,10 @@ async function showPipelineActivities(tr, r) {
   const acts = record.activities || [];
   const top = acts.filter((a) => !a.parent);
   const ran = top.filter((a) => a.executed_by !== "not_started").length;
-  tr.querySelector(".pl-summary")?.replaceWith(h("span", { class: "pl-summary" }, ` · ${ran} of ${top.length} activities ran`));
+  // How much of it ran for real, when the record has the engine's count (WR-1290). That count includes
+  // nested and child activities, so it's its own pair, not a number beside the top-level count.
+  const real = record.real && typeof record.real.real === "number" && record.real.ran ? ` · ${record.real.real} of ${record.real.ran} ran for real` : "";
+  tr.querySelector(".pl-summary")?.replaceWith(h("span", { class: "pl-summary" }, ` · ${ran} of ${top.length} activities ran${real}`));
   const rows = top.length ? top.map((a) => pipelineActivityRow(id, a, acts)) : [pipelineChildRow(id,
     h("td", { colspan: "8", class: "muted-text small" }, record.state === "pending" || record.state === "running"
       ? "No activity has started yet. Refresh to see them as they run." : "This run has no activity records."))];

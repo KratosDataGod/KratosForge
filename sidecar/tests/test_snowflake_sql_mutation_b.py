@@ -82,7 +82,7 @@ def test_a_cast_to_timestamp_tz_is_checked_for_its_offset_so_carries_no_label():
 
 def test_only_a_table_made_with_its_columns_written_is_tracked():
     t = sf.translate("CREATE TABLE a (x INT); CREATE TABLE b AS SELECT 1 AS y; CREATE TABLE c (z TIMESTAMP_TZ)")
-    assert dict(t.tables) == {("main", "a"): (("x", "OTHER"),), ("main", "c"): (("z", "TIMESTAMP_TZ"),)}
+    assert dict(t.tables) == {("main", "a"): (("x", "NUMBER(38,0)"),), ("main", "c"): (("z", "TIMESTAMP_TZ"),)}
 
 
 def test_a_column_called_default_written_to_a_timestamp_tz_column_keeps_the_label():
@@ -98,7 +98,7 @@ def test_a_temporary_table_hides_one_of_the_same_name_in_the_session():
     con = duckdb.connect()
     try:
         con.execute("CREATE TABLE t (a INTEGER); CREATE TEMP TABLE t (b TIMESTAMPTZ); CREATE TABLE u (c INTEGER)")
-        assert sf.session_tables(con) == {("main", "t"): (("b", "ZONED"),), ("main", "u"): (("c", "OTHER"),)}
+        assert sf.session_tables(con) == {("main", "t"): (("b", "ZONED"),), ("main", "u"): (("c", "NUMBER(38,0)"),)}
     finally:
         con.close()
 

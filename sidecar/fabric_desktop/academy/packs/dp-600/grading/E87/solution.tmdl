@@ -1,0 +1,13 @@
+// Regular many-to-one relationships, one way.
+// file: Harbor.SemanticModel/definition/relationships.tmdl
+relationship SalesDate
+	fromColumn: Sales.DateKey
+	toColumn: Date.DateKey
+
+relationship SalesProduct
+	fromColumn: Sales.ProductKey
+	toColumn: Product.ProductKey
+
+relationship SalesCustomer
+	fromColumn: Sales.CustomerKey
+	toColumn: Customer.CustomerKey

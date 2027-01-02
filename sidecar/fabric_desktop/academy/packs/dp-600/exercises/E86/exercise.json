@@ -1,0 +1,127 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E86",
+  "version": 1,
+  "status": "draft",
+  "title": "Two fact tables sharing conformed dimensions",
+  "objectives": [
+    "3.1.2"
+  ],
+  "objective_text": "Relate a second fact table to the same dimension tables as the first, instead of to the first fact, so one slicer filters both.",
+  "scenario": "Harbor Outfitters added Inventory beside Sales. Someone related Inventory straight to Sales on ProductKey as many-to-many, and now a Date slicer doesn't filter stock, and stock by category is wrong when a product has no sales. Product and Date should serve both facts.",
+  "prerequisites": [
+    "E84"
+  ],
+  "minutes": 20,
+  "mode": "guided",
+  "difficulty": 3,
+  "class": "local_verified",
+  "adapter": "model_lab",
+  "engine_label": "Your model definition read with KratosForge's TMDL reader on this PC; nothing in it runs",
+  "lesson": "lesson.md",
+  "starter": "changes.tmdl",
+  "files": [
+    "Harbor.pbip",
+    "model.pbism",
+    "model.tmdl",
+    "relationships.tmdl",
+    "report.pbir",
+    "table-date.tmdl",
+    "table-inventory.tmdl",
+    "table-product.tmdl",
+    "table-sales.tmdl"
+  ],
+  "definition": {
+    "Harbor.Report/definition.pbir": "report.pbir",
+    "Harbor.SemanticModel/definition.pbism": "model.pbism",
+    "Harbor.SemanticModel/definition/model.tmdl": "model.tmdl",
+    "Harbor.SemanticModel/definition/relationships.tmdl": "relationships.tmdl",
+    "Harbor.SemanticModel/definition/tables/Date.tmdl": "table-date.tmdl",
+    "Harbor.SemanticModel/definition/tables/Inventory.tmdl": "table-inventory.tmdl",
+    "Harbor.SemanticModel/definition/tables/Product.tmdl": "table-product.tmdl",
+    "Harbor.SemanticModel/definition/tables/Sales.tmdl": "table-sales.tmdl",
+    "Harbor.pbip": "Harbor.pbip"
+  },
+  "datasets": [],
+  "parity": null,
+  "verifies": [
+    "Your change set removes the Inventory to Sales relationship and relates both Sales and Inventory to Date and Product many-to-one in a single direction, read from the model definition on this PC."
+  ],
+  "does_not_verify": [
+    "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
+    "That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.",
+    "How stock should add up over time. On Hand is a balance, so a measure for it is a separate task."
+  ],
+  "expected": {
+    "description": "relationships.tmdl with SalesDate, SalesProduct, InventoryDate and InventoryProduct, and no relationship between Inventory and Sales."
+  },
+  "validation": [
+    {
+      "kind": "definition_reads",
+      "pass": "Every file in the definition reads, with nothing left out.",
+      "fail": "Part of the definition doesn't read; Run lists the line."
+    },
+    {
+      "kind": "relationship",
+      "from": "Inventory.ProductKey",
+      "to": "Sales.ProductKey",
+      "absent": true,
+      "pass": "Inventory and Sales aren't related to each other.",
+      "fail": "Inventory is still related straight to Sales."
+    },
+    {
+      "kind": "relationship",
+      "from": "Sales.DateKey",
+      "to": "Date.DateKey",
+      "cardinality": "many_to_one",
+      "cross_filter": "single",
+      "active": true,
+      "pass": "Sales relates to Date many-to-one, one way.",
+      "fail": "Sales isn't related to Date many-to-one, one way."
+    },
+    {
+      "kind": "relationship",
+      "from": "Sales.ProductKey",
+      "to": "Product.ProductKey",
+      "cardinality": "many_to_one",
+      "cross_filter": "single",
+      "active": true,
+      "pass": "Sales relates to Product many-to-one, one way.",
+      "fail": "Sales isn't related to Product many-to-one, one way."
+    },
+    {
+      "kind": "relationship",
+      "from": "Inventory.DateKey",
+      "to": "Date.DateKey",
+      "cardinality": "many_to_one",
+      "cross_filter": "single",
+      "active": true,
+      "pass": "Inventory relates to Date many-to-one, one way.",
+      "fail": "Inventory isn't related to Date many-to-one, one way."
+    },
+    {
+      "kind": "relationship",
+      "from": "Inventory.ProductKey",
+      "to": "Product.ProductKey",
+      "cardinality": "many_to_one",
+      "cross_filter": "single",
+      "active": true,
+      "pass": "Inventory relates to Product many-to-one, one way.",
+      "fail": "Inventory isn't related to Product many-to-one, one way."
+    }
+  ],
+  "hints": [
+    "Relating two fact tables directly is generally not recommended.",
+    "Each fact relates to the dimensions it shares, Product and Date, many-to-one.",
+    "Rewrite relationships.tmdl with the four relationships you want; anything you leave out is gone."
+  ],
+  "explanation": "Relating two facts directly limits filtering and grouping to the join column and can lose rows when one fact has keys the other doesn't, such as a product in stock with no sales. The star-schema answer is shared dimension tables: Product and Date each relate one-to-many to both Sales and Inventory, so one slicer filters both facts and visuals can show sales beside stock. Single direction is enough, because filters only need to flow from the dimensions to the facts.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/guidance/relationships-many-to-many",
+    "https://learn.microsoft.com/power-bi/guidance/star-schema"
+  ],
+  "reset": "Reset puts the starter change set back. The project you start from comes from the exercise.",
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11 (power-bi/guidance/relationships-many-to-many, stored copy of 2026-12-03): relating many-to-many facts directly is generally not recommended; it limits filtering to the join column and can lose rows with integrity issues; use a star schema with shared dimension tables."
+  ]
+}

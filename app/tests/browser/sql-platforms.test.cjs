@@ -34,9 +34,16 @@ function platformStart(p) {
         : { name: "ANALYST_WH", state: warehouseState, size: "X-Small", auto_suspend: 600 } };
   }
   const run = runs.sql_start({ query: p.query || "SELECT * FROM t LIMIT 100" });
-  return { ...about(p), ok: true, run: { ...run, target: "platform" } };
+  return { ...about(p), ok: true, run: { ...run, target: "platform", platform: { platform: about(p).platform, warehouse: about(p).warehouse?.name || "", statement: "01b2c3d4-0000-4000-8000-000000000001" } } };
 }
 let remember = true;
+let profileAnswer = () => ({ ok: true, platform: "snowflake", statement: "01b2c3d4-0000-4000-8000-000000000001",
+  tiles: [{ label: "Total", seconds: 1.8 }, { label: "Bytes scanned", bytes: 48200000 }, { label: "Partitions read", text: "12 of 340" }, { label: "Spilled", text: "None" }],
+  steps: [{ id: 1, name: "TableScan ANALYTICS.SALES.ORDERS", share: 62, rows: 1204118, note: "12 of 340 partitions read (96% pruned)" },
+    { id: 2, name: "Aggregate <b>x</b>", share: 21, rows: 4, note: "REGION" }],
+  more_steps: false, facts: [],
+  source: "Read with GET_QUERY_OPERATOR_STATS, one more SELECT on ANALYST_WH, when you opened this tab",
+  link: "https://app.snowflake.com/acme/dev/#/compute/history/queries/01b2c3d4-0000-4000-8000-000000000001/detail", link_label: "Open the full profile in Snowflake" });
 
 let app;
 const page = () => app.page;
@@ -57,6 +64,7 @@ before(async () => {
       places: [{ id: "mine", label: "My queries" }], notes: [] }),
       platform_sql_start: platformStart,
       platform_sql_preview: platformStart,
+      platform_sql_profile: (p) => profileAnswer(p),
       platform_sql_select: (p) => ({ sql: `SELECT * FROM ${p.parts.map((x) => `"${x}"`).join(".")} LIMIT 100;`, dialect: "snowflake" }),
       list_tables: () => ({ dbo: ["orders"] }),
       snowflake_objects: (p) => ({ ok: true, schema: "snowflake-objects@1", role: "ANALYST", items: (p.kind === "databases" ? ["ANALYTICS"] : p.kind === "schemas" ? ["SALES"] : p.kind === "tables" ? ["ORDERS"] : []).map((name) => ({ name })), next: "", limit: 200 }),
@@ -92,8 +100,9 @@ test("Runs on lists this page's lakehouse and each platform connection with a wa
   const menu = page().locator("#menu");
   await menu.waitFor();
   const text = (await menu.locator(".info, [role=menuitem]").allTextContents()).map((t) => t.trim());
-  assert.deepStrictEqual(text, ["This PC", "Sales_LH · Fabric lakehouse, runs on this PC", "Databricks (Preview)", "Analytics · adb-dev.azuredatabricks.net",
-    "Snowflake (Preview)", "ANALYST_WH · acme-dev · ANALYST", "Add a connection in Settings > Connections"], "a connection without a warehouse isn't offered");
+  assert.deepStrictEqual(text, ["This PC", "Sales_LH · Fabric lakehouse, runs on this PC",
+    "This PC · no sign-in", "Files in a folder…", "Empty scratch database", "Databricks", "Analytics · adb-dev.azuredatabricks.net",
+    "Snowflake", "ANALYST_WH · acme-dev · ANALYST", "Add a connection in Settings > Connections"], "a connection without a warehouse isn't offered");
   await shot("1d-picker.png");
   await menu.getByRole("menuitem", { name: /ANALYST_WH/ }).click();
   await page().locator(".platform-page .sql-edit .cm-editor").waitFor();
@@ -138,6 +147,55 @@ test("after the confirm the rows come back as any run's, and platform text is dr
   assert.ok(cells.some((c) => c.includes("<b>South</b>")), "markup from the warehouse stays text");
   assert.match(await page().locator(".sql-run-msg").textContent(), /in Snowflake/);
   await shot("1a-results.png");
+});
+
+test("the Profile tab reads the run's profile from the warehouse only when it opens, once per run", { skip }, async () => {
+  // PB-152 (WR-1144), from mockup screen 4.
+  assert.strictEqual(calls("platform_sql_profile").length, 0, "nothing read before the tab opens");
+  await page().getByRole("tab", { name: /^Profile/ }).click();
+  const box = page().locator(".sql-platform-profile");
+  // On Snowflake the read is one more SELECT, which can resume the warehouse: it waits for a click that says so.
+  const ask = box.getByRole("button", { name: "Read profile", exact: true });
+  await ask.waitFor();
+  assert.match(await box.textContent(), /runs one more query on ANALYST_WH\. It uses credits, and resumes ANALYST_WH if it's suspended\./);
+  assert.strictEqual(calls("platform_sql_profile").length, 0, "nothing read before Read profile");
+  await shot("5c-profile-ask.png");
+  await ask.click();
+  await box.locator("table").waitFor();
+  assert.deepStrictEqual(calls("platform_sql_profile"), [{ run_id: await page().evaluate(() => sqlPage.tabs[sqlPage.active].exec.id), confirmed: true }]);
+  assert.strictEqual(await page().evaluate(() => document.activeElement?.classList.contains("sql-platform-profile")), true, "focus stays on the profile");
+  assert.deepStrictEqual(await box.locator(".qprofile-stat").allTextContents(), ["Total1.8 s", "Bytes scanned46.0 MB", "Partitions read12 of 340", "SpilledNone"]);
+  const rows = await box.locator("tbody tr").allTextContents();
+  assert.match(rows[0], /^1TableScan ANALYTICS\.SALES\.ORDERS 62%1,204,11812 of 340 partitions read \(96% pruned\)$/);
+  assert.match(rows[1], /Aggregate <b>x<\/b>/, "names from the warehouse stay text");
+  assert.match(await box.textContent(), /Read with GET_QUERY_OPERATOR_STATS, one more SELECT on ANALYST_WH, when you opened this tab/);
+  await shot("5a-profile.png");
+  await page().getByRole("tab", { name: "Results", exact: true }).click();
+  await page().getByRole("tab", { name: /^Profile/ }).click();
+  await box.locator("table").waitFor();
+  assert.strictEqual(calls("platform_sql_profile").length, 1, "the same run's profile isn't read again");
+  await page().getByRole("tab", { name: "Results", exact: true }).click();
+});
+
+test("a profile the warehouse can't give says why, and Try again reads it again", { skip }, async () => {
+  profileAnswer = () => ({ ok: false, platform: "snowflake", error: "Role ANALYST can't read this query's profile. To see it, the role needs MONITOR on ANALYST_WH or must own the query. Ask your Snowflake admin. The results are unaffected." });
+  await page().evaluate(() => { sqlPage.tabs[sqlPage.active].platProfile = null; });  // as for another run
+  await page().getByRole("tab", { name: /^Profile/ }).click();
+  await page().locator(".sql-platform-profile").getByRole("button", { name: /^Read profile/ }).press("Enter");
+  const alert = page().locator(".sql-platform-profile [role=alert]");
+  await alert.waitFor();
+  assert.match(await alert.textContent(), /^Role ANALYST can't read this query's profile\./);
+  assert.strictEqual(await page().evaluate(() => document.activeElement?.textContent), "Try again", "focus lands on Try again");
+  const said = await page().evaluate(() => document.getElementById("announce")?.textContent || "");
+  assert.ok(!said.includes("Role ANALYST"), "the error is said once, by its alert");
+  const before = calls("platform_sql_profile").length;
+  await page().locator(".sql-platform-profile").getByRole("button", { name: "Try again" }).press("Enter");
+  await page().waitForFunction(() => document.querySelector(".sql-platform-profile [role=alert]"));
+  assert.strictEqual(calls("platform_sql_profile").length, before + 1);
+  assert.strictEqual(await page().evaluate(() => document.activeElement?.textContent), "Try again", "focus is kept on a second failure");
+  await shot("5b-profile-refused.png");
+  profileAnswer = () => ({ ok: true, platform: "snowflake", tiles: [], steps: [], facts: [], source: "x", link: "", link_label: "" });
+  await page().getByRole("tab", { name: "Results", exact: true }).click();
 });
 
 test("a write is Not sent, and the history keeps it per connection without results", { skip }, async () => {
@@ -195,6 +253,23 @@ test("the Queries tab lists only this platform's saved queries", { skip }, async
   const names = await page().locator(".platform-page .wh-q-row .label").allTextContents();
   assert.deepStrictEqual(names, ["Orders"]);
   await shot("4b-queries.png");
+});
+
+test("the explorer's view tabs keep focus as the arrow keys move between them", { skip }, async () => {
+  // WR-1092: only the selected view is in the Tab order, and Right, Left, Home and End move focus with it.
+  const list = page().locator(".platform-page aside.explorer [role=tablist]");
+  await list.getByRole("tab", { name: "Warehouse" }).click();
+  const tabStops = () => list.locator("[role=tab]").evaluateAll((ts) => ts.map((t) => t.tabIndex));
+  assert.deepStrictEqual(await tabStops(), [0, -1, -1]);
+  await list.getByRole("tab", { name: "Warehouse" }).focus();
+  const focused = () => page().evaluate(() => document.activeElement?.getAttribute("role") === "tab" ? document.activeElement.textContent : document.activeElement?.tagName);
+  for (const [key, name] of [["ArrowRight", "Queries"], ["ArrowRight", "History"], ["ArrowRight", "Warehouse"], ["ArrowLeft", "History"], ["Home", "Warehouse"], ["End", "History"]]) {
+    await page().keyboard.press(key);
+    await page().waitForFunction((n) => document.activeElement?.textContent === n && document.activeElement.getAttribute("aria-selected") === "true", name);
+    assert.strictEqual(await focused(), name, key);
+  }
+  assert.deepStrictEqual(await tabStops(), [-1, -1, 0]);
+  await list.getByRole("tab", { name: "Warehouse" }).click();
 });
 
 test("Databricks: the confirm names the SQL warehouse, model serving cost, and Check it on this PC opens the lakehouse", { skip }, async () => {

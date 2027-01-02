@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "assessed": {
-    "commit": "c3804c5af4b1e06e430b46fe63cf3b1912b62e13",
-    "date": "2026-12-20",
+    "commit": "1e3dfa2d479f44cf069b7f8a94a8e1a4d2e15cd2",
+    "date": "2027-01-01",
     "method": [
       "Read the source of sidecar/fabric_desktop, app/ui, app/src-tauri and .github/workflows",
       "Ran the sidecar test suite (pytest) on Linux, Python 3.13",
@@ -123,7 +123,15 @@
       "Product check 2026-12-16 23:42 at c31b8fb6d8f864885e13e73e98a9a0df438041b5: 9 PRs merged after 780f9a18; 1 was a product data, docs audit, operations or plan PR and the other 8 were linked by title; other rows were not re-read.",
       "Product check 2026-12-17 11:42 at 4184072df52a3578f5a323c2380ea701c4dd90fb: 3 PRs merged after c31b8fb6; 1 was a product data, docs audit, operations or plan PR and the other 2 were linked by title; other rows were not re-read.",
       "Product check 2026-12-19 23:42 (the checks from 12-17 23:42 to 12-19 11:42 found main unchanged) at 8d77c92e0505fb799ba2148515b913e5fb55b1f3: 7 PRs merged after 4184072d; 2 were product data, docs audit, operations or plan PRs and the other 5 were linked by title; other rows were not re-read.",
-      "Product check 2026-12-20 11:42 at c3804c5af4b1e06e430b46fe63cf3b1912b62e13: 24 PRs merged after 8d77c92e; 3 were product data, docs audit, operations or plan PRs and the other 21 were linked by title; other rows were not re-read."
+      "Product check 2026-12-20 11:42 at c3804c5af4b1e06e430b46fe63cf3b1912b62e13: 24 PRs merged after 8d77c92e; 3 were product data, docs audit, operations or plan PRs and the other 21 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-20 23:42 at f1ad9e11a4b701341323ab5a0de5d8d0fb7dead1: 11 PRs merged after c3804c5a; 1 was a product data, docs audit, operations or plan PR and the other 10 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-21 11:42 at 9df5898bc5bc6749ff6d6e66e6c1fa7fc54aa32c: 2 PRs merged after f1ad9e11; 0 were product data, docs audit, operations or plan PRs and the other 2 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-21 23:42 at 5f1caa06e78ee8f1f1d0aefc5d071a54315a6ed8: 15 PRs merged after 9df5898b; 0 were product data, docs audit, operations or plan PRs and the other 15 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-28 23:42 at 2cd675872753e423beebb72dd621d13914bcde4c: 46 PRs merged after 5f1caa06; 1 was a product data, docs audit, operations or plan PR and the other 45 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-30 23:42 at 786b7fbaad257640192e2abc14ce788a671492e7: 45 PRs merged after 2cd67587; 5 were product data, docs audit, operations or plan PRs and the other 40 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-31 11:50 at 2845079c3f36d8960d44804567d8f779b4164eed: 25 PRs merged after 786b7fba; 2 were product data, docs audit, operations or plan PRs and the other 23 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-31 23:42 at eee10d6806e1cf74fb8063bb4865e0e1cd759ab8: 13 PRs merged after 2845079c; 2 were product data, docs audit, operations or plan PRs and the other 11 were linked by title; other rows were not re-read.",
+      "Product check 2027-01-01 23:42 at 1e3dfa2d479f44cf069b7f8a94a8e1a4d2e15cd2: 36 PRs merged after eee10d68; 3 were product data, docs audit, operations or plan PRs and the other 33 were linked by title; other rows were not re-read."
     ],
     "test_run": "At b7b04cc: sidecar 656 passed, 2 skipped; UI 23 passed. At 9715e28: sidecar 1405 passed, 2 skipped (428 s); UI 51 passed; browser tests not run (Playwright not installed); Rust not run (build fails on Linux, and CI has no cargo test). At be3e45b: sidecar 3926 passed, 74 skipped (1,066 s, Linux, Python 3.13); UI 285 browser tests passed (Playwright, Chromium); ui.test.cjs passed At 524e6a3: CI run 2235 on main passed every job (engine pytest, ui.test.cjs, browser tests in headless Chromium, cargo test); here, ui.test.cjs passed 284 of 284 (Linux, Node 22). At bb084c6 (2026-10-26): CI on main runs the merged PRs' tests; not re-run here."
   },
@@ -154,6 +162,11 @@
         {
           "kind": "absent",
           "ref": "Windows app not run: this assessment ran on Linux; app/src-tauri cargo test could not build (gdk-3.0 missing)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Smoke flows passed on all three builds; the app restarted its engine by itself after the engine process was stopped"
         }
       ],
       "source": [
@@ -434,6 +447,11 @@
         {
           "kind": "smoke",
           "ref": "no_such_method call returned \"unknown method 'no_such_method'\""
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Unknown and private method names (os_system, __init__, _save_settings) refused; a token inside an error came back removed"
         }
       ],
       "source": [
@@ -491,6 +509,11 @@
         {
           "kind": "absent",
           "ref": "Rust tests in watchdog.rs are never run by CI (.github/workflows/ci.yml has cargo build, no cargo test) and could not build here"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Froze the engine: a quick call (open a notebook) ended it after about 60 s, a new engine started, and the bell said the engine had stopped answering; the notebook then opened"
         }
       ],
       "source": [
@@ -538,6 +561,11 @@
           "kind": "test",
           "ref": "app/tests/browser/command-bar.test.cjs",
           "note": "Passed at b19b7456 in the 2026-10-28 23:42 product check"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Rail pages and Ctrl+K: Monitor, Settings actions, Power BI in Embed Studio"
         }
       ],
       "source": [
@@ -635,8 +663,8 @@
     },
     {
       "id": "FEAT-SHL-05",
-      "name": "Preview tags and hiding Preview features",
-      "description": "Features not tried on a live tenant carry a Preview tag (71 ids) and can be hidden in Settings or by policy.",
+      "name": "No Preview tags; organization policy can turn off untried features",
+      "description": "Nothing carries a Preview tag since 2026-12-28 (WR-1375). The features that did (app/ui/features.js PREVIEW_FEATURES) show for everyone; an organization's policy (show_preview false) can still turn them off, and Settings says so when it does.",
       "pillar": "Platform foundation",
       "category": "Developer Experience and Productivity",
       "status": "Implemented",
@@ -654,6 +682,11 @@
         {
           "kind": "test",
           "ref": "app/tests/ui.test.cjs every feature the docs call Preview has a Preview id, or the docs say why not"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Preview off hid Preview rail items, tabs and settings; on restored them; Quiet dots and Tags"
         }
       ],
       "source": [
@@ -668,14 +701,14 @@
         "docs/metadata-guide.md"
       ],
       "ui": {
-        "surface": "Settings > Preview features",
+        "surface": "Settings (a note only when the organization's policy turns features off)",
         "preview": false
       },
       "limitations": [
-        "Hiding only hides UI; engine methods stay callable",
-        "Preview settings in project and agent files (batch_by, objectives, shared schedules) can't be hidden: the docs say so"
+        "Turning features off by policy hides UI only; engine methods stay callable",
+        "Most of the listed features haven't been tried on a live tenant: docs/README.md lists them"
       ],
-      "next_action": "None for Preview ids: a UI test maps every docs (Preview) heading to an id or to the reason its page gives (PB-078).",
+      "next_action": "A later clean-up removes the previewTag(), preview() and previewMarked() calls that no longer mark anything.",
       "backlog": [
         "PB-078"
       ],
@@ -702,6 +735,11 @@
         {
           "kind": "code",
           "ref": "app/ui/activity.js friendlyError, renderBell, trackFabricJobs"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Bell lists failures, running Fabric jobs with Open in Monitor and Cancel, and engine restarts"
         }
       ],
       "source": [
@@ -755,6 +793,11 @@
           "kind": "test",
           "ref": "app/tests/browser/a11y-audit.test.cjs",
           "note": "Passed at b19b7456 in the 2026-10-28 23:42 product check"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Keyboard only: Tab shows a focus ring, Enter opens a Settings tab"
         }
       ],
       "source": [
@@ -806,13 +849,17 @@
         3488,
         3504,
         3562,
+        3621,
         3650,
         3672,
         3775,
         3776,
         3789,
         3798,
-        3815
+        3815,
+        4070,
+        4106,
+        4149
       ],
       "workstream": "Enterprise readiness (FD-139)",
       "next_action": "Fix the automated audit's findings (#905), then run the Narrator and keyboard pass on Windows (PB-063 part 2).",
@@ -851,6 +898,11 @@
         {
           "kind": "smoke",
           "ref": "app_settings RPC returned each key with its source"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): A test policy file (show_preview false, auto_update false) applied; Help and about showed its path, SHA-256 and that the signed-in account could change it"
         }
       ],
       "source": [
@@ -946,6 +998,11 @@
           "kind": "test",
           "ref": "app/tests/browser/update-check.test.cjs",
           "note": "CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Check for updates: Stable's and Preview's latest builds named; a local build doesn't update itself"
         }
       ],
       "source": [
@@ -1028,6 +1085,11 @@
         {
           "kind": "test",
           "ref": "app/tests/ui.test.cjs Report a problem takes out secrets"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Report a problem shows what is sent, with request ids removed; cancelled, nothing sent"
         }
       ],
       "source": [
@@ -1083,6 +1145,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_support_bundle_save.py",
           "note": "support_bundle_preview and support_bundle_save RPCs"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Bundle from Settings and from Ctrl+K holds about.json, sidecar.log, engine-crash logs and CONTENTS.txt; scanned: no email, tenant, workspace or item ids"
         }
       ],
       "source": [
@@ -1161,6 +1228,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_continuous_access.py",
           "note": "Claims challenges and Preview gating (#2417) on main at ba0bcac7"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Signed in with Microsoft's Fabric CLI client; Fabric and OneLake tokens (Azure SQL and Kusto tokens need an own app registration)"
         }
       ],
       "source": [
@@ -1187,7 +1259,8 @@
         111,
         1082,
         1410,
-        2417
+        2417,
+        4100
       ],
       "issues": [
         96
@@ -1215,6 +1288,11 @@
         {
           "kind": "test",
           "ref": "sidecar/tests/test_policy.py::test_other_tenants_are_signed_out"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Own app registration from the environment variable, shown and explained in Settings > Advanced"
         }
       ],
       "source": [
@@ -1257,6 +1335,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_token_cache_dpapi.py",
           "note": "CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Token cache protected with DPAPI; a fresh engine reached Fabric with no prompt"
         }
       ],
       "source": [
@@ -1367,6 +1450,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_retry_after.py",
           "note": "Passed at b19b7456 in the 2026-10-28 23:42 product check"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Fabric, OneLake, Azure SQL and Kusto tokens; ItemNotFound and 401 reported"
         }
       ],
       "source": [
@@ -1430,6 +1518,11 @@
           "kind": "report",
           "ref": "docs/platforms.md#live-runs",
           "note": "2026-10-29 KUDP comparison on a Trial capacity test workspace: sign-in, workspace and lakehouse listing, 10 Spark SQL queries in one Fabric Spark session compared with DuckDB (8 match; 2 differ, one fixed by #1144)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Workspaces and the test workspace's items listed"
         }
       ],
       "source": [
@@ -1473,6 +1566,11 @@
         {
           "kind": "test",
           "ref": "app/tests/ui.test.cjs a lakehouse name Fabric would refuse is caught"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Invalid name refused before Fabric was called; schema-enabled lakehouse created, read and deleted"
         }
       ],
       "source": [
@@ -1519,6 +1617,16 @@
           "kind": "test",
           "ref": "sidecar/tests/test_preview.py",
           "note": "Passed at b19b7456 in the 2026-10-28 23:42 product check"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Table preview, also through a shortcut"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28)"
         }
       ],
       "source": [
@@ -1534,7 +1642,7 @@
       ],
       "ui": {
         "surface": "Workspaces > item",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Notebook preview shows no outputs"
@@ -1575,6 +1683,11 @@
           "kind": "test",
           "ref": "app/tests/browser/fabric-full-screen.test.cjs",
           "note": "product check 2026-10-27 23:42 at 2225e28: test file named by the merged PR; CI on main runs it"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Fabric's Monitoring hub inside the app, and popped out"
         }
       ],
       "source": [
@@ -1629,7 +1742,8 @@
         3675,
         3676,
         3697,
-        3703
+        3703,
+        4129
       ]
     },
     {
@@ -1649,6 +1763,11 @@
         {
           "kind": "test",
           "ref": "sidecar/tests/test_cloud.py::test_notebook_using_the_local_module_gets_a_setup_cell_and_a_python_kernel"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Notebook published and its cells read back"
         }
       ],
       "source": [
@@ -1664,7 +1783,7 @@
         "docs/notebooks.md"
       ],
       "ui": {
-        "surface": "Notebook ribbon > Publish to OneLake",
+        "surface": "Notebook ribbon > Publish to Fabric",
         "preview": false
       },
       "limitations": [
@@ -1712,6 +1831,11 @@
           "kind": "test",
           "ref": "app/tests/browser/fabric-cancel.test.cjs",
           "note": "Passed at b19b7456 in the 2026-10-28 23:42 product check"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Notebook ran in Fabric and completed"
         }
       ],
       "source": [
@@ -1729,7 +1853,7 @@
       ],
       "ui": {
         "surface": "Notebook ribbon (Runs on: Fabric)",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "UI requires an attached lakehouse",
@@ -1782,6 +1906,16 @@
           "kind": "test",
           "ref": "app/tests/browser/schedules-time-zones.test.cjs",
           "note": "Passed at b19b7456 in the 2026-10-28 23:42 product check"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Daily schedule made, listed and deleted"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28)"
         }
       ],
       "source": [
@@ -1801,7 +1935,7 @@
       ],
       "ui": {
         "surface": "Notebook ribbon, Monitor > Fabric > Schedules",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "all_schedules may prompt a sign-in (inference)"
@@ -1831,6 +1965,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_fabric_environment.py",
           "note": "passed at the PB-016 part 1 head; fakes only, not yet read on a tenant"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Environment item made and its drift read"
         }
       ],
       "source": [
@@ -1840,7 +1979,7 @@
       ],
       "ui": {
         "surface": "Engine and CLI: fabric-desktop env-drift (read only); no screen yet",
-        "preview": true
+        "preview": false
       },
       "workstream": "Microsoft Fabric",
       "next_action": "Read on a tenant (PB-002 run); show drift in the run dialog after a UX check; part 2 (pin from an item, attach a notebook) needs Chris's go (PB-016).",
@@ -1904,6 +2043,16 @@
           "kind": "doc",
           "ref": "docs/orchestration/data-factory.md#tested-on-a-tenant",
           "note": "tenant run 2026-10-27 at 21d318fc: the DF-6 engine checks passed (copy job run, dataflow refresh, a second run deduped by Fabric); the viewer check was skipped"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Pipelines, copy jobs and dataflows listed; definitions and runs read"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28)"
         }
       ],
       "source": [
@@ -1918,7 +2067,7 @@
       ],
       "ui": {
         "surface": "Pipelines page > Open from workspace, Copy jobs, Dataflows and Connections tabs",
-        "preview": true
+        "preview": false
       },
       "workstream": "Build full Data Factory experience (DF-1..10)",
       "next_action": "DF-8 deploy through the platform repo needs Chris's go; confirm the copy job and dataflow portal addresses for Open in Fabric.",
@@ -2055,6 +2204,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_warehouse_connect.py",
           "note": "Passed at b19b7456 in the 2026-10-28 23:42 product check"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Warehouse queries, plan and a dry-run DELETE refused; 39 T-SQL cases compared (flow 17)"
         }
       ],
       "source": [
@@ -2074,7 +2228,7 @@
       ],
       "ui": {
         "surface": "Workspaces > warehouse > Warehouse page",
-        "preview": true
+        "preview": false
       },
       "workstream": "Build full warehouse development experience (WH-01..21)",
       "next_action": "Blocked only by a live tenant run (WR-502, 2026-11-09): a warehouse query from the app itself on a tenant. The WH-19 Monitoring tab and phases 4-5 are additions that need Chris's go.",
@@ -2234,6 +2388,11 @@
           "kind": "doc",
           "ref": "docs/README.md",
           "note": "used on the maintainer's tenant"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Tables, files and the catalog index of a lakehouse"
         }
       ],
       "source": [
@@ -2291,7 +2450,7 @@
     {
       "id": "FEAT-ONE-03",
       "name": "OneLake shortcut command center",
-      "description": "Every shortcut with health checks, readers, rules (no Dev to Prod), change history with undo, repoint (one or many), finding a moved lakehouse, accepting a crossed environment, and requests. The agent can check its environments' shortcuts on a schedule and post each break to Teams once (Preview).",
+      "description": "Every shortcut with health checks, readers, rules (no Dev to Prod), change history with undo, repoint (one or many), finding a moved lakehouse, accepting a crossed environment, and requests. The agent can check its environments' shortcuts on a schedule and post each break to Teams once.",
       "pillar": "Enterprise services",
       "category": "Enterprise Shared Services",
       "status": "Implemented",
@@ -2320,6 +2479,16 @@
           "kind": "test",
           "ref": "sidecar/tests/test_shortcut_watch.py",
           "note": "Passed at b19b7456 in the 2026-10-28 23:42 product check"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Shortcut made, listed with health, read through and deleted"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28)"
         }
       ],
       "source": [
@@ -2340,7 +2509,7 @@
       ],
       "ui": {
         "surface": "OneLake > Shortcuts",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "The scheduled check runs in the agent only (not the desktop app), on the shortcuts of the agent's own environments",
@@ -2381,6 +2550,16 @@
         {
           "kind": "test",
           "ref": "sidecar/tests/test_estate.py::test_data_access_roles_and_who_can_read"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Who can read a table explained; a schema-level role saved and deleted; schema-less paths handled (#3782)"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28); role write not run"
         }
       ],
       "source": [
@@ -2396,7 +2575,7 @@
       ],
       "ui": {
         "surface": "OneLake > Access",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Viewers can't list roles"
@@ -2453,6 +2632,11 @@
           "kind": "test",
           "ref": "app/tests/browser/onelake-writes.test.cjs",
           "note": "CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Delta write, append, MERGE, time travel, two writers at once, Fabric-safe profile kept"
         }
       ],
       "source": [
@@ -2530,6 +2714,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_notebook_publish.py",
           "note": "CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Notebooks on this PC reading OneLake tables"
         }
       ],
       "source": [
@@ -2584,6 +2773,11 @@
         {
           "kind": "smoke",
           "ref": "run_cell ran DuckDB and Polars code, reported a ZeroDivisionError and kept the kernel alive"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Cells on this PC, state kept after a failing cell"
         }
       ],
       "source": [
@@ -2630,6 +2824,16 @@
           "kind": "test",
           "ref": "sidecar/tests/test_kernel_process.py",
           "note": "passed in the 2026-10-17 refresh run at 9715e28"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Two notebooks in separate processes"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 98d76a7b69 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand check open (Critic 12-28)"
         }
       ],
       "source": [
@@ -2644,7 +2848,7 @@
       ],
       "ui": {
         "surface": "Settings > Preview features (off by default)",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Off by default",
@@ -2668,7 +2872,7 @@
     {
       "id": "FEAT-NB-04",
       "name": "Spark DataFrame API on this PC",
-      "description": "`spark` is DuckDB's Spark-compatible API wired to the lakehouse, with KratosForge's additions written as the Spark SQL they stand for: windows, aggregates, pivot, time travel and history, structured streaming as availableNow (Preview), and Spark's argument checks. A supported-API table is published.",
+      "description": "`spark` is DuckDB's Spark-compatible API wired to the lakehouse, with KratosForge's additions written as the Spark SQL they stand for: windows, aggregates, pivot, time travel and history, structured streaming as availableNow, and Spark's argument checks. A supported-API table is published.",
       "pillar": "Local development",
       "category": "Local Development and Execution",
       "status": "Partially Implemented",
@@ -2716,6 +2920,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_spark_compat.py",
           "note": "CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Spark DataFrame API (groupBy, window) on OneLake data"
         }
       ],
       "source": [
@@ -3032,7 +3241,24 @@
         4035,
         4039,
         4041,
-        4044
+        4044,
+        4060,
+        4067,
+        4077,
+        4081,
+        4084,
+        4086,
+        4101,
+        4109,
+        4119,
+        4132,
+        4153,
+        4156,
+        4177,
+        4186,
+        4206,
+        4209,
+        4212
       ]
     },
     {
@@ -3071,6 +3297,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_notebookutils_fs.py",
           "note": "CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): notebookutils fs.ls and runtime context"
         }
       ],
       "source": [
@@ -3148,6 +3379,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_notebook_parity.py::test_run_another_notebook_with_parameters_and_percent_run",
           "note": "sidecar suite passed in this assessment (656 passed, 2 skipped)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): %%sql, %time and %run"
         }
       ],
       "source": [
@@ -3226,6 +3462,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_compute_check_ast.py",
           "note": "30 tests (aliases, Unknown, Prove/validate/advice/risk read the same result); passed on the PB-014 branch, fail on main"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Compute check names the cell that blocks this PC or Fabric"
         }
       ],
       "source": [
@@ -3289,6 +3530,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_debugging.py",
           "note": "passed in the 2026-10-17 refresh run at 9715e28"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Completion after reading OneLake data; Variables hides secrets"
         }
       ],
       "source": [
@@ -3344,6 +3590,11 @@
         {
           "kind": "test",
           "ref": "app/tests/ui.test.cjs stale cells"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Uses and defines shown; a cell marked stale after the cell it uses ran again; Run stale cells"
         }
       ],
       "source": [
@@ -3358,7 +3609,7 @@
       ],
       "ui": {
         "surface": "Notebook View and Run tabs",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Declared dependencies have no UI",
@@ -3369,7 +3620,8 @@
         1298,
         3726,
         3840,
-        4015
+        4015,
+        4076
       ],
       "workstream": "Prove",
       "next_action": "Add UI to declare depends_on (engine reads it, no UI sets it); mark stale on a new Delta version.",
@@ -3398,6 +3650,11 @@
         {
           "kind": "smoke",
           "ref": "wizard_templates listed clean, join_aggregate, load_file"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Wizard cells ran on OneLake data; the overwrite waited for the typed confirm"
         }
       ],
       "source": [
@@ -3412,7 +3669,7 @@
       ],
       "ui": {
         "surface": "Create > Notebook from a template",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Three fixed templates",
@@ -3518,6 +3775,11 @@
           "kind": "test",
           "ref": "app/tests/browser/sql-editor.test.cjs",
           "note": "CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Read-only query on a lakehouse table with its snapshot version"
         }
       ],
       "source": [
@@ -3701,7 +3963,19 @@
         4030,
         4032,
         4034,
-        4038
+        4038,
+        4057,
+        4066,
+        4074,
+        4075,
+        4083,
+        4116,
+        4120,
+        4148,
+        4155,
+        4204,
+        4218,
+        4219
       ],
       "workstream": "SQL development sprint",
       "next_action": "SQL editor rows are tracked by the warehouse program now (WH-08 Messages and Chart merged).",
@@ -3729,6 +4003,11 @@
         {
           "kind": "test",
           "ref": "sidecar/tests/test_notebook.py::test_sql_uses_utc_whatever_this_pc_time_zone_is"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): %%sql cells on OneLake data"
         }
       ],
       "source": [
@@ -3771,6 +4050,11 @@
         {
           "kind": "test",
           "ref": "sidecar/tests/test_prove.py::test_a_write_to_an_input_during_the_proof_makes_it_inconclusive"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Same results on this PC and in Fabric, every row compared (fixed by #3772)"
         }
       ],
       "source": [
@@ -3790,7 +4074,7 @@
       ],
       "ui": {
         "surface": "Notebook ribbon > Prove",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Spark notebooks proven with a real Spark standing in for Fabric's, not yet on a live tenant",
@@ -3835,6 +4119,11 @@
         {
           "kind": "test",
           "ref": "sidecar/tests/test_prove.py::test_verify_whole_rows_counts_duplicates_and_reports_levels"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Rules set and read back; a bad rule name refused"
         }
       ],
       "source": [
@@ -3848,7 +4137,7 @@
       ],
       "ui": {
         "surface": "Prove panel",
-        "preview": true
+        "preview": false
       },
       "workstream": "Prove",
       "next_action": "Reuse for SQL and metadata compare (one comparison engine)."
@@ -3870,6 +4159,11 @@
         {
           "kind": "test",
           "ref": "sidecar/tests/test_receipts_env.py::test_export_redacts_what_was_chosen_and_keeps_the_id"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Receipt with cost and limits"
         }
       ],
       "source": [
@@ -3884,7 +4178,7 @@
       ],
       "ui": {
         "surface": "Prove > Receipt",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "No receipt list UI (receipts_list has no caller)"
@@ -3908,6 +4202,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_receipts_env.py::test_check_classifies_each_module_for_both_places",
           "note": "sidecar suite passed in this assessment (656 passed, 2 skipped)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Environment check per module"
         }
       ],
       "source": [
@@ -3921,7 +4220,7 @@
       ],
       "ui": {
         "surface": "Prove > Packages only",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Nothing installs packages",
@@ -3955,6 +4254,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_kernel_process.py",
           "note": "Passed at b19b7456 in the 2026-10-28 23:42 product check"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Scorecard with measured PC and Fabric times"
         }
       ],
       "source": [
@@ -3970,7 +4274,7 @@
       ],
       "ui": {
         "surface": "Prove > Full scorecard",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Fabric CPU/memory not available",
@@ -4018,6 +4322,11 @@
           "kind": "test",
           "ref": "app/tests/browser/sbs-cores.test.cjs",
           "note": "product check 2026-10-28 11:42 at cdbb967: test file named by the merged PR; CI on main runs it"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Side by side on this PC and in Fabric, same answers"
         }
       ],
       "source": [
@@ -4037,7 +4346,7 @@
       ],
       "ui": {
         "surface": "Notebook ribbon > Side by side",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Writes the real tables twice (confirmed first)",
@@ -4059,7 +4368,9 @@
         822,
         829,
         1457,
-        3728
+        3728,
+        4110,
+        4113
       ],
       "workstream": "Prove (FD-112)",
       "next_action": "Chris's SF1 local run is 65 s vs 101 s before (1.9x); keep the benchmark and retire correctness checks into Prove (PB-076).",
@@ -4088,6 +4399,11 @@
         {
           "kind": "smoke",
           "ref": "meta_init created a 3-layer sample project; meta_project returned its layers"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Three-layer project promoted to Test and run in OneLake"
         }
       ],
       "source": [
@@ -4140,6 +4456,11 @@
         {
           "kind": "smoke",
           "ref": "meta_run env=dev ran every sample entity locally with status ok in under a second"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): All six Test entities ran in OneLake (fixed by #3780)"
         }
       ],
       "source": [
@@ -4193,6 +4514,16 @@
         {
           "kind": "test",
           "ref": "sidecar/tests/test_meta.py::test_03b_a_stop_check_writes_nothing"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): A quarantined row replayed and merged on Test"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-ga-writes run 6f4668d992 on kf_tenant_test",
+          "note": "automated steps passed live on dd9770e5b; by-hand check open (Critic 12-29)"
         }
       ],
       "source": [
@@ -4240,6 +4571,11 @@
         {
           "kind": "test",
           "ref": "sidecar/tests/test_meta.py::test_05d_custom_step_output_is_still_checked"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Hook with owner and test; a hook column missing from the contract refused by name (#3790)"
         }
       ],
       "source": [
@@ -4275,6 +4611,11 @@
         {
           "kind": "test",
           "ref": "sidecar/tests/test_keys.py::test_merge_keys_never_gives_a_business_key_two_keys"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Surrogate key lookup on Test"
         }
       ],
       "source": [
@@ -4333,6 +4674,11 @@
         {
           "kind": "smoke",
           "ref": "meta_runs step detail showed 'about 5 rows ... 0.1 MB in memory' estimates"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Preflight on Test with the memory guard"
         }
       ],
       "source": [
@@ -4385,7 +4731,7 @@
     {
       "id": "FEAT-META-07",
       "name": "Schema drift review and schema evolution",
-      "description": "Detects renamed, new and retyped columns against the contract with evolve, ignore_new or strict per layer, and settles them through the save gate. Runs add new columns in place, rewrite the table to widen a type, refuse a narrowing or a change of kind unless [contract] overwrite_schema = true (Preview), and record each schema change in meta.schema_history with its Delta version and schema version (Preview).",
+      "description": "Detects renamed, new and retyped columns against the contract with evolve, ignore_new or strict per layer, and settles them through the save gate. Runs add new columns in place, rewrite the table to widen a type, refuse a narrowing or a change of kind unless [contract] overwrite_schema = true, and record each schema change in meta.schema_history with its Delta version and schema version.",
       "pillar": "Local development",
       "category": "Data Governance and Quality",
       "status": "Implemented",
@@ -4400,6 +4746,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_schema_evolution.py",
           "note": "PB-031: added columns in place, widening rewrite inside the Fabric-safe profile, narrowing refused without overwrite_schema, versioned schema history; on this PC only"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Drift check on Test"
         }
       ],
       "source": [
@@ -4458,6 +4809,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_dataops.py",
           "note": "Passed at b19b7456 in the 2026-10-28 23:42 product check"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Compare Dev and Test, promote impact"
         }
       ],
       "source": [
@@ -4511,6 +4867,16 @@
         {
           "kind": "smoke",
           "ref": "meta_promote_check dev->test returned a plain error (no Keys workspace) and a Git note"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Promote Dev to Test with the typed confirm; promote_check clean (#3773)"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-ga-writes run bc3a35abe9 on kf_tenant_test",
+          "note": "automated steps passed live on dd9770e5b; by-hand check open (Critic 12-29)"
         }
       ],
       "source": [
@@ -4559,6 +4925,16 @@
         {
           "kind": "test",
           "ref": "sidecar/tests/test_release.py::test_uncommitted_files_are_a_note_unless_the_target_requires_a_commit"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Release record with a verified receipt hash"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-ga-writes run bc3a35abe9 on kf_tenant_test",
+          "note": "automated steps passed live on dd9770e5b; by-hand check open (Critic 12-29)"
         }
       ],
       "source": [
@@ -4607,6 +4983,16 @@
         {
           "kind": "test",
           "ref": "sidecar/tests/test_estate.py::test_versions_vacuumed_away_cannot_be_restored"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Restore of a table version in OneLake"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-ga-writes run 6f4668d992 on kf_tenant_test",
+          "note": "automated steps passed live on dd9770e5b; by-hand check open (Critic 12-29)"
         }
       ],
       "source": [
@@ -4622,7 +5008,7 @@
       ],
       "ui": {
         "surface": "Entity > History",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Per table; downstream tables not changed"
@@ -4646,6 +5032,11 @@
         {
           "kind": "test",
           "ref": "sidecar/tests/test_estate.py::test_layer_retention_is_saved_checked_and_used_by_maintenance"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Health and Optimize; the app's own maintenance jobs no longer block it (#3786)"
         }
       ],
       "source": [
@@ -4662,7 +5053,7 @@
       ],
       "ui": {
         "surface": "Data mesh > Quality > Table health",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Local compaction has no V-Order"
@@ -4672,7 +5063,7 @@
     {
       "id": "FEAT-META-13",
       "name": "Direct Lake semantic model",
-      "description": "Builds a Direct Lake semantic model over a layer's tables, with measures, relationships and catalog descriptions written into the TMDL. The Semantic model tab adds Direct Lake fallback risk (a verdict for the model, a forecast from the Delta log, the smallest capacity that fits, blank rows from facts with no match) and a data dictionary to export, edit and import descriptions (Preview).",
+      "description": "Builds a Direct Lake semantic model over a layer's tables, with measures, relationships and catalog descriptions written into the TMDL. The Semantic model tab adds Direct Lake fallback risk (a verdict for the model, a forecast from the Delta log, the smallest capacity that fits, blank rows from facts with no match) and a data dictionary to export, edit and import descriptions.",
       "pillar": "Enterprise services",
       "category": "Fabric Integration and Deployment",
       "status": "Implemented",
@@ -4711,6 +5102,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_model_date_table.py",
           "note": "product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Direct Lake model built on Gold"
         }
       ],
       "source": [
@@ -4733,7 +5129,7 @@
       ],
       "ui": {
         "surface": "Data mesh > Deploy > Semantic model",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Refused for Dev on the PC",
@@ -4769,6 +5165,11 @@
         {
           "kind": "test",
           "ref": "sidecar/tests/test_fabric_compute.py::test_bundle_has_the_engine_and_the_project_but_no_local_data"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Test set to OneLake and run from this PC"
         }
       ],
       "source": [
@@ -4819,6 +5220,11 @@
         {
           "kind": "test",
           "ref": "sidecar/tests/test_estate.py::test_publish_variable_library_and_read_it_in_a_notebook"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Variable library updated by promote"
         }
       ],
       "source": [
@@ -4858,6 +5264,11 @@
         {
           "kind": "test",
           "ref": "sidecar/tests/test_cloud.py::test_profile_preview_and_add_rules_round_trip"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Profile on Test found untrimmed values; trim rule previewed"
         }
       ],
       "source": [
@@ -4901,6 +5312,11 @@
         {
           "kind": "code",
           "ref": "sidecar/fabric_desktop/meta_service.py meta_lineage has no caller in app/ui"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Column lineage, hook columns opaque"
         }
       ],
       "source": [
@@ -4915,7 +5331,7 @@
       ],
       "ui": {
         "surface": "Entity page > Lineage > Columns",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Python-added columns are opaque"
@@ -4932,7 +5348,10 @@
         3941,
         4026,
         4028,
-        4029
+        4029,
+        4071,
+        4072,
+        4088
       ],
       "workstream": "Staged roadmap (FD-128)",
       "next_action": "Implementation review of PR #124.",
@@ -4961,6 +5380,16 @@
         {
           "kind": "test",
           "ref": "sidecar/tests/test_xray.py::test_adopt_writes_entities_and_skips_what_exists"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Read-only scan of every visible workspace; nothing changed"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-ga-writes run 6f4668d992 on kf_tenant_test",
+          "note": "automated steps passed live on dd9770e5b; by-hand check open (Critic 12-29); dry run only; vacuum job not run"
         }
       ],
       "source": [
@@ -4976,7 +5405,7 @@
       ],
       "ui": {
         "surface": "Home > Estate X-ray",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Stops at 500 tables",
@@ -5013,6 +5442,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_sealed_settings.py",
           "note": "Passed at b19b7456 in the 2026-10-28 23:42 product check"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Freshness promise on Test shown fresh with its due time"
         }
       ],
       "source": [
@@ -5068,6 +5502,11 @@
         {
           "kind": "smoke",
           "ref": "meta_promote_check reported 1 test passed in the sample project"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Project tests ran in promote_check"
         }
       ],
       "source": [
@@ -5083,7 +5522,7 @@
       ],
       "ui": {
         "surface": "Data mesh > Quality > Tests",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Only the tmp_path fixture"
@@ -5094,7 +5533,7 @@
     {
       "id": "FEAT-GOV-03",
       "name": "Governance exceptions",
-      "description": "exceptions.toml with reason, approver and expiry that lets a gate pass until it expires, shown on Data mesh > Quality > Exceptions and warned about before they end. Policy exceptions are requested on Data mesh > Requests and approved by a platform admin (Preview); Check now marks the findings they cover as excepted, they warn the requester and the project 14 days before they end, and a platform admin can end one early with a reason (ended ones stay listed with Include ended).",
+      "description": "exceptions.toml with reason, approver and expiry that lets a gate pass until it expires, shown on Data mesh > Quality > Exceptions and warned about before they end. Policy exceptions are requested on Data mesh > Requests and approved by a platform admin; Check now marks the findings they cover as excepted, they warn the requester and the project 14 days before they end, and a platform admin can end one early with a reason (ended ones stay listed with Include ended).",
       "pillar": "Enterprise services",
       "category": "Data Governance and Quality",
       "status": "Implemented",
@@ -5119,6 +5558,11 @@
           "kind": "test",
           "ref": "app/tests/browser/policy-exceptions.test.cjs",
           "note": "product check 2026-10-28 11:42 at cdbb967: test file named by the merged PR; CI on main runs it"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Policy exception asked, approved, active and ended (flow 15)"
         }
       ],
       "source": [
@@ -5138,7 +5582,7 @@
       ],
       "ui": {
         "surface": "Data mesh > Quality > Exceptions, Data mesh > Requests, Platform > Govern > Governance",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Adding an exception to exceptions.toml records no request, approval or audit entry, and its approver is free text (PB-059 review finding 1, waiting on the FD-129 owner)",
@@ -5172,6 +5616,11 @@
         {
           "kind": "test",
           "ref": "sidecar/tests/test_duties.py::test_promote_checks_roles_in_every_target_workspace"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Separation of duties refused the same person promoting to Prod in a second test workspace"
         }
       ],
       "source": [
@@ -5247,6 +5696,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_policy_package.py",
           "note": "Passed at b19b7456 in the 2026-10-28 23:42 product check"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Governance registry overview"
         }
       ],
       "source": [
@@ -5333,6 +5787,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_incidents.py::test_success_rate_against_the_objective",
           "note": "sidecar suite passed in this assessment (656 passed, 2 skipped)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Objective set on an entity; after one forced failure an incident said it was below its objective (5 of 6 runs); resolved"
         }
       ],
       "source": [
@@ -5376,6 +5835,11 @@
         {
           "kind": "test",
           "ref": "sidecar/tests/test_platform.py::test_requests_for_key_tables_sources_and_access"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Platform built from empty, repaired, joined and deleted (flows 11, 12, 18)"
         }
       ],
       "source": [
@@ -5393,7 +5857,7 @@
       ],
       "ui": {
         "surface": "Platform",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "T-SQL tested on SQLite only",
@@ -5477,6 +5941,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_shared_keys.py (PR #293)",
           "note": "18 passed when run on 2026-10-26 against main bb084c6b; SQLite stand-in, no tenant"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Keys issued and looked up; 4 parallel issues of 200 keys got the same keys (flow 14, fixed for 721121c)"
         }
       ],
       "source": [
@@ -5494,7 +5963,7 @@
       ],
       "ui": {
         "surface": "Settings > Platform > Keys (Create, Join existing, Move keys in); Data mesh > Surrogate keys > Move keys; Platform > Business keys",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Moving back to LH_Keys refused once new keys are issued",
@@ -5513,7 +5982,7 @@
     {
       "id": "FEAT-MESH-03",
       "name": "Landing zone and source registry",
-      "description": "One central landing workspace for Dev, Test and Prod with one lakehouse per zone, optional domain zones and Prod-only secure zones, registered sources and late-file flags (Preview).",
+      "description": "One central landing workspace for Dev, Test and Prod with one lakehouse per zone, optional domain zones and Prod-only secure zones, registered sources and late-file flags.",
       "pillar": "Enterprise services",
       "category": "Pipelines and Orchestration",
       "status": "Partially Implemented",
@@ -5538,6 +6007,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_landing_copy_requests.py",
           "note": "product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Landing zones in a second test workspace; a late source flagged"
         }
       ],
       "source": [
@@ -5555,7 +6029,7 @@
       ],
       "ui": {
         "surface": "Platform > Landing zone",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Copy job requests (#794) are approved in the app but the copy job is built in Fabric; no extractors of its own",
@@ -5674,6 +6148,11 @@
           "kind": "test",
           "ref": "app/tests/browser/mesh-members.test.cjs",
           "note": "product check 2026-10-28 11:42 at cdbb967: test file named by the merged PR; CI on main runs it"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Data product registered (flow 13); Fabric's domains imported (flow 19)"
         }
       ],
       "source": [
@@ -5707,7 +6186,7 @@
       ],
       "ui": {
         "surface": "Data mesh: Home, Domains, Products, Requests and Project tabs",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Fabric domain import needs Tenant.Read.All and its shape is unverified",
@@ -5776,6 +6255,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_versioned_contracts.py",
           "note": "product check 2026-10-28 11:42 at cdbb967: test file named by the merged PR; CI on main runs it"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Breaking-change check lists what breaks"
         }
       ],
       "source": [
@@ -5830,6 +6314,11 @@
         {
           "kind": "test",
           "ref": "sidecar/tests/test_schedules.py::test_a_run_still_going_is_not_started_twice"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): PC schedule ran a Test metadata run into OneLake"
         }
       ],
       "source": [
@@ -5845,7 +6334,7 @@
       ],
       "ui": {
         "surface": "Notebook ribbon, Data mesh, Monitor > KratosForge > Schedules",
-        "preview": true
+        "preview": false
       },
       "next_action": "Agent schedules cover Linux; Windows Task Scheduler runs need a Windows check.",
       "backlog": [
@@ -5886,6 +6375,11 @@
         {
           "kind": "smoke",
           "ref": "fabric-desktop agent check without a config said where to put agent.toml"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Headless agent ran a Test job"
         }
       ],
       "source": [
@@ -5942,6 +6436,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_lease_before_commit.py",
           "note": "CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Write lease refused a second writer and a stale replace"
         }
       ],
       "source": [
@@ -5999,6 +6498,11 @@
         {
           "kind": "test",
           "ref": "sidecar/tests/test_mailbox.py::test_the_same_request_runs_once_however_often_it_is_sent_or_read"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Pipeline request taken by one agent only, then cancelled"
         }
       ],
       "source": [
@@ -6013,7 +6517,7 @@
       ],
       "ui": {
         "surface": "Fabric pipeline notebook + agent",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Not run live",
@@ -6053,6 +6557,11 @@
         {
           "kind": "code",
           "ref": "app/ui/agents.js"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Agent status records by environment"
         }
       ],
       "source": [
@@ -6069,7 +6578,7 @@
       ],
       "ui": {
         "surface": "Monitor > KratosForge > Operations > Agents",
-        "preview": true
+        "preview": false
       },
       "prs": [
         66,
@@ -6105,6 +6614,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_agent_fleet.py",
           "note": "passed in the 2026-10-22 refresh run at be3e45b"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Two agents shared a 5-minute schedule: each slot ran once"
         }
       ],
       "source": [
@@ -6115,7 +6629,7 @@
       ],
       "ui": {
         "surface": "agent.toml settings; no screen",
-        "preview": true
+        "preview": false
       },
       "workstream": "Workloads (FD-124)",
       "next_action": "Run the mailbox on a tenant (PB-049), then build the app labels (multi-worker.md step 4).",
@@ -6157,6 +6671,11 @@
         {
           "kind": "test",
           "ref": "sidecar/tests/test_workloads.py::test_ten_thousand_workloads_filter_and_page_quickly"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Workloads and their views"
         }
       ],
       "source": [
@@ -6173,7 +6692,7 @@
       ],
       "ui": {
         "surface": "Monitor > KratosForge > Operations > Workloads, Home > Your workloads",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Ownership is per PC",
@@ -6187,7 +6706,11 @@
         986,
         1478,
         1522,
-        1698
+        1698,
+        4082,
+        4103,
+        4114,
+        4118
       ],
       "workstream": "Workloads",
       "next_action": "Shared ownership (stage 2B); an 'on agents' view.",
@@ -6231,6 +6754,11 @@
           "kind": "test",
           "ref": "app/tests/browser/incident-impact.test.cjs",
           "note": "product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Incidents evaluated and listed"
         }
       ],
       "source": [
@@ -6293,7 +6821,11 @@
         3259,
         3353,
         3374,
-        3461
+        3461,
+        4052,
+        4064,
+        4069,
+        4115
       ],
       "workstream": "Workloads (FD-123)",
       "next_action": "Simplified incident management (PB-105) builds on these incidents; implementation review of PRs #125 and #127",
@@ -6321,6 +6853,11 @@
         {
           "kind": "test",
           "ref": "sidecar/tests/test_fabric_compute.py::test_runs_from_every_environment"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Monitor lists runs; Fabric run times read as UTC (WR-441)"
         }
       ],
       "source": [
@@ -6377,6 +6914,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_livetest.py",
           "note": "CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Live test passed and left nothing behind"
         }
       ],
       "source": [
@@ -6430,6 +6972,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_measurement.py",
           "note": "passed in the 2026-10-17 refresh run at 9715e28"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Cost estimates labelled Estimated"
         }
       ],
       "source": [
@@ -6447,7 +6994,7 @@
       ],
       "ui": {
         "surface": "Optimize > Cost and savings",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Estimates only (default $0.18/CU-hour, Python 1 CU, Spark 8 CU)",
@@ -6481,7 +7028,8 @@
         3891,
         3966,
         3975,
-        3980
+        3980,
+        4157
       ],
       "workstream": "Administration and FinOps sprint (FINOPS-001)",
       "next_action": "Calibrate against the Capacity Metrics app and label every number (PB-050)",
@@ -6512,6 +7060,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_audit_chain.py",
           "note": "CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Audit chain intact after live calls; an edited line found"
         }
       ],
       "source": [
@@ -6556,6 +7109,11 @@
         {
           "kind": "code",
           "ref": "sidecar/fabric_desktop/backup.py"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Backup without the sign-in cache; restore preview changed nothing"
         }
       ],
       "source": [
@@ -6597,6 +7155,11 @@
         {
           "kind": "code",
           "ref": "sidecar/fabric_desktop/readiness.py"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Ready to work checklist"
         }
       ],
       "source": [
@@ -6635,6 +7198,11 @@
         {
           "kind": "code",
           "ref": "sidecar/fabric_desktop/retention.py"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Retention sweep of aged landing copies"
         }
       ],
       "source": [
@@ -6677,6 +7245,11 @@
           "kind": "doc",
           "ref": "docs/telemetry.md",
           "note": "off until turned on in Settings > Usage data"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Telemetry off, nothing waiting"
         }
       ],
       "source": [
@@ -6691,7 +7264,7 @@
       ],
       "ui": {
         "surface": "None",
-        "preview": true
+        "preview": false
       },
       "prs": [
         121
@@ -6753,6 +7326,11 @@
         {
           "kind": "code",
           "ref": "app/src-tauri/tauri.conf.json security.csp (default-src 'none', script-src 'self', frame-src nbout:)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): CSP built into the exe; the app runs under it"
         }
       ],
       "source": [
@@ -6800,6 +7378,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_audit_exceptions.py",
           "note": "Passed at b19b7456 in the 2026-10-28 23:42 product check"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): SBOMs and build attestations on the release"
         }
       ],
       "source": [
@@ -6856,6 +7439,11 @@
         {
           "kind": "code",
           "ref": ".github/workflows/promote.yml"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Preview serves the newest build, Stable the release; the in-app channel switch reads each"
         }
       ],
       "source": [
@@ -6899,6 +7487,11 @@
         {
           "kind": "code",
           "ref": "zensical.toml strict = true"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Docs site loads, links fixed (#3779)"
         }
       ],
       "source": [
@@ -6940,6 +7533,11 @@
           "kind": "test",
           "ref": "app/tests/browser/git-hunks.test.cjs",
           "note": "product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Commit, branch, log; a staged secret blocked"
         }
       ],
       "source": [
@@ -6957,7 +7555,7 @@
       ],
       "ui": {
         "surface": "Source control (bottom of the rail)",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Not tried with Git Credential Manager and SSH on many PCs",
@@ -6994,6 +7592,11 @@
         {
           "kind": "smoke",
           "ref": "fabric-desktop --help listed all nine commands"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): CLI live-test: all 14 checks passed"
         }
       ],
       "source": [
@@ -7069,6 +7672,11 @@
         {
           "kind": "absent",
           "ref": "No named AI tool has run the whole checklist on Windows with a Fabric sign-in (docs/product/ai-integration-client-checklist.md, PB-096)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): MCP client limited to one workspace; another workspace denied"
         }
       ],
       "source": [
@@ -7164,7 +7772,7 @@
     {
       "id": "FEAT-EXT-04",
       "name": "Debugger for notebooks",
-      "description": "Breakpoints on notebook line numbers, F5/F10/F11 stepping, variable history and watches in the notebook's own process (Preview). Pipelines have no debugger.",
+      "description": "Breakpoints on notebook line numbers, F5/F10/F11 stepping, variable history and watches in the notebook's own process. Pipelines have no debugger.",
       "pillar": "Local development",
       "category": "SQL, Python, and Notebook Development",
       "status": "Partially Implemented",
@@ -7184,6 +7792,11 @@
           "kind": "test",
           "ref": "app/tests/browser/debugger.test.cjs",
           "note": "passed in the 2026-10-22 refresh run at be3e45b"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Breakpoint paused a cell, Continue finished it; Variables pane"
         }
       ],
       "source": [
@@ -7192,7 +7805,7 @@
       ],
       "ui": {
         "surface": "Notebook line numbers, Variables pane, View tab",
-        "preview": true
+        "preview": false
       },
       "workstream": "Prove",
       "next_action": "Implementation review of PR #387; decide whether pipeline runs need step-through.",
@@ -7236,6 +7849,11 @@
         {
           "kind": "code",
           "ref": "sidecar/fabric_desktop/sqlcompat/analyzer.py"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Analyzer flags what the warehouse rejects"
         }
       ],
       "source": [
@@ -7279,6 +7897,16 @@
           "kind": "doc",
           "ref": "docs/finops/capacity.md",
           "note": "running is not the same as having room"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Capacity of each environment"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28)"
         }
       ],
       "source": [
@@ -7294,7 +7922,7 @@
       ],
       "ui": {
         "surface": "Optimize > Cost and savings; Data mesh > Environments",
-        "preview": true
+        "preview": false
       },
       "prs": [
         123
@@ -7338,6 +7966,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_sql_exec.py",
           "note": "CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Local project over a copy of a OneLake table"
         }
       ],
       "source": [
@@ -7357,7 +7990,7 @@
       ],
       "ui": {
         "surface": "None yet (engine calls only)",
-        "preview": true
+        "preview": false
       },
       "prs": [
         126,
@@ -7410,6 +8043,11 @@
         {
           "kind": "code",
           "ref": "sidecar/fabric_desktop/cli.py pipeline command"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Pipeline definition made, read back and re-exported"
         }
       ],
       "source": [
@@ -7454,6 +8092,16 @@
           "kind": "test",
           "ref": "app/tests/browser/notebook-formats.test.cjs",
           "note": "passed in the 2026-10-22 refresh run at be3e45b"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Export as .ipynb, Fabric and Databricks source; import back"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28)"
         }
       ],
       "source": [
@@ -7470,7 +8118,7 @@
       ],
       "ui": {
         "surface": "Home > Import; a notebook's Home tab > Export",
-        "preview": true
+        "preview": false
       },
       "prs": [
         350,
@@ -7485,7 +8133,7 @@
     {
       "id": "FEAT-NB-13",
       "name": "Notebook folders",
-      "description": "Group notebooks into folders, move notebooks between them, rename and delete empty folders; publish names the item without its folder (Preview).",
+      "description": "Group notebooks into folders, move notebooks between them, rename and delete empty folders; publish names the item without its folder.",
       "pillar": "Local development",
       "category": "SQL, Python, and Notebook Development",
       "status": "Implemented",
@@ -7500,6 +8148,11 @@
           "kind": "test",
           "ref": "app/tests/browser/notebook-folders.test.cjs",
           "note": "passed in the 2026-10-22 refresh run at be3e45b"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Folders"
         }
       ],
       "source": [
@@ -7541,6 +8194,11 @@
           "kind": "test",
           "ref": "app/tests/browser/notebook-versions.test.cjs",
           "note": "passed in the 2026-10-22 refresh run at be3e45b"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Checkpoint, compare and restore"
         }
       ],
       "source": [
@@ -7585,6 +8243,11 @@
           "kind": "test",
           "ref": "app/tests/browser/notebook-comments.test.cjs",
           "note": "passed in the 2026-10-22 refresh run at be3e45b"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Comment on a cell, then resolved"
         }
       ],
       "source": [
@@ -7626,6 +8289,11 @@
           "kind": "test",
           "ref": "app/tests/browser/notebook-resources.test.cjs",
           "note": "passed in the 2026-10-22 refresh run at be3e45b"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Resource added and used with %run -b"
         }
       ],
       "source": [
@@ -7653,7 +8321,7 @@
     {
       "id": "FEAT-NB-17",
       "name": "Notebook files and editing Fabric notebooks on this PC",
-      "description": "Search inside notebooks, open a notebook file, save a copy, delete and restore, and edit a Fabric notebook item on this PC (Preview).",
+      "description": "Search inside notebooks, open a notebook file, save a copy, delete and restore, and edit a Fabric notebook item on this PC.",
       "pillar": "Local development",
       "category": "SQL, Python, and Notebook Development",
       "status": "Implemented",
@@ -7678,6 +8346,16 @@
           "kind": "test",
           "ref": "sidecar/tests/test_notebook_versions.py",
           "note": "CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Fabric notebook opened, copied, deleted and restored"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28)"
         }
       ],
       "source": [
@@ -7696,7 +8374,7 @@
       ],
       "ui": {
         "surface": "All notebooks; Workspaces item preview > Edit on this PC",
-        "preview": true
+        "preview": false
       },
       "prs": [
         320,
@@ -7741,6 +8419,11 @@
           "kind": "test",
           "ref": "app/tests/browser/notebook-folded.test.cjs",
           "note": "passed in the 2026-10-22 refresh run at be3e45b"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Cells added, edited, run and moved between modes"
         }
       ],
       "source": [
@@ -7796,6 +8479,11 @@
           "kind": "test",
           "ref": "app/tests/browser/notebook-intellisense.test.cjs",
           "note": "passed in the 2026-10-22 refresh run at be3e45b"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Completion with signature docs"
         }
       ],
       "source": [
@@ -7837,6 +8525,11 @@
           "kind": "test",
           "ref": "app/tests/browser/notebook-format.test.cjs",
           "note": "passed in the 2026-10-22 refresh run at be3e45b"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Format rewrote a cell"
         }
       ],
       "source": [
@@ -7886,6 +8579,16 @@
           "kind": "test",
           "ref": "app/tests/browser/environments.test.cjs",
           "note": "passed in the 2026-10-22 refresh run at be3e45b"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Environment with a PyPI package attached"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28); env-drift (FAB-09) not run"
         }
       ],
       "source": [
@@ -7903,7 +8606,7 @@
       ],
       "ui": {
         "surface": "Notebook status bar > Environment",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Not published with the notebook: in Fabric, attach a Fabric Environment with the same packages"
@@ -7920,7 +8623,7 @@
     {
       "id": "FEAT-NB-22",
       "name": "Notebook sessions",
-      "description": "A session per notebook, several running at once, with limits in Settings; notebooks can share one session like Fabric's high-concurrency mode (Preview).",
+      "description": "A session per notebook, several running at once, with limits in Settings; notebooks can share one session like Fabric's high-concurrency mode.",
       "pillar": "Local development",
       "category": "Local Development and Execution",
       "status": "Implemented",
@@ -7940,6 +8643,16 @@
           "kind": "test",
           "ref": "sidecar/tests/test_shared_sessions.py",
           "note": "CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Sessions of two notebooks"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28)"
         }
       ],
       "source": [
@@ -7956,7 +8669,7 @@
       ],
       "ui": {
         "surface": "Notebook status bar > Sessions",
-        "preview": true
+        "preview": false
       },
       "prs": [
         379,
@@ -7995,6 +8708,11 @@
           "kind": "test",
           "ref": "app/tests/browser/fabric-step.test.cjs",
           "note": "CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Last cell ran in Fabric"
         }
       ],
       "source": [
@@ -8010,7 +8728,7 @@
       ],
       "ui": {
         "surface": "Notebook cell ⋯ menu > Run on Fabric (Spark)",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Not yet run on a tenant: the Fabric half is tested against a faked Fabric"
@@ -8044,6 +8762,16 @@
           "kind": "test",
           "ref": "app/tests/browser/validate.test.cjs",
           "note": "passed in the 2026-10-22 refresh run at be3e45b"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Validate names the reads and writes"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28)"
         }
       ],
       "source": [
@@ -8060,7 +8788,7 @@
       ],
       "ui": {
         "surface": "Notebook ribbon > Validate",
-        "preview": true
+        "preview": false
       },
       "prs": [
         282,
@@ -8137,6 +8865,11 @@
           "kind": "test",
           "ref": "app/tests/browser/plotly.test.cjs",
           "note": "CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): display() table and a chart"
         }
       ],
       "source": [
@@ -8167,7 +8900,7 @@
       ],
       "ui": {
         "surface": "Notebook cell output",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Altair, ipywidgets, Data Wrangler, the chart builder, result downloads and several charts per result carry Preview tags"
@@ -8201,6 +8934,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_dbutils.py",
           "note": "passed in the 2026-10-22 refresh run at be3e45b"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Databricks notebook APIs on this PC"
         }
       ],
       "source": [
@@ -8238,7 +8976,7 @@
     {
       "id": "FEAT-ORC-08",
       "name": "Running pipelines on this PC",
-      "description": "Runs a Fabric pipeline's control flow on the PC (dependencies, conditions, loops, variables, failure handling, child pipelines); Lookup and Get Metadata read a lakehouse and Script runs through the SQL runner; Create > Pipeline, the Pipelines page, a Run dialog and run view, and runs in Monitor > Runs (Preview). Starts no Fabric job.",
+      "description": "Runs a Fabric pipeline's control flow on the PC (dependencies, conditions, loops, variables, failure handling, child pipelines); Lookup and Get Metadata read a lakehouse and Script runs through the SQL runner; Create > Pipeline, the Pipelines page, a Run dialog and run view, and runs in Monitor > Runs. Starts no Fabric job.",
       "pillar": "Local development",
       "category": "Pipelines and Orchestration",
       "status": "Implemented",
@@ -8278,6 +9016,16 @@
           "kind": "test",
           "ref": "sidecar/tests/test_pipeline_schedules.py",
           "note": "product check 2026-10-26 23:42 at 73c4ae4: test file named by the merged PR; CI on main runs it"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Local pipeline read OneLake with no Fabric job"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28)"
         }
       ],
       "source": [
@@ -8301,7 +9049,7 @@
       ],
       "ui": {
         "surface": "Create > Pipeline, Pipelines page, Monitor > Runs",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Not yet compared with a run in Fabric (verified_against_fabric: false)",
@@ -8337,7 +9085,9 @@
         2042,
         2043,
         2183,
-        2214
+        2214,
+        4224,
+        4231
       ],
       "workstream": "Local Fabric pipeline execution (ORCH-004)",
       "next_action": "P6 PC schedules for pipelines merged (#791); P5 Copy data and P7 rerun from failure need Chris's go.",
@@ -8358,6 +9108,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_activity_registry.py",
           "note": "passed in the 2026-10-22 refresh run at be3e45b"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Activities of a pipeline read from Fabric classified"
         }
       ],
       "source": [
@@ -8413,6 +9168,16 @@
           "kind": "test",
           "ref": "app/tests/browser/risk.test.cjs",
           "note": "CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Risk check with evidence before a Fabric run"
+        },
+        {
+          "kind": "report",
+          "ref": "verify-next20 run 942b1e3d00 on kf_tenant_test",
+          "note": "automated steps passed live, nothing left behind; by-hand checks open (Critic 12-28)"
         }
       ],
       "source": [
@@ -8429,7 +9194,7 @@
       ],
       "ui": {
         "surface": "Run in Fabric and Data mesh deploy confirms; Settings",
-        "preview": true
+        "preview": false
       },
       "prs": [
         167,
@@ -8457,6 +9222,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_advisor.py",
           "note": "passed in the 2026-10-22 refresh run at be3e45b"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): After a proof: run it on this PC, with the measured speed-up"
         }
       ],
       "source": [
@@ -8470,7 +9240,7 @@
       ],
       "ui": {
         "surface": "MCP and local API tool fabric_desktop_placement_advice (read only); no screen yet",
-        "preview": true
+        "preview": false
       },
       "prs": [
         276
@@ -8508,7 +9278,7 @@
       ],
       "ui": {
         "surface": "Optimize > Cost and savings",
-        "preview": true
+        "preview": false
       },
       "prs": [
         153,
@@ -8567,6 +9337,11 @@
           "kind": "test",
           "ref": "app/tests/browser/settings-history.test.cjs",
           "note": "CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Central lakehouse made and connected; limiting who reads it (flow 16) showed the change, waited for a confirm, and Fabric's roles matched"
         }
       ],
       "source": [
@@ -8588,7 +9363,7 @@
       ],
       "ui": {
         "surface": "Optimize",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Not a security boundary: anyone with access to the lakehouse can read it",
@@ -8679,6 +9454,11 @@
           "kind": "test",
           "ref": "app/tests/browser/profile.test.cjs",
           "note": "CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Profile with accomplishments from proofs"
         }
       ],
       "source": [
@@ -8693,7 +9473,7 @@
       ],
       "ui": {
         "surface": "Account menu > Profile",
-        "preview": true
+        "preview": false
       },
       "prs": [
         327,
@@ -8748,6 +9528,11 @@
           "kind": "test",
           "ref": "app/tests/browser/pipeline-flow.test.cjs",
           "note": "CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Effects previewed from Settings and Ctrl+K"
         }
       ],
       "source": [
@@ -8807,6 +9592,11 @@
           "kind": "test",
           "ref": "app/tests/browser/pop-out.test.cjs",
           "note": "passed in the 2026-10-22 refresh run at be3e45b"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Pop-out window closes with its X and the app restarts cleanly (fixed by #3810)"
         }
       ],
       "source": [
@@ -8820,7 +9610,7 @@
       ],
       "ui": {
         "surface": "Monitor > Pop out",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Needs a check in the Windows shell: the browser test runs in Chromium"
@@ -8862,6 +9652,11 @@
           "kind": "report",
           "ref": "docs/platforms.md#live-runs",
           "note": "2026-10-29 KUDP comparison on a Trial capacity test workspace: sign-in, workspace and lakehouse listing, 10 Spark SQL queries in one Fabric Spark session compared with DuckDB (8 match; 2 differ, one fixed by #1144)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Connection profile check: Ready"
         }
       ],
       "source": [
@@ -8882,8 +9677,8 @@
         "docs/platforms.md"
       ],
       "ui": {
-        "surface": "Notebook > engine picker (Preview); Settings > Connection profiles",
-        "preview": true
+        "surface": "Notebook > engine picker; Settings > Connection profiles",
+        "preview": false
       },
       "prs": [
         380,
@@ -9075,6 +9870,7 @@
         3669,
         3684,
         3687,
+        3704,
         3711,
         3729,
         3731,
@@ -9151,7 +9947,32 @@
         4020,
         4031,
         4045,
-        4047
+        4047,
+        4051,
+        4054,
+        4058,
+        4061,
+        4079,
+        4085,
+        4089,
+        4098,
+        4127,
+        4131,
+        4136,
+        4138,
+        4151,
+        4158,
+        4159,
+        4165,
+        4168,
+        4169,
+        4183,
+        4184,
+        4192,
+        4205,
+        4220,
+        4228,
+        4253
       ],
       "workstream": "Fabric and Databricks unified development",
       "next_action": "Screens after a mockup; never install databricks-connect into the engine (ADR-004).",
@@ -9180,7 +10001,7 @@
       ],
       "ui": {
         "surface": "Monitor > Runs (pipeline, copy job and dataflow runs in Fabric)",
-        "preview": true
+        "preview": false
       },
       "prs": [
         640,
@@ -9209,6 +10030,11 @@
           "kind": "test",
           "ref": "app/tests/browser/fabric-pipeline-runs.test.cjs",
           "note": "product check 2026-10-26 at bb084c6: test file named by the merged PR; CI on main runs it"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Copy job run through the workload with a preflight"
         }
       ]
     },
@@ -9236,7 +10062,7 @@
       ],
       "ui": {
         "surface": "Data mesh > Requests",
-        "preview": true
+        "preview": false
       },
       "prs": [
         605,
@@ -9265,6 +10091,11 @@
           "kind": "test",
           "ref": "app/tests/browser/requests-core-four.test.cjs",
           "note": "CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Requests asked and decided (flow 15)"
         }
       ]
     },
@@ -9289,7 +10120,7 @@
       ],
       "ui": {
         "surface": "Semantic model tab > Apache Ossie card",
-        "preview": true
+        "preview": false
       },
       "prs": [
         599,
@@ -9322,7 +10153,10 @@
         3441,
         3442,
         3632,
-        3682
+        3682,
+        3846,
+        4091,
+        4150
       ],
       "workstream": "TMDL and OSI semantic model conversion",
       "limitations": [
@@ -9335,13 +10169,18 @@
           "kind": "test",
           "ref": "sidecar/tests/test_model_ossie.py",
           "note": "CI run 2235 on main at 524e6a3 passed (engine, UI, browser and Rust jobs)"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Model exported to Ossie YAML and previewed back"
         }
       ]
     },
     {
       "id": "FEAT-GOV-09",
       "name": "Best-practice checks and templates",
-      "description": "Notebook rules NB001-NB012 and NB018-NB020, T-SQL rules SQ001-SQ010 read on this PC without running anything; governance policies name the rules they check, people add their own templates, and Check now runs them with a product checklist (Preview). Naming checks use RE2, so no pattern can stall a check.",
+      "description": "Notebook rules NB001-NB012 and NB018-NB020, T-SQL rules SQ001-SQ010 read on this PC without running anything; governance policies name the rules they check, people add their own templates, and Check now runs them with a product checklist. Naming checks use RE2, so no pattern can stall a check.",
       "pillar": "Enterprise services",
       "category": "Data Governance and Quality",
       "status": "Implemented",
@@ -9375,7 +10214,7 @@
       ],
       "ui": {
         "surface": "Platform > Governance > Best practices; data product checklist",
-        "preview": true
+        "preview": false
       },
       "prs": [
         560,
@@ -9400,7 +10239,10 @@
         3210,
         3218,
         3257,
-        3409
+        3409,
+        4094,
+        4147,
+        4194
       ],
       "workstream": "Enterprise governance foundation; Best Practice Analyzer (checkers)",
       "limitations": [
@@ -9464,6 +10306,11 @@
           "kind": "test",
           "ref": "app/tests/browser/sql-practices.test.cjs",
           "note": "product check 2026-10-27 at 6159e50: test file named by the merged PR; CI on main runs it"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): Best-practice findings on Fabric notebooks and warehouse SQL"
         }
       ],
       "backlog": [
@@ -9475,7 +10322,7 @@
     {
       "id": "FEAT-EXT-06",
       "name": "VS Code integration",
-      "description": "Open a notebook or folder in VS Code from the notebook's Home tab, set up a repository for VS Code with `kratosforge nb validate`, kratosforge:// links back into the app (local drive paths only, one running copy), and Add to VS Code for the MCP tools (Preview).",
+      "description": "Open a notebook or folder in VS Code from the notebook's Home tab, set up a repository for VS Code with `kratosforge nb validate`, kratosforge:// links back into the app (local drive paths only, one running copy), and Add to VS Code for the MCP tools.",
       "pillar": "Local development",
       "category": "Extensibility, APIs, CLI, and MCP",
       "status": "Implemented",
@@ -9500,7 +10347,7 @@
       ],
       "ui": {
         "surface": "Notebook Home > Open in VS Code; Settings > Integrations",
-        "preview": true
+        "preview": false
       },
       "prs": [
         650,
@@ -9599,7 +10446,7 @@
       ],
       "ui": {
         "surface": "Learn (bottom of the left rail)",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Some lessons are drafts",
@@ -9762,7 +10609,20 @@
         3804,
         3805,
         3822,
-        3830
+        3828,
+        3829,
+        3830,
+        3842,
+        3847,
+        3866,
+        3887,
+        4036,
+        4122,
+        4141,
+        4142,
+        4146,
+        4187,
+        4188
       ],
       "backlog": [
         "PB-119",
@@ -9798,6 +10658,11 @@
           "kind": "test",
           "ref": "sidecar/tests/test_profile_learn.py",
           "note": "Passed at 02118fa4 in the 2026-10-29 23:42 product check"
+        },
+        {
+          "kind": "report",
+          "ref": "docs/product/smoke-test/results-2026-12-08.md#every-feature",
+          "note": "2026-12-07/08 live run on a test workspace (main 1b80681, 89ef6b1, 721121c): A Learn lab checked and passed"
         }
       ]
     },
@@ -9903,7 +10768,7 @@
       ],
       "ui": {
         "surface": "Academy (bottom of the left rail)",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "No Fabric-verified checks (ACD-014 in docs/academy/backlog.md)",
@@ -9917,8 +10782,27 @@
       "next_action": "The DP-600 Academy program extends it; Fabric-verified checks (ACD-014) and a Kusto emulator need Chris's go.",
       "prs": [
         3700,
+        3837,
+        3841,
+        3844,
+        3868,
+        3888,
+        3889,
+        3890,
+        3898,
+        3943,
+        4004,
         4010,
-        4022
+        4022,
+        4145,
+        4152,
+        4161,
+        4167,
+        4195,
+        4203,
+        4211,
+        4215,
+        4227
       ]
     },
     {
@@ -9963,7 +10847,7 @@
       ],
       "ui": {
         "surface": "Create > Applications > App Studio",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "A live publish to a Fabric workspace was not observed in this assessment",
@@ -10012,7 +10896,7 @@
       ],
       "ui": {
         "surface": "Optimize > Assessment > Excellence",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Reads only; a run against a live workspace was not observed in this assessment"
@@ -10066,7 +10950,7 @@
       ],
       "ui": {
         "surface": "Optimize > Cost and savings > Compare platforms",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "The savings ledger (attribution, accruals, realized savings) is engine only",
@@ -10166,7 +11050,7 @@
       ],
       "ui": {
         "surface": "Profile > Ranks (when progression is on)",
-        "preview": true
+        "preview": false
       },
       "limitations": [
         "Counts only what this PC's profile records; nothing counts time, runs or lines of code"

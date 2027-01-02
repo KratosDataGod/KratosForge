@@ -46,7 +46,7 @@ const cellAt = (area, level) => page().locator(`.parity-matrix button[aria-label
 test("Fabric's levels: a tab in Settings, five level columns, the legend, and no new rail item", { skip }, async () => {
   const rail = await page().locator(".rail-item").count();
   await openTab();
-  assert.match(await page().locator('.page.settings [role="tab"][aria-selected="true"]').textContent(), /^Platform parity.*Preview/);
+  assert.match(await page().locator('.page.settings [role="tab"][aria-selected="true"]').textContent(), /^Platform parity/);
   assert.strictEqual(await page().locator(".rail-item").count(), rail);
   const heads = await page().locator(".parity-matrix thead th").allTextContents();
   assert.deepStrictEqual(heads, ["Area", "Visual familiarity", "Workflow compatibility", "Cloud API integration", "Local execution", "Verified runtime equivalence"]);

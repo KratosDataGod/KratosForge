@@ -14,6 +14,7 @@ import pytest
 from fabric_desktop import cli
 from fabric_desktop.engines import databricks_pipeline_sources as ps
 from fabric_desktop.engines.databricks_bundle_check import ERROR, WARNING, Finding, pipelines, validate
+from tests.cpu_time import gc_paused
 
 
 def write(root: Path, files: dict[str, str]) -> Path:
@@ -249,9 +250,10 @@ def test_many_statements_are_scanned_in_linear_time():
     import time
 
     found = ps.Sources()
-    started = time.thread_time()
-    ps._sql(";\n" * 200_000 + "CREATE STREAMING TABLE last AS SELECT * FROM src;", "f.sql", found)
-    assert time.thread_time() - started < 3
+    with gc_paused():
+        started = time.thread_time()
+        ps._sql(";\n" * 200_000 + "CREATE STREAMING TABLE last AS SELECT * FROM src;", "f.sql", found)
+        assert time.thread_time() - started < 3
     assert [(d.name, d.line) for d in found.datasets] == [("last", 200_001)]
 
 
@@ -259,9 +261,10 @@ def test_flow_heads_without_into_are_scanned_in_linear_time():
     import time
 
     found = ps.Sources()
-    started = time.thread_time()
-    ps._sql("CREATE FLOW x " * 15_000, "f.sql", found)
-    assert time.thread_time() - started < 3
+    with gc_paused():
+        started = time.thread_time()
+        ps._sql("CREATE FLOW x " * 15_000, "f.sql", found)
+        assert time.thread_time() - started < 3
     assert found.flows == []
 
 

@@ -1,0 +1,33 @@
+{
+  "about": "A model of the orders pipeline's source code and settings. For each dataset set type (streaming_table, materialized_view or view) and read (stream or batch), and add the data team's expectations as {name, constraint, action} with action warn, drop or fail.",
+  "pipeline": {
+    "name": "orders_pipeline",
+    "catalog": "main",
+    "schema": "sales",
+    "serverless": true,
+    "continuous": true
+  },
+  "datasets": {
+    "orders_bronze": {
+      "type": null,
+      "read": null,
+      "source": "read_files('/Volumes/main/landing/orders/', format => 'json')",
+      "query": "SELECT *",
+      "expectations": []
+    },
+    "orders_silver": {
+      "type": null,
+      "read": null,
+      "source": "orders_bronze",
+      "query": "SELECT order_id, customer_id, CAST(amount AS DECIMAL(12,2)) AS amount, CAST(order_ts AS TIMESTAMP) AS order_ts",
+      "expectations": []
+    },
+    "daily_revenue": {
+      "type": null,
+      "read": null,
+      "source": "orders_silver",
+      "query": "SELECT date(order_ts) AS order_date, sum(amount) AS revenue GROUP BY date(order_ts)",
+      "expectations": []
+    }
+  }
+}

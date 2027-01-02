@@ -1,0 +1,3 @@
+/// The one SQL source every table reads. Swap the placeholder server and database for a real source.
+expression SqlSource = Sql.Database("your-server.database.windows.net", "your-database")
+	lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000001

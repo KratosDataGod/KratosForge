@@ -1,0 +1,20 @@
+{
+  "schema": "kratosforge/academy-template@1",
+  "id": "T48",
+  "title": "Dynamic format strings",
+  "objectives": [
+    "3.1.5"
+  ],
+  "files": [
+    "README.md",
+    "tables/Currency.tmdl",
+    "tables/Sales.tmdl"
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/power-bi/create-reports/desktop-dynamic-format-strings",
+    "https://learn.microsoft.com/en-us/dax/format-function-dax",
+    "https://learn.microsoft.com/en-us/power-bi/transform-model/calculation-groups",
+    "https://learn.microsoft.com/en-us/analysis-services/tmdl/tmdl-overview"
+  ],
+  "label": "Native local: TMDL files you copy into a Power BI project"
+}

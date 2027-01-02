@@ -1,0 +1,105 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "jobs.json",
+  "reset": "Reset puts the original jobs.json back.",
+  "id": "E40",
+  "title": "File arrival and table update triggers",
+  "objectives": [
+    "4.3"
+  ],
+  "mode": "challenge",
+  "minutes": 20,
+  "prerequisites": [
+    "E39"
+  ],
+  "objective_text": "Implement job schedules in Lakeflow Jobs, knowing the trigger types: scheduled, file arrival and table update.",
+  "scenario": "Two jobs start at the wrong times. orders_ingest polls every 5 minutes, so it runs when nothing has arrived and sometimes in the middle of the partner's burst of files. gold_refresh starts as soon as either silver table changes, so gold is built from one fresh table and one stale one. Replace the polling with a file arrival trigger and fix the table update trigger.",
+  "engine_label": "A model of a Lakeflow Jobs job definition, checked on this PC",
+  "verifies": [
+    "Your jobs start from a file arrival trigger that waits for a burst to finish and limits how often it fires, and from a table update trigger that waits for both tables, in the shape the Jobs API uses, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That the job runs or saves: no workspace, cluster or warehouse is used here, the notebooks, queries and pipelines it names don't exist on this PC, and only the fields this exercise is about are checked.",
+    "The volume, the tables and the permissions a trigger needs, such as READ on the location or SELECT on the tables for the job's run-as identity, or file events on the location."
+  ],
+  "expected": {
+    "description": "orders_ingest: no schedule; trigger.file_arrival url /Volumes/main/landing/orders/incoming/, wait_after_last_change_seconds 300, min_time_between_triggers_seconds 600. gold_refresh: table_names main.silver.orders and main.silver.customers, condition ALL_UPDATED."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "pass": "orders_ingest starts when a burst of files has finished landing, at most every 10 minutes.",
+      "fail": "orders_ingest doesn't start the way the team needs.",
+      "rules": [
+        {
+          "path": "jobs.orders_ingest.trigger.file_arrival.url",
+          "one_of": [
+            "/Volumes/main/landing/orders/incoming/",
+            "/Volumes/main/landing/orders/incoming"
+          ],
+          "why": "A file arrival trigger watches a Unity Catalog volume or external location, or a subpath of one. Watch the folder the partner writes to."
+        },
+        {
+          "path": "jobs.orders_ingest.trigger.file_arrival.wait_after_last_change_seconds",
+          "equals": 300,
+          "why": "wait_after_last_change_seconds starts a run only after that long with no new file, so a burst gives one run, not one mid-way. 5 minutes is 300 seconds."
+        },
+        {
+          "path": "jobs.orders_ingest.trigger.file_arrival.min_time_between_triggers_seconds",
+          "equals": 600,
+          "why": "min_time_between_triggers_seconds is the least time between triggered runs, in seconds; the minimum is 60. 10 minutes is 600."
+        },
+        {
+          "path": "jobs.orders_ingest.schedule",
+          "absent": true,
+          "why": "The team wants runs only when files arrive. Remove the every-5-minutes schedule."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "pass": "gold_refresh starts once both silver tables have been updated.",
+      "fail": "gold_refresh can start before both silver tables are updated.",
+      "rules": [
+        {
+          "path": "jobs.gold_refresh.trigger.table_update.table_names",
+          "count": 2
+        },
+        {
+          "path": "jobs.gold_refresh.trigger.table_update.table_names",
+          "contains": "main.silver.orders",
+          "why": "table_names takes full names: catalog_name.schema_name.table_name."
+        },
+        {
+          "path": "jobs.gold_refresh.trigger.table_update.table_names",
+          "contains": "main.silver.customers",
+          "why": "table_names takes full names: catalog_name.schema_name.table_name."
+        },
+        {
+          "path": "jobs.gold_refresh.trigger.table_update.condition",
+          "equals": "ALL_UPDATED",
+          "why": "condition is ANY_UPDATED or ALL_UPDATED. ANY_UPDATED starts a run when either table changes."
+        }
+      ]
+    }
+  ],
+  "explanation": "Data-driven triggers start a job when data changes instead of at a time. A file arrival trigger watches a Unity Catalog volume or external location, or a subpath, and checks for new files about every minute. wait_after_last_change_seconds waits until no file has arrived for that long, so a burst starts one run; min_time_between_triggers_seconds sets the least time between runs; both are at least 60 seconds. A table update trigger watches up to 25 Unity Catalog tables (more than 10 needs file events) named catalog.schema.table; condition ANY_UPDATED starts a run when any of them changes and ALL_UPDATED when all of them have.",
+  "remediation": [
+    "https://docs.databricks.com/aws/en/jobs/file-arrival-triggers",
+    "https://docs.databricks.com/aws/en/jobs/trigger-table-update",
+    "https://docs.databricks.com/api/jobs/v2/create-job"
+  ],
+  "hints": [
+    "What starts orders_ingest today? Replace it with trigger.file_arrival on the folder in the needs block.",
+    "Which setting waits for a quiet period after the last file? Which limits how often runs start? Both are in seconds.",
+    "table_names takes catalog.schema.table names.",
+    "condition: ANY_UPDATED or ALL_UPDATED?"
+  ]
+}

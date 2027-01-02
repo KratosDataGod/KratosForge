@@ -1,0 +1,23 @@
+table Department
+	lineageTag: 6e0a1b2c-3d4e-4f50-8a61-000000000020
+
+	column DepartmentKey
+		dataType: int64
+		isHidden
+		isKey
+		isNullable: false
+		summarizeBy: none
+		sourceColumn: DepartmentKey
+		lineageTag: 6e0a1b2c-3d4e-4f50-8a61-000000000021
+
+	column Department
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Department
+		lineageTag: 6e0a1b2c-3d4e-4f50-8a61-000000000022
+
+	partition Department = m
+		mode: import
+		source =
+				#table(type table [DepartmentKey = Int64.Type, Department = text],
+				    {{1, "Sales"}, {2, "Finance"}, {3, "Engineering"}})

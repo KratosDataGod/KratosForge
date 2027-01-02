@@ -1,0 +1,33 @@
+import duckdb
+
+first_table = duckdb.sql({% pystr %}SELECT * FROM {{first|sql_ident}}{% endpystr %})
+second_table = duckdb.sql({% pystr %}SELECT * FROM {{second|sql_ident}}{% endpystr %})
+first_columns, second_columns = first_table.columns, second_table.columns
+first_types = {c: str(t) for c, t in zip(first_columns, first_table.types)}
+second_types = {c: str(t) for c, t in zip(second_columns, second_table.types)}
+source_column = {{source_column|py}}
+# Spark and DuckDB match column names without regard to case, so "ID" and "id" would silently become one column.
+first_by_case = {c.lower(): c for c in first_columns}
+clashes = [(first_by_case[c.lower()], c) for c in second_columns if c.lower() in first_by_case and first_by_case[c.lower()] != c]
+if clashes:
+    raise ValueError(f"The column names {clashes} differ only in case between the tables. Rename one side so the names match exactly.")
+only_first = [c for c in first_columns if c not in second_columns]
+only_second = [c for c in second_columns if c not in first_columns]
+{% if on_mismatch == "error" %}if only_first or only_second:
+    raise ValueError(f"The tables have different columns. Only the first has {only_first} and only the second has {only_second}. "
+                     "Set When the columns differ to fill, or select the same columns in both first.")
+{% endif %}different = [f"{c} ({first_types[c]} and {second_types[c]})" for c in first_columns if c in second_types and first_types[c] != second_types[c]]
+if different:
+    raise ValueError(f"The columns {different} have different types in the two tables. Convert one side so the types match.")
+columns = first_columns + only_second
+if source_column is not None and source_column.lower() in {c.lower() for c in columns}:
+    raise ValueError(f"There's already a column named {source_column!r}, since names here ignore case. Pick another source column name.")
+# UNION ALL BY NAME matches columns by name and fills any that a table lacks with missing values.
+# The labels are bound as parameters, never pasted into the SQL.
+stacked = duckdb.sql({% pystr %}
+    SELECT *{% if source_column %}, CAST($first_label AS VARCHAR) AS {{source_column|sql_ident}}{% endif %} FROM first_table
+    UNION ALL BY NAME
+    SELECT *{% if source_column %}, CAST($second_label AS VARCHAR) AS {{source_column|sql_ident}}{% endif %} FROM second_table
+{% endpystr %}{% if source_column %}, params={"first_label": {{first_label|py}}, "second_label": {{second_label|py}}}{% endif %})
+keep = columns{% if source_column %} + [source_column]{% endif %}
+{{output_name|py_ident}} = duckdb.sql("SELECT " + ", ".join('"' + c.replace('"', '""') + '"' for c in keep) + " FROM stacked")

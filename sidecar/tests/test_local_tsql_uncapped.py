@@ -7,6 +7,7 @@ import datetime as dt
 
 import pytest
 
+from fabric_desktop.duckdb_rows import keep_try_cast
 from fabric_desktop.localdata.tsql import translate
 
 UTC = dt.timezone.utc
@@ -92,7 +93,7 @@ import duckdb  # noqa: E402
 
 
 def run(sql: str) -> list[tuple]:
-    con = duckdb.connect()
+    con = keep_try_cast(duckdb.connect())  # WR-1330: as the engine's connections, with its functions
     try:
         return con.execute(translate(sql)[0][0]).fetchall()
     finally:
@@ -139,7 +140,7 @@ def test_only_the_target_after_update_or_delete_can_name_an_alias(sql):
 
 
 def run_on_t(sql: str, columns: dict[str, str], rows: str) -> list[tuple]:
-    con = duckdb.connect()
+    con = keep_try_cast(duckdb.connect())  # WR-1330: as the engine's connections, with its functions
     try:
         con.execute("CREATE SCHEMA dbo")
         con.execute(f"CREATE TABLE dbo.t ({', '.join(f'{c} {k}' for c, k in columns.items())})")
@@ -177,7 +178,8 @@ TEXT = {"dbo": {"t": {"a": "INTEGER", "s": "VARCHAR"}}}
     ("SELECT t.s AS s, a FROM dbo.t ORDER BY s, a", "ORDER BY RTRIM(t.s, ' ') NULLS FIRST, a NULLS FIRST"),
     # left alone: a window's result, and a SELECT DISTINCT (DuckDB orders it only by its columns)
     ("SELECT FIRST_VALUE(s) OVER (ORDER BY a) AS f, a FROM dbo.t ORDER BY f, a", "ORDER BY f NULLS FIRST, a NULLS FIRST"),
-    ("SELECT DISTINCT s, a FROM dbo.t ORDER BY s, a", "ORDER BY s NULLS FIRST, a NULLS FIRST"),
+    # WR-803: a SELECT DISTINCT of text is a GROUP BY of RTRIM(s), showing MIN(s)
+    ("SELECT DISTINCT s, a FROM dbo.t ORDER BY s, a", "ORDER BY RTRIM(MIN(s), ' ') NULLS FIRST, a NULLS FIRST"),
 ])
 def test_an_order_by_text_key_is_ordered_without_trailing_spaces(sql, order):
     assert translate(sql, TEXT)[0][0].endswith(order)
@@ -350,8 +352,10 @@ def test_an_integer_between_integers_has_no_note():
 
 def test_grouping_on_a_text_column_named_rtrim_still_has_the_grouping_note():
     columns = {"dbo": {"t": {"rtrim": "VARCHAR(5)"}}}
-    notes = translate("SELECT rtrim FROM dbo.t GROUP BY rtrim", columns)[1]
-    assert len(notes) == 1 and notes[0].startswith("T-SQL counts text that differs only in trailing spaces")
+    # WR-803: a plain text column is grouped on RTRIM(...) now, so the note is gone; a column named rtrim is still a
+    # column, and is trimmed like any other
+    sql, notes = translate("SELECT rtrim FROM dbo.t GROUP BY rtrim", columns)
+    assert notes == [] and "GROUP BY RTRIM(rtrim, ' ')" in sql[-1]
 
 
 def test_a_subquerys_alias_in_an_updates_from_isnt_its_target():
@@ -382,12 +386,12 @@ def test_a_like_pattern_that_is_a_number_has_the_like_note():
     assert len(notes) == 1 and notes[0].startswith("A LIKE pattern that isn't written in the query")
 
 
-def test_a_wide_product_whose_size_is_past_the_room_is_worked_out_in_floating_point():
+def test_a_wide_product_whose_size_is_past_the_room_is_worked_out_exactly():
     columns = {"x": "DECIMAL(38,10)", "y": "DECIMAL(10,2)"}
     out = translate("SELECT x * y FROM dbo.t", {"dbo": {"t": columns}})[0][0]
-    assert "ABS(CAST((x) AS DOUBLE)) * ABS(CAST((y) AS DOUBLE)) < 1e25" in out
+    assert "ABS(CAST((x) AS DOUBLE)) * ABS(CAST((y) AS DOUBLE)) < 1e25" in out  # the check that picks the path
     [(value,)] = run_on_t("SELECT x * y FROM dbo.t", columns, "(100000000000000000000, 1000000)")
-    assert abs(value - 10 ** 26) < 10 ** 12  # floating point: about the first 15 digits
+    assert value == 10 ** 26  # WR-1330: exact, to the last digit (it was floating point)
 
 
 def test_regexp_likes_s_flag_is_moved_into_the_pattern():
@@ -590,11 +594,11 @@ def test_text_in_a_list_of_an_int_and_a_float_is_left_to_duckdb():
     assert translate("SELECT 1 FROM dbo.t WHERE s IN (n, f)", columns)[0] == ["SELECT 1 FROM dbo.t WHERE s IN (n, f)"]
 
 
-def test_a_wide_quotient_whose_dividend_is_past_the_room_is_worked_out_in_floating_point():
+def test_a_wide_quotient_whose_dividend_is_past_the_room_is_worked_out_exactly():
     columns = {"x": "DECIMAL(38,0)", "y": "DECIMAL(10,0)"}
     # 2 * 10**32 is past the 10**32 the exact path can move left by 6 places in a HUGEINT
     [(value,)] = run_on_t("SELECT x / y FROM dbo.t", columns, f"({2 * 10 ** 32}, 10)")
-    assert abs(value - 2 * 10 ** 31) < 10 ** 17  # floating point: about the first 15 digits
+    assert value == 2 * 10 ** 31  # WR-1330: exact, to the last digit (it was floating point)
 
 
 def test_left_of_a_column_length_of_0_is_empty():
@@ -661,8 +665,12 @@ def test_a_modulo_by_a_value_of_unknown_type_is_left_to_duckdb():
 
 def test_a_decimal_avg_in_a_product_has_scale_6_and_precision_38():
     columns = {"dbo": {"t": {"d": "DECIMAL(10,2)"}}}
-    assert translate("SELECT AVG(d) * 2 FROM dbo.t", columns)[0] == [
-        "SELECT CAST(CAST(CAST(AVG(d) AS DECIMAL(38, 6)) AS DECIMAL(38, 6)) * 2 AS DECIMAL(38, 6)) FROM dbo.t"]
+    # WR-1330: the average is its SUM divided exactly by its COUNT at scale 6, not DuckDB's floating-point AVG
+    (text,), _notes = translate("SELECT AVG(d) * 2 FROM dbo.t", columns)
+    assert text.startswith("SELECT CAST(CAST(LIST_TRANSFORM([STRUCT_PACK(a := LIST_TRANSFORM([SUM(d)], "
+                           "LAMBDA kf_sum : CASE WHEN TRY_CAST(CAST(kf_sum AS TEXT) AS DECIMAL(38, 2)) IS NULL ")  # read once
+    assert text.endswith(" AS DECIMAL(38, 6)) * 2 AS DECIMAL(38, 6)) FROM dbo.t")
+    assert "AVG(" not in text
 
 
 def test_isnumeric_runs():  # WR-265: mapped with SQL Server's rules (test_tsql_isnumeric.py)

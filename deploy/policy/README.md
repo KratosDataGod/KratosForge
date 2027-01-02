@@ -14,7 +14,7 @@ python -m fabric_desktop.policy_schema
 
 ## What the templates set
 
-Every policy is a **Computer** policy. It writes `HKLM\Software\Policies\KratosBI\KratosForge`, and the value name is the policy file's key:
+Every policy is a **Computer** policy. It writes `HKLM\Software\Policies\KratosBI\KratosForge`, and the value name is the policy file's key. There are no User policies, by design: the app, its schedules (including ones that run while the person is signed out) and an agent on a server all read one machine-wide key, so every account on the PC gets the same settings. Group Policy and Intune show each setting by a written name. The value name, which is the policy file's key, is at the end of its help text:
 - **On/off settings:** a DWORD, 1 or 0.
 - **Numbers:** a DWORD within the setting's limits.
 - **Choices and text:** a string.

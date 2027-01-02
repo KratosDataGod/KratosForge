@@ -50,7 +50,7 @@ enterprise ready), see [Platform support levels](platforms.md); this page doesn'
 
 Notes:
 
-- **Every area, Visual familiarity:** The Fabric-familiar skin (Preview) gives a teal accent and Fabric's page order on the rail (Home, Create, Workspaces, OneLake and Monitor first); pages keep KratosForge's own layout.
+- **Every area, Visual familiarity:** The Fabric-familiar skin gives a teal accent and Fabric's page order on the rail (Home, Create, Workspaces, OneLake and Monitor first); pages keep KratosForge's own layout.
 - **Sign-in and connections, Cloud API integration:** Signing in with the developer's own identity was recorded. No app registration or service principal is used. Live: KUDP comparison, 2026-10-29, re-run 2026-11-03 (docs/platforms.md, Live runs).
 - **Workspaces and items, Workflow compatibility:** The skin's rail has Workspaces third, after Home and Create, as in Fabric; inside it, the page is KratosForge's own.
 - **Workspaces and items, Cloud API integration:** Listing workspaces and lakehouses was recorded; other item types were not. Live: KUDP comparison, 2026-10-29, re-run 2026-11-03 (docs/platforms.md, Live runs).
@@ -81,7 +81,7 @@ Notes:
 
 Notes:
 
-- **Every area, Visual familiarity:** The Databricks-familiar skin (Preview) gives a blue accent and Databricks' page names on the rail; pages keep KratosForge's own layout.
+- **Every area, Visual familiarity:** The Databricks-familiar skin gives a blue accent and Databricks' page names on the rail; pages keep KratosForge's own layout.
 - **Sign-in and workspace discovery, Cloud API integration:** Against fakes of the CLI and APIs; no live run yet. Discovery also answers in the shared connection result (PAR-003), which says who you are, the workspace, what you may do and each problem with its fix.
 - **SQL warehouses and the SQL editor, Cloud API integration:** Against fakes of the SQL Statement API; no live run yet.
 - **SQL warehouses and the SQL editor, Local execution:** Databricks SQL is translated to DuckDB; docs/databricks-functions.md says for every built-in whether it runs, differs, is refused or fails, checked in CI.
@@ -90,7 +90,7 @@ Notes:
 - **Unity Catalog, Cloud API integration:** Catalogs, schemas, tables and views (told apart by table_type), volumes with their top-level files and a table's columns are listed read-only from the Unity Catalog and Files APIs (Preview), in Workspaces > Databricks > Catalog, a page at a time up to a cap, and a cut list says so. A workspace name is never taken for this PC's. Against fakes, no live run yet.
 - **Unity Catalog, Local execution:** No Unity Catalog on this PC: a notebook's tables are the attached lakehouse's. catalog.schema.table, USE CATALOG, USE SCHEMA and backticked names read or write the table they name there, or are refused by name (another catalog or schema); none resolves to another table. spark.catalog's calls answer about the lakehouse and temp views, or are refused by name.
 - **Jobs and Lakeflow pipelines, Workflow compatibility:** The skin names Monitor "Jobs and pipelines" and puts it where Databricks does; inside it, runs are read, not created or started.
-- **Jobs and Lakeflow pipelines, Cloud API integration:** Monitor > Databricks (Preview) reads job runs and Lakeflow updates with their tasks and errors. The engine can also validate a job spec, create a job and start a run through the Jobs API 2.2, each write behind its own confirm and sent once (DBX-003, Preview), but no screen or RPC offers that yet. It can start a Lakeflow pipeline update the same way, with a reset needing the pipeline's name typed (DBX-004, Preview, no screen or RPC yet). Pipelines aren't created here: bundles deploy them. Against fakes, no live run yet.
+- **Jobs and Lakeflow pipelines, Cloud API integration:** Monitor > Databricks (Preview) reads job runs and Lakeflow updates with their tasks and errors. Workspaces > Databricks > Jobs (DBX-003, Preview) validates a job spec on this PC, creates the job paused and starts a run through the Jobs API 2.2, each write behind its own confirm and sent once. The engine can start a Lakeflow pipeline update the same way, with a reset needing the pipeline's name typed (DBX-004, Preview, no screen or RPC yet). Pipelines aren't created here: bundles deploy them. Against fakes, no live run yet.
 - **Compute, Cloud API integration:** Clusters and SQL warehouses are listed read-only (Preview) in Workspaces > Databricks > Compute, with state, size, auto-stop, runtime and a Databricks Connect verdict per cluster. Nothing starts, stops or edits compute. Against fakes, no live run yet.
 - **Asset bundles and deployment, Cloud API integration:** Source control > Bundles (Preview) validates, plans and deploys through the Databricks CLI; bundle run and destroy aren't offered. Against a fake CLI, no live run yet.
 - **Cost and DBU, Cloud API integration:** Optimize > Cost (Preview) reads DBUs from the billing system tables after a confirm; no budgets or alerts. Against fakes, no live run yet.
@@ -109,7 +109,7 @@ Notes:
 
 Notes:
 
-- **Every area, Visual familiarity:** The Snowflake-familiar skin (Preview) gives a blue accent and Snowsight's page names on the rail; pages keep KratosForge's own layout.
+- **Every area, Visual familiarity:** The Snowflake-familiar skin gives a blue accent and Snowsight's page names on the rail; pages keep KratosForge's own layout.
 - **Sign-in, roles and warehouses, Cloud API integration:** Key-pair and programmatic access token sign-in, and a connection check of role, database, schema and warehouse through the SQL API (Preview), without resuming a warehouse. Browser sign-in and Snowflake CLI connections aren't supported yet. The check also answers in the shared connection result (PAR-003). Against fakes, no live run yet.
 - **SQL worksheets, Cloud API integration:** The Snowflake SQL warehouse engine (Preview) runs read-only statements (SELECT, WITH, SHOW, DESCRIBE, EXPLAIN) through the SQL API after a confirm, and refuses anything else before it is sent. Not in the notebook's engine picker yet. Against fakes, no live run yet.
 - **SQL worksheets, Local execution:** Validation and translation only: Snowflake SQL runs on DuckDB with a label per statement. Not a Snowflake runtime. docs/snowflake-functions.md says for every function whether it runs, differs, is refused or fails.

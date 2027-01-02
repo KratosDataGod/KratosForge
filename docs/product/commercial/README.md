@@ -1,6 +1,7 @@
 # KratosForge commercial foundation
 
-Status: Phase 1 (WR-900 to WR-903), Community Preview. Nothing is gated, priced or sold.
+Status: Phase 1 (WR-900 to WR-903) and Phase 2 screens (WR-905 to WR-907, Preview), Community Preview.
+Nothing is gated, priced or sold.
 
 This folder is the home of KratosForge's commercialization work: product families, editions, the
 commercial feature registry, entitlements, licensing, readiness and the plan for what comes next.
@@ -62,7 +63,7 @@ Editions (every price is a hypothesis, `price.status: "hypothesis"`):
 | Edition | Proposed annual price | Audience |
 |---|---:|---|
 | Community | Free | Everyone |
-| Academy Plus | $99 | Learners (no exclusive capability yet: training is free) |
+| Academy Plus | $99 | Learners: completion certificates and coaching (training stays free) |
 | Professional | $299 | Individual data professionals |
 | Team | $2,499 for 10 users | Teams and consultancies |
 | Enterprise | $15,000 to $100,000+ | Organizations |
@@ -82,17 +83,24 @@ python -m fabric_desktop.commercial check     # validate the catalog
 The matrix started from the product owner's Product Edition Manager concept (2026-12-11), with
 one change he asked for: training is part of the free edition.
 
+Two changes from the persona audit (PF-23, 2026-12-27). First, a capability at Concept is in no edition:
+it lists where it is meant to go under `planned_editions`, and Compare shows it apart as planned.
+Second, Workspace assessment (FEA) moved from Enterprise to Team and up, so Team has a built reason
+to buy. Academy Plus has nothing out of Experimental of its own yet: completion certificates are built as
+Experimental (WR-1242, Academy > Portfolio) until their signing service is set up, and coaching is a
+concept. It is a known gap until then.
+
 ## 4. The feature registry
 
 Each capability in `catalog.json` has a stable id (`family.area.capability`, for example
 `enterprise.capacity.f64_elimination`) and: name, description, family, category, platforms,
-status (implemented, partial, planned), readiness class, editions, always_available, inventory
+status (implemented, partial, planned), readiness class, editions (or planned_editions for a concept), always_available, inventory
 FEAT- ids, source paths, dependencies, owning lane, value proposition, docs, optional trial days and
 usage limits, and readiness evidence.
 
 `catalog.validate` refuses, among other things: an unknown family or edition, a duplicate id, a
 price that is not a hypothesis, a planned capability claiming Preview, an always_available
-capability missing from any edition, and a sellable readiness class without evidence.
+capability missing from any edition, a concept in an edition, and a sellable readiness class without evidence.
 
 ## 5. Entitlement architecture
 
@@ -132,6 +140,17 @@ Development overrides are not a production bypass: settings and policy can't tur
 Commercial Mode ignores them. Even in Commercial Mode, always_available capabilities (the app, sign-in,
 security, support, the person's own work and exports, opt-in telemetry) are never gated.
 
+## 6a. View as (always available)
+
+Settings > Editions has a View as switcher listing every edition and every plan (founding, trial,
+educational, nonprofit, partner). It shows what that edition or plan includes and what it doesn't. It
+works in every mode, Commercial Mode included, because people will always want to see what each licence
+type gives them (product owner, 2026-12-11).
+
+View as never grants or removes anything. It reads the catalog only (`entitlements.view_as`), returns
+`grants_access: false`, and creates no licence or decision. It is separate from Development Mode, which
+simulates real decisions for developers and is off in customer builds.
+
 ## 7. Licence states, offline use and outages
 
 | State | Meaning | Effect |
@@ -142,14 +161,24 @@ security, support, the person's own work and exports, opt-in telemetry) are neve
 | expired | Past grace | Falls back to Community. Nothing is deleted or locked |
 | revoked | Withdrawn by the issuer | Falls back to Community |
 
-Planned design for Phase 3 (needs Security read and product owner approval):
+Licence documents (WR-913, built):
 
-- Signed licence documents (Ed25519 via an established library, or a provider's signed licence
-  files). No custom cryptography. The public key ships in the app; the private signing key never does.
-- Cached entitlements with periodic validation; a validation outage means grace, never a block.
-- Offline activation by file for air-gapped enterprises.
-- A licence check never interrupts a running notebook, pipeline or job: it is read at start-up and at
-  capability entry only.
+- A licence document is signed with Ed25519 through an established library (`cryptography`). No custom
+  cryptography. The app holds public keys only; the private signing key never reaches the desktop. No
+  trusted key ships until the issuer is approved, so today every document reads `untrusted_key` and the
+  edition is Community (which, in Community Preview, blocks nothing).
+- `last_validated` comes only from the signed `validated_at`, capped at now. A local clock more than 10
+  minutes behind the signed time, or behind the latest signed time already accepted (the caller's
+  high-water mark), is refused as a clock rollback. The 30-day offline window counts from the signed
+  time, so winding the clock back can't extend a licence.
+- Offline activation by file works the same way: `python -m fabric_desktop.commercial licence verify
+  FILE` checks a document without a network. `licence sandbox [EDITION]` walks a simulated sale through
+  the billing boundary with an in-memory key.
+- A validation outage means grace, never a block. A licence check never interrupts a running notebook,
+  pipeline or job: it is read at start-up and at capability entry only.
+
+The billing boundary (WR-914, built) is described in [providers.md](providers.md): the app knows only
+"licence document", never a payment provider.
 
 ## 8. Privacy and data separation
 

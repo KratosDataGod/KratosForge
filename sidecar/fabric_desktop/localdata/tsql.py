@@ -57,9 +57,11 @@ from sqlglot.errors import SqlglotError
 from sqlglot.helper import seq_get
 from sqlglot.tokens import Token, TokenType
 
+from ..duckdb_functions import DECIMAL_EXACT
 from ..sql import KfDuckDB, duckdb_sql
-from . import (tsql_arity, tsql_ctes, tsql_dates, tsql_format, tsql_hints, tsql_math, tsql_merge, tsql_offsets, tsql_parts,
-               tsql_precision, tsql_routines, tsql_shapes, tsql_tables, tsql_types, tsql_windows)
+from . import (tsql_arity, tsql_binary, tsql_ctes, tsql_dates, tsql_format, tsql_hashbytes, tsql_hints, tsql_math,
+               tsql_merge, tsql_offsets, tsql_parts, tsql_precision, tsql_routines, tsql_shapes, tsql_tables, tsql_types,
+               tsql_windows)
 from .. import sql_dialects, tsql_clone
 
 _GO = re.compile(r"^[ \t]*GO[ \t]*(?:--[^\n]*)?\r?$", re.IGNORECASE | re.MULTILINE)
@@ -218,6 +220,12 @@ _DATENAME_WORDS = {"MONTH", "MM", "M", "WEEKDAY", "DW", "W"}
 
 
 def _datename(args: list[exp.Expression]) -> exp.Expression:
+    named = _datename_of(args)
+    named.meta[tsql_hashbytes.NVARCHAR] = True  # DATENAME is nvarchar (WR-1032: HASHBYTES of it is refused)
+    return named
+
+
+def _datename_of(args: list[exp.Expression]) -> exp.Expression:
     """``DATENAME(part, d)``: the month's and the weekday's names, and every other part as DATEPART's number written
     as text (functions/datename-transact-sql: ``DATENAME(day, ...)`` is ``'2'``, ``DATENAME(millisecond, ...)``
     ``'123'``). sqlglot read the other parts as strftime patterns, so ``DATENAME(hour, d)`` was the month's short
@@ -240,12 +248,15 @@ def _one(batch: str, tree: exp.Expression, columns: dict[str, dict[str, dict[str
          known: Container[str] | None, schema: Any) -> tuple[str, list[str]]:
     """One statement of ``batch`` as DuckDB SQL, and its notes."""
     notes: list[str] = []
+    _no_engine_functions(tree)  # WR-1330: before any rewrite writes one
     tree = tsql_routines.statement(tree)  # WR-224: procedures, functions, sp_rename, sp_help ...
     _top_in_a_change(tree)  # WR-748: before any rewrite reads the TOP as a table
     _refuse(tree)
     tsql_merge.check(tree, columns)  # WR-244: MERGE's clauses as a warehouse takes them
+    tsql_hashbytes.rewrite(tree)  # WR-1032: before N'' text and the casts are rewritten, which hide UTF-16
     notes += _collations(tree)
     _replicate_inputs(tree)  # WR-235: before N'' text and CONVERT's (MAX) are rewritten
+    _national_lengths(tree)  # WR-724: before N'' text becomes plain text and an NVARCHAR cast a sized one
     _national_text(tree)
     _text_calls(tree)
     notes += tsql_ctes.check(tree)  # WR-230: no recursive CTE, no change through a CTE
@@ -275,6 +286,7 @@ def _one(batch: str, tree: exp.Expression, columns: dict[str, dict[str, dict[str
     _regexps(tree)
     tsql_windows.check(tree)  # WR-281: before TOP's rewrite and the types, which read the counts and windows
     notes += _types(tree, schema)
+    tree = tree.meta.pop(_REPLACED_BY, tree)  # WR-1112: a statement that is a UNION became a SELECT
     tsql_math.rewrite(tree)  # WR-747: after the types, which refuse a date and make text a float
     _percentiles(tree)
     notes += _likes(tree)
@@ -333,7 +345,7 @@ class KfTSQL(TSQL):
         FUNCTION_PARSERS = {**TSQL.Parser.FUNCTION_PARSERS, "PARSE": tsql_format.parser(False),
                             "TRY_PARSE": tsql_format.parser(True)}
         FUNCTIONS = {**TSQL.Parser.FUNCTIONS, "FORMAT": tsql_format.build, "DATENAME": _datename,
-                     "SYSDATETIME": _sysdatetime,
+                     "SYSDATETIME": _sysdatetime, "HASHBYTES": tsql_hashbytes.build,
                      "SQUARE": lambda args: exp.Pow(this=exp.Cast(this=seq_get(args, 0), to=exp.DataType.build("DOUBLE")),
                                                     expression=exp.Literal.number(2)),
                      "JSON_VALUE": lambda args: exp.JSONExtractScalar(this=seq_get(args, 0), expression=seq_get(args, 1),
@@ -380,8 +392,8 @@ def _delete_from_a_join(tree: exp.Expression) -> None:
         tree.set("this", tables[0].pop())
         tree.set("tables", None)
         return
-    if any(isinstance(t, exp.Table) and t.name.upper() != "TOP"
-                                            for t in tree.args.get("tables") or []):
+    if any(isinstance(t, exp.Table) and (t.name.upper() != "TOP" or t.this.args.get("quoted"))
+           for t in tree.args.get("tables") or []):  # WR-1034: [top] is an alias, not TOP (n)
         raise ValueError(_NOT_YET + _DELETE_FROM)
 
 
@@ -1109,13 +1121,17 @@ def _table_columns(tree: exp.Expression) -> None:
         too_long = exp.GT(this=exp.func(_SIZED_COLUMNS[kind.this], value), expression=exp.Literal.number(size))
         message = exp.Literal.string(f"String or binary data would be truncated in table '{table}', column "
                                      f"'{column.name}'.")
-        check = exp.Case(ifs=[exp.If(this=too_long, true=exp.func("ERROR", message))], default=exp.true())
+        # A CHAR(n) column's check ends in 'char' IS NOT NULL (true, as the plain check's TRUE), so the engine can
+        # tell it from a VARCHAR(n) one and read it padded to n (WR-723).
+        passed: exp.Expr = exp.Not(this=exp.Is(this=exp.Literal.string("char"), expression=exp.Null())) \
+            if kind.this == exp.DataType.Type.CHAR else exp.true()
+        check = exp.Case(ifs=[exp.If(this=too_long, true=exp.func("ERROR", message))], default=passed)
         column.append("constraints", exp.ColumnConstraint(kind=exp.CheckColumnConstraint(this=check)))
         if kind.this in (exp.DataType.Type.VARBINARY, exp.DataType.Type.BINARY):
             kind.set("expressions", [])  # DuckDB's BLOB takes no length: VARBINARY(4) stopped CREATE TABLE
 
 
-_SIZED_TEXT = re.compile(r"VARCHAR\(\d+\)")
+_SIZED_TEXT = re.compile(r"(?:VAR)?CHAR\(\d+\)")
 _ROUNDED_TIMES = re.compile(r"(DATETIME2|TIME)\([1245]\)")
 
 
@@ -1209,7 +1225,7 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
              exp.Ceil, exp.Floor, exp.Degrees, exp.Radians,
              tsql_format.TsqlFormat, exp.Concat, exp.ConcatWs, exp.Mod, exp.Round, exp.Coalesce, exp.WithinGroup,
              exp.Case, exp.If, exp.TsOrDsToDate, exp.TimeStrToTime, exp.Min, exp.Max, exp.Sum, exp.Lag, exp.Lead,
-             exp.GroupConcat, *_ARGUMENT_KINDS, *_WHOLE_ARGUMENTS, exp.Sign)
+             exp.GroupConcat, *_ARGUMENT_KINDS, *_WHOLE_ARGUMENTS, exp.Sign, exp.Exp)
     here = _typed_calls(_in_order(tree, kinds))
     compared = _in_order(tree, _COMPARISONS)
     sized_ints = _sized_ints(tree)
@@ -1227,7 +1243,8 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
         typed = annotate_types(typed, schema=schema, dialect="duckdb")
     except SqlglotError:
         for cast_node in sized:
-            _sized_text(cast_node, None)
+            if not _binary_cast(cast_node, None):
+                _sized_text(cast_node, None)
         return [("Couldn't tell the column types, so divisions, averages, casts to integers, text comparisons and "
                 "floats joined into text are done as DuckDB does them (T-SQL divides and averages integers as "
                 "integers, cuts a decimal cast to an integer toward zero, ignores trailing spaces when it compares "
@@ -1236,7 +1253,10 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
     # WR-804: the comparisons' padding is written last, so a LIKE's copies of its value copy it with + on text
     # already joined (DuckDB has no + for text)
     compared_types = _in_order(typed, _COMPARISONS)
-    notes = _grouped_text(typed, tree, schema)
+    trimmed = _trimmed_groups(tree, typed)  # WR-803: before the padding, which reads the comparisons as written
+    set_plan = _trimmed_set_plan(tree, typed)  # WR-1112: rewritten last, after _set_operation_types
+    trimmed |= {id(info) for _, info, _ in set_plan}
+    notes = _grouped_text(typed, tree, schema, trimmed)
     typed_ints = _sized_ints(typed)
     if len(typed_ints) == len(sized_ints):
         # Before the rest: each keeps its node in the tree, so a rewrite around it that copies it copies this too.
@@ -1254,9 +1274,11 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
     there = _typed_calls(_in_order(typed, kinds))
     if len(there) != len(here):
         for cast_node in sized:
-            _sized_text(cast_node, None)
+            if not _binary_cast(cast_node, None):
+                _sized_text(cast_node, None)
         for again in later:
             again()
+        _trim_set_operations(set_plan)  # its own typed nodes, not ``there``
         return notes + [("Couldn't match the query's columns to their types, so divisions, averages, casts to "
                 "integers and floats joined into text are done as DuckDB does them (T-SQL divides and averages "
                 "integers as integers, cuts a decimal cast to an integer toward zero, and writes a float in CONCAT "
@@ -1272,26 +1294,27 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
     for node, info in reversed(pairs):  # WR-275, inner first, before a rewrite around a value copies it
         if _text_or_number_date(node, info):
             done.add(id(node))
-    # Decimal arithmetic first, and inner before outer: a rewrite copies its operands, which by then carry theirs.
+    for node, info in reversed(pairs):  # WR-1039: a number's cut to an integer, before arithmetic around it copies it
+        if isinstance(node, (exp.Cast, exp.TryCast)) and id(node) not in done:
+            _cut_decimal(node, info)
+    _finite_floats([(node, info) for node, info in pairs if id(node) not in done])
+    # One pass, inner before outer, so a rewrite that copies its operands copies them after their own rewrites: decimal
+    # arithmetic used to go first, and copied a ROUND, a % or a CAST to INT inside it before its check or cut was
+    # written (Fuzz round 8).
     for node, info in reversed(pairs):
+        if id(node) in done:
+            continue
         if isinstance(node, tuple(_DECIMAL_OPS)) and (sides := _decimal_operands(info)) is not None:
             if _decimal_math(node, *sides) and _FLOAT_NOTE not in notes:
                 notes.append(_FLOAT_NOTE)
-            done.add(id(node))
-        elif isinstance(node, exp.Avg) and (number := _tsql_number(info.this)) is not None and number[2]:
+            continue
+        if isinstance(node, exp.Avg) and (number := _tsql_number(info.this)) is not None and number[2]:
             # T-SQL's AVG of decimal(p, s) is decimal(38, max(s, 6)); DuckDB's is a double.
-            whole = node.parent if isinstance(node.parent, exp.Window) and node.parent.this is node else node
-            _cast_in_place(whole, 38, max(number[1], 6))
-            if _FLOAT_NOTE not in notes:
-                notes.append(_FLOAT_NOTE)
-            done.add(id(node))
-        elif (isinstance(node, exp.Coalesce) and not node.args.get("is_null")
-              or isinstance(node, exp.Case | exp.If) and not isinstance(node.parent, exp.Case)):
-            # Before the arithmetic around it copies it: COALESCE(s, i) + 1 took the text and int as they were.
-            _values_by_precedence(_branch_values(node), _branch_values(info))
-            done.add(id(node))
-    for node, info in reversed(pairs):
-        if id(node) in done:
+            _decimal_average(node, number[1])  # WR-1330: exactly, not as DuckDB's double
+            continue
+        if isinstance(node, exp.Sum) and (number := _tsql_number(info.this)) is not None and number[2] \
+                and number[0] > _SUM_ROOM:
+            _decimal_sum(node, number[1])
             continue
         _whole_arguments(node, info)
         _no_bit_arithmetic(node, info)
@@ -1307,12 +1330,8 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
                 node.meta[_ORDER_TYPE] = ordered[0].this.type  # for _percentiles
         elif isinstance(node, exp.Div):
             a, b = info.this.type, info.expression.type
-            if _is(a, _INTEGERS) and _is(b, _INTEGERS):
-                _by_zero(node, "//")
-                assert a is not None and b is not None
-                wider = [k for k in (a, b) if k.this in _INT_RANK]
-                if wider:  # an integer for the rewrite around it, as T-SQL gives (WR-711)
-                    info.type = max(wider, key=lambda k: _INT_RANK.index(k.this)).copy()
+            if _integer_division(node, info):
+                pass
             elif _is(a, _NUMBERS) and _is(b, _NUMBERS):
                 _by_zero(node, "/")  # a float, or a number with one: an error too, not inf or NULL
             elif _unknown(a) or _unknown(b):
@@ -1338,7 +1357,7 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
                 # WR-748: language-elements/modulo-transact-sql takes integers, money and numeric only
                 raise ValueError(_NOT_YET + _MODULO_FLOAT)
             _float_columns_stop(node, info)
-            if _is(info.this.type, _NUMBERS) and _is(info.expression.type, _NUMBERS):
+            if _numeric(info.this) and _numeric(info.expression):
                 _by_zero(node, "%")
         elif isinstance(node, exp.Round):
             _round_keeps_type(node, info)
@@ -1385,7 +1404,8 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
         elif isinstance(node, exp.DateFromParts):
             _date_from_parts(node)
         elif isinstance(node, exp.Add):
-            a, b = info.this.type, info.expression.type
+            # WR-1163: through brackets, so ('5' + LEFT(a, 1)) + 1 sees the text the inner + was typed as
+            a, b = info.this.unnest().type, info.expression.unnest().type
             if _texty(info.this) and (_texty(info.expression) or _null(info.expression)) or _null(info.this) \
                     and _texty(info.expression):
                 # string-concatenation-transact-sql: with CONCAT_NULL_YIELDS_NULL ON, a warehouse's setting, text +
@@ -1394,16 +1414,24 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
                     if _null(node.args[side]):
                         node.set(side, exp.cast(exp.null(), "VARCHAR"))
                 node.replace(exp.DPipe(this=node.this, expression=node.expression, safe=False))
+                if not _is(info.type, _TEXT):  # WR-1163: so a + around it joins text too ('[' + LEFT(a, 1) + ']')
+                    info.type = exp.DataType.build("VARCHAR")
             elif _is(a, _TEXT) and _is(b, _NUMBERS):
                 # A number outranks text in T-SQL: '1' + 1 is 2 (and 'x' + 1 is an error).
                 assert b is not None
                 _text_as_number(node, "this", b)
+                if _unknown(info.type):  # WR-1163: a number for a + around it, as T-SQL gives
+                    info.type = b.copy()
             elif _is(b, _TEXT) and _is(a, _NUMBERS):
                 assert a is not None
                 _text_as_number(node, "expression", a)
+                if _unknown(info.type):
+                    info.type = a.copy()
             elif (_is(a, _TEXT) or _is(b, _TEXT)) and (_unknown(a) or _unknown(b)):
                 notes.append(f"Couldn't tell the types in {node.sql(dialect='tsql')}: T-SQL adds a number to text "
                              "as numbers and joins two strings, and here it is done as DuckDB does it.")
+        elif isinstance(node, (exp.Cast, exp.TryCast)) and _binary_cast(node, info.this.type):
+            pass  # WR-1111: to or from binary(n) and varbinary(n)
         elif isinstance(node, (exp.Cast, exp.TryCast)):  # the rest are _argument_types' (WR-280)
             to = node.args.get("to")
             if isinstance(to, exp.DataType) and to.this in _INTEGERS - {exp.DataType.Type.BIT} \
@@ -1416,11 +1444,14 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
             if (unchecked := node.meta.pop("tsql_unchecked_style", None)) is not None:
                 notes.append(_unchecked_style(unchecked))
             _empty_text(node, info.this.type)
+            _no_exponent_decimal(node, info.this.type)
             _truncated(node, info.this.type)
             _sized_text(node, source)  # a no-op for the integer casts _truncated may replace
+            _finite_text(node, info.this.type)
     _set_operation_types(tree, typed)
     for again in later:
         again()
+    _trim_set_operations(set_plan)  # last: it moves the sides into a new query
     return _padded(compared, compared_types) + notes
 
 
@@ -1601,6 +1632,10 @@ def _named_call(node: exp.Anonymous, info: exp.Expression, name: str) -> None:
             raise ValueError(_NOT_YET + "BIT_COUNT takes an integer or binary value (functions/bit-count-transact-sql: "
                              f"tinyint, smallint, int, bigint, binary or varbinary), and this is a "
                              f"{kind.sql('tsql').lower()}. Nothing ran. CAST the value to an integer type.")
+    elif name == "DATALENGTH" and len(args) == 1 and tsql_binary.is_binary(typed[0].type):
+        # WR-1111: a binary value's bytes, as cut to its binary(n) or varbinary(n); an int, as T-SQL gives it
+        node.replace(exp.Cast(this=exp.Anonymous(this="OCTET_LENGTH", expressions=[args[0]]),  # args[0] itself: its cast
+                             to=exp.DataType.build("INT")))  # is rewritten after this
     elif name == "DATALENGTH" and len(args) == 1:
         size = _datalength_of(args[0], typed[0].type)
         if size is not None:
@@ -1763,6 +1798,102 @@ def _by_zero(node: exp.Expression, op: str) -> None:
         return
     # NULL / 0 is NULL in T-SQL: the error is only for a value divided by zero.
     _fill_in(node, f"CASE WHEN (__b) = 0 AND (__a) IS NOT NULL THEN error('{_BY_ZERO}') ELSE (__a) {op} (__b) END")
+
+
+def _integer_division(node: exp.Expression, info: exp.Expression) -> bool:
+    """WR-1035: ``a / b`` of two integers divided as integers, cut toward zero, as T-SQL divides them, and whether it
+    was. A side written as text ('2') meets the integer as an integer, since text ranks below every number
+    (data-types/data-type-precedence-transact-sql): ``7 / '2'`` is 3, where DuckDB gave 3.5, and ``7 / '2.5'`` is
+    T-SQL's conversion error. The pass it's in goes inner before outer, so the decimal arithmetic around it copies it
+    once it's written (``w * (7 / 2)`` of a decimal(28,10) multiplied by 3.5 when decimals went first)."""
+    a, b = info.this.type, info.expression.type
+    for side, other in (("this", b), ("expression", a)):
+        written = info.args[side]
+        if _is(other, _INTEGERS - _BITS) and isinstance(written, exp.Literal) and written.is_string:
+            assert other is not None
+            _text_converted(node.args[side], other)
+            written.type = other.copy()
+            a, b = info.this.type, info.expression.type
+    if not (_is(a, _INTEGERS) and _is(b, _INTEGERS)):
+        return False
+    _by_zero(node, "//")
+    assert a is not None and b is not None
+    wider = [k for k in (a, b) if k.this in _INT_RANK]
+    if wider:  # an integer for the rewrite around it, as T-SQL gives (WR-711)
+        info.type = max(wider, key=lambda k: _INT_RANK.index(k.this)).copy()
+    return True
+
+
+_FLOAT_OPS = (exp.Add, exp.Sub, exp.Mul, exp.Div, exp.Pow, exp.Exp, exp.Sum)
+_FLOAT_TYPES = {exp.DataType.Type.DOUBLE, exp.DataType.Type.FLOAT}
+_INVALID_FLOAT = "An invalid floating point operation occurred."
+
+
+def _float_result(node: exp.Expression, info: exp.Expression) -> bool:
+    """Whether ``node`` is float arithmetic, POWER, EXP or SUM whose result is a float in T-SQL. POWER of an integer
+    or decimal keeps its argument's type, a windowed SUM is left as it is, and an operand of % is left to %'s own
+    refusal of floats (WR-748)."""
+    up = info.parent
+    while isinstance(up, exp.Paren):
+        up = up.parent
+    def floaty(typed: exp.Expression) -> bool:
+        return _is(typed.type, _FLOAT_TYPES) and _tsql_number(typed) is None
+
+    return (isinstance(node, _FLOAT_OPS) and floaty(info)
+            and (not isinstance(info, exp.Binary) or floaty(info.this) or floaty(info.expression))
+            and not (isinstance(node, exp.Sum) and isinstance(node.parent, exp.Window))
+            and not (isinstance(node, exp.Pow) and not _is(info.this.type, _FLOAT_TYPES))
+            and not isinstance(up, exp.Mod))
+
+
+def _finite_floats(pairs: list[tuple[exp.Expression, exp.Expression]]) -> None:
+    """WR-1038: a float result past float's range stops, as in T-SQL, which has no infinity or NaN: arithmetic, POWER
+    and SUM with error 8115 ("Arithmetic overflow error converting expression to data type float."), and EXP with
+    3623. DuckDB gave inf or nan. Only the outermost of a chain of float arithmetic is checked, since inf and nan
+    carry through the rest; the value is read once, from a one-element list, and the node stays in the tree for the
+    rewrites after this one (a zero divisor's error, say)."""
+    floats = [(node, info) for node, info in pairs if _float_result(node, info)]
+    inner = {id(info) for _, info in floats}
+    for node, info in floats:
+        up = info.parent
+        while isinstance(up, exp.Paren):
+            up = up.parent
+        if id(up) in inner and not isinstance(node, exp.Exp):
+            continue
+        kind = "real" if _is(info.type, {exp.DataType.Type.FLOAT}) else "float"
+        message = _INVALID_FLOAT if isinstance(node, exp.Exp) else _OVERFLOW.format(kind=kind)
+        _finite(node, exp.func("ERROR", exp.Literal.string(message)))
+
+
+def _finite(node: exp.Expression, otherwise: exp.Expr) -> None:
+    """``node`` (a float) as it is, or ``otherwise`` when it is infinite or NaN. ``node`` is read once, from a
+    one-element list, and stays in the tree."""
+    v = exp.to_identifier("kf_float")
+    bad = exp.or_(exp.func("ISINF", v.copy()), exp.func("ISNAN", v.copy()))
+    # ERROR() and NULL take the value's type, so a value that is a decimal after all stays one (Fuzz round 8)
+    check = exp.Case(ifs=[exp.If(this=bad, true=otherwise)], default=v.copy())
+    bound = exp.Bracket(this=exp.func("LIST_TRANSFORM", exp.Array(expressions=[]), exp.Lambda(this=check,
+                                                                                               expressions=[v])),
+                        expressions=[exp.Literal.number(1)], offset=1)
+    listed = bound.find(exp.Array)  # exp.func copies its arguments, so the list is found in the result
+    assert listed is not None
+    node.replace(bound)
+    listed.append("expressions", node)
+
+
+def _finite_text(node: exp.Expression, source: exp.DataType | None) -> None:
+    """WR-1038: text to FLOAT or REAL that names infinity or NaN ('inf', 'NaN'), or overflows ('1e400'), isn't a
+    float in T-SQL, which has neither: CAST and CONVERT stop with error 8114, and TRY_CAST and TRY_CONVERT give
+    NULL. DuckDB gave inf or nan."""
+    to = node.args.get("to")
+    if not isinstance(to, exp.DataType) or to.this not in _FLOAT_TYPES or not _is(source, _TEXT):
+        return
+    if isinstance(node.this, exp.Literal) and node.this.is_string and re.fullmatch(
+            r" *[+-]?[0-9]{0,30}(?:\.[0-9]*)? *", node.this.name):
+        return  # plain text, which can't be past float's range or name infinity or NaN
+    name = "real" if to.this == exp.DataType.Type.FLOAT else "float"
+    _finite(node, exp.Null() if isinstance(node, exp.TryCast) else exp.func(
+        "ERROR", exp.Literal.string(f"Error converting data type varchar to {name}.")))
 
 
 _OVERFLOW = "Arithmetic overflow error converting expression to data type {kind}."
@@ -2054,6 +2185,11 @@ def _round_keeps_type(node: exp.Round, info: exp.Expression) -> None:
     else:
         return
     message = _OVERFLOW.format(kind=name)
+    if not _small(node.this.this):
+        # WR-1331: a nested value is rounded once, not three times a level (ROUND over a CASE, or a ROUND in a ROUND)
+        _checked(node, f"CASE WHEN kf_value IS NOT NULL AND TRY_CAST(kf_value AS {to}) IS NULL "
+                       f"THEN CAST(error('{message}') AS {to}) ELSE CAST(kf_value AS {to}) END")
+        return
     _fill_in_one(node, f"CASE WHEN (__x) IS NOT NULL AND TRY_CAST((__x) AS {to}) IS NULL "
                        f"THEN CAST(error('{message}') AS {to}) ELSE CAST((__x) AS {to}) END")
 
@@ -2118,6 +2254,8 @@ def _isnull_first_type(node: exp.Coalesce, info: exp.Expression) -> None:
     kind = first.args["to"] if isinstance(first, (exp.Cast, exp.TryCast)) else info.this.type
     if len(node.expressions) != 1 or not isinstance(kind, exp.DataType) or _unknown(kind):
         return
+    if _is(kind, _TEXT) and _unknown(info.type):  # WR-1163: so '[' + ISNULL(RIGHT(a, 1), 'n') joins text
+        info.type = kind.copy()
     other, other_type = node.expressions[0], info.expressions[0].type
     if kind.this in _SIZED and kind.expressions:
         _cut_to_text(node, "expressions", other, other_type, kind)
@@ -2223,16 +2361,16 @@ def _cut_to_text(node: exp.Expression, key: str, other: exp.Expression, other_ty
         node.set(key, [sized] if key == "expressions" else sized)
         _sized_text(sized, other_type)
     else:
-        cut = exp.func("LEFT", exp.cast(other, "VARCHAR"), exp.Literal.number(int(size.name)))
+        cut = byte_cut(exp.cast(other, "VARCHAR"), int(size.name), kind.this in _PADDED)
         node.set(key, [cut] if key == "expressions" else cut)
 
 
 # T-SQL converts an integer to a decimal of this precision when it meets one in arithmetic.
 _INTEGER_DIGITS = {exp.DataType.Type.TINYINT: 3, exp.DataType.Type.UTINYINT: 3, exp.DataType.Type.SMALLINT: 5,
                    exp.DataType.Type.INT: 10, exp.DataType.Type.BIGINT: 19}
-_FLOAT_NOTE = ("A decimal AVG, or decimal arithmetic on a value too wide to work out exactly on the local engine, is "
-               "done in floating point and then given T-SQL's precision and scale. About the first 15 significant "
-               "digits match the warehouse; later digits can differ.")
+_FLOAT_NOTE = ("A decimal division with RAND or NEWID in it is done in floating point and then given T-SQL's precision "
+               "and scale (WR-1330 works out every other decimal division, product, sum and AVG exactly). About the "
+               "first 15 significant digits match the warehouse; later digits can differ.")
 _DECIMAL_OPS: dict[type[exp.Expression], str] = {exp.Add: "+", exp.Sub: "-", exp.Mul: "*", exp.Div: "/"}
 _HUGEINT_ROOM = 38  # a HUGEINT holds every whole number of up to 38 digits
 
@@ -2276,12 +2414,49 @@ def tsql_decimal(op: str, p1: int, s1: int, p2: int, s2: int) -> tuple[int, int]
     return precision, scale
 
 
+def _as_typed(value: exp.Expression) -> tuple[int, int, bool] | None:
+    """``value``'s number as a function or CASE gives it on: a whole number written in the query meets a decimal as
+    decimal(its digits, 0), but ABS(2) or CEILING(2) is an int, decimal(10, 0)."""
+    number = _tsql_number(value)
+    bare = value
+    while isinstance(bare, (exp.Paren, exp.Neg)):
+        bare = bare.this
+    if number is None or number[2] or not isinstance(bare, exp.Literal):
+        return number
+    return 10, 0, False
+
+
 def _tsql_number(node: exp.Expression) -> tuple[int, int, bool] | None:
     """``(precision, scale, is_decimal)`` of a number as T-SQL types it, from the typed copy of the tree; None when
     it isn't a decimal or an integer. sqlglot types ``1.5`` as a float, ``a / b`` of decimals as DuckDB does, and
     ``SUM`` or ``AVG`` of a decimal as its argument, so those are worked out here by T-SQL's rules."""
     if isinstance(node, (exp.Paren, exp.Neg)):
         return _tsql_number(node.this)
+    if isinstance(node, exp.Abs):  # WR-1036: ABS gives its argument's type
+        return _as_typed(node.this)
+    if isinstance(node, exp.Mod):
+        # WR-1036: language-elements/modulo-transact-sql gives % the type of its operands; for decimals that is
+        # decimal(min(p1 - s1, p2 - s2) + max(s1, s2), max(s1, s2))
+        a, b = _tsql_number(node.this), _tsql_number(node.expression)
+        if a is not None and b is not None and (a[2] or b[2]):
+            scale = max(a[1], b[1])
+            return min(min(a[0] - a[1], b[0] - b[1]) + scale, 38), scale, True
+    if isinstance(node, exp.Coalesce) and not node.args.get("is_null") or isinstance(node, exp.Case | exp.If):
+        # WR-1036: COALESCE, CASE and IIF have the type of highest precedence among their values; decimals and
+        # integers meet as decimal(max(s) + max(p - s), max(s))
+        numbers = [_tsql_number(v) for v in _branch_values(node)]
+        if numbers and all(n is not None for n in numbers) and any(n[2] for n in numbers if n is not None):
+            known = [n for n in numbers if n is not None]
+            scale = max(n[1] for n in known)
+            return min(scale + max(n[0] - n[1] for n in known), 38), scale, True
+    if isinstance(node, (exp.Ceil, exp.Floor, exp.Round)) and not node.args.get("decimals" if isinstance(
+            node, (exp.Ceil, exp.Floor)) else "truncate"):
+        # WR-1039: CEILING, FLOOR and ROUND give their argument's type (functions/ceiling-transact-sql,
+        # floor-transact-sql, round-transact-sql); CEILING and FLOOR of a decimal have no places left
+        inner = _as_typed(node.this)
+        if inner is not None and not isinstance(node, exp.Round):
+            return inner[0], 0, inner[2]
+        return inner
     if isinstance(node, exp.Literal) and node.is_number:
         text = node.name.lstrip("-+")
         if "e" in text.lower():
@@ -2319,6 +2494,76 @@ def _decimal_operands(info: exp.Expression) -> tuple[tuple[int, int], tuple[int,
     return a[:2], b[:2]
 
 
+_CUT_NOT_ASCII = ("This T-SQL can't be run on the local engine: cutting text with characters past ASCII to {n} bytes isn't mapped yet. A warehouse's "
+                  "varchar(n) and char(n) hold n bytes of UTF-8, and T-SQL's reference doesn't say how a character "
+                  "that would be split is cut. The statement stopped at that value. Make the length long enough for "
+                  "the text, or cut it with LEFT first.")
+
+
+_NOT_ASCII = "[^\\x00-\\x7F]"
+_SUPPLEMENTARY = "[\\x{10000}-\\x{10FFFF}]"
+
+
+def byte_cut(text: exp.Expression, n: int, pad: bool) -> exp.Expression:
+    """WR-724: ``text`` cut to n bytes, as a warehouse's UTF-8 varchar(n) holds n bytes (data-types/char-and-varchar:
+    "n defines the string length in bytes"), and padded with spaces to n bytes when ``pad``. Text that is all ASCII
+    is cut by characters, which are bytes there; text past ASCII that doesn't fit stops by name, because how a
+    split character is cut isn't documented. Written text is checked here, before anything runs, and cut with
+    LEFT alone, which DuckDB folds to a constant where one is needed (STRING_AGG's separator). A written NULL
+    stays as it is."""
+    if _written_null(text):
+        return text.copy()
+    if (written := _written_text(text)) is not None:
+        if len(written.encode("utf-8")) > n and not written.isascii():
+            raise ValueError(_CUT_NOT_ASCII.format(n=n).replace("The statement stopped at that value.", "Nothing ran."))
+        cut: exp.Expression = exp.Left(this=text.copy(), expression=exp.Literal.number(n))
+        return padded(cut, n) if pad else cut
+
+    def build(t: exp.Expression) -> exp.Expression:
+        too_long = exp.and_(exp.GT(this=exp.func("STRLEN", t.copy()), expression=exp.Literal.number(n)),
+                            exp.func("REGEXP_MATCHES", t.copy(), exp.Literal.string(_NOT_ASCII)))
+        stop = exp.func("ERROR", exp.Literal.string(_CUT_NOT_ASCII.format(n=n)))
+        cut: exp.Expression = exp.Case(ifs=[exp.If(this=too_long, true=stop)],
+                                       default=exp.func("LEFT", t.copy(), exp.Literal.number(n)))
+        return padded(cut, n) if pad else cut
+    return _once([text], build)
+
+
+def _written_text(text: exp.Expr) -> str | None:
+    """The string of a text literal, or of a CAST of one to VARCHAR; None for anything else."""
+    text = _uncast_text(text)
+    return text.name if isinstance(text, exp.Literal) and text.is_string else None
+
+
+def _written_null(text: exp.Expr) -> bool:
+    """Whether ``text`` is NULL written out, or a CAST of it to VARCHAR."""
+    return isinstance(_uncast_text(text).unnest(), exp.Null)
+
+
+def _uncast_text(text: exp.Expr) -> exp.Expr:
+    """``text`` without the CASTs to an unsized VARCHAR around it."""
+    while isinstance(text, exp.Cast) and not isinstance(text, exp.TryCast) and text.to.this in {
+            exp.DataType.Type.VARCHAR, exp.DataType.Type.TEXT} and not text.to.expressions:
+        text = text.this
+    return text
+
+
+def padded(text: exp.Expression, n: int) -> exp.Expression:
+    """WR-723: ``text`` padded with spaces to n bytes, as a char(n) value is (statements/set-ansi-padding-transact-sql:
+    "Pad original value (with trailing blanks for char columns) ... to the length of the column"), after dropping
+    trailing spaces past it. NULL stays NULL."""
+    if _written_null(text):
+        return text.copy()
+
+    def build(t: exp.Expression) -> exp.Expression:
+        bare = exp.func("RTRIM", t.copy(), exp.Literal.string(" "))
+        spaces = exp.func("REPEAT", exp.Literal.string(" "), exp.func(
+            "GREATEST", exp.Sub(this=exp.Literal.number(n), expression=exp.func("STRLEN", bare.copy())),
+            exp.Literal.number(0)))
+        return exp.DPipe(this=bare, expression=spaces, safe=True)
+    return _once([text], build)
+
+
 def _volatile(node: exp.Expression) -> bool:
     """Whether reading ``node`` twice could give two answers (RAND, NEWID)."""
     return any(isinstance(n, (exp.Rand, exp.Uuid)) or (isinstance(n, exp.Anonymous) and n.name.upper() in
@@ -2337,9 +2582,9 @@ def _decimal_math(node: exp.Expression, left: tuple[int, int], right: tuple[int,
     kind = f"DECIMAL({precision}, {scale})"
     if kept > _HUGEINT_ROOM:
         # The sides' scales add up past 38: DuckDB can't type the product at all (decimal(38,20) * decimal(38,20)),
-        # where T-SQL cuts the scale to 6. Only floating point is left.
-        _fill_in(node, f"CAST(CAST((__a) AS DOUBLE) {op} CAST((__b) AS DOUBLE) AS {kind})")
-        return True
+        # where T-SQL cuts the scale to 6. It is worked out exactly in text (WR-1330).
+        _fill_in(node, _exact_as(op, scale, kind))
+        return False
     if kept <= scale or _volatile(node):
         if op == "*" and precision > 18:
             # DuckDB multiplies two decimals of up to 18 digits in 18 (WR-247): 4294967296 * 4294967296 overflowed
@@ -2351,9 +2596,94 @@ def _decimal_math(node: exp.Expression, left: tuple[int, int], right: tuple[int,
     # in floating point too, a digit short of DuckDB's room, so rounding in it can't let an overflow through.
     size = f"ABS(CAST((__a) AS DOUBLE)) {'*' if op == '*' else '+'} ABS(CAST((__b) AS DOUBLE))"
     text = (f"CASE WHEN {size} < 1e{_HUGEINT_ROOM - 1 - kept} THEN CAST((__a) {op} (__b) AS {kind}) "
-            f"ELSE CAST(CAST((__a) AS DOUBLE) {op} CAST((__b) AS DOUBLE) AS {kind}) END")
-    _fill_in(node, text)
-    return True
+            f"ELSE {_exact_as(op, scale, kind)} END")
+    _fill_in_once(node, text)  # WR-1330: each side read once, so nested wide arithmetic grows linearly
+    return False
+
+
+def _decimal_average(node: exp.Avg, scale: int) -> None:
+    """WR-1330: AVG of a decimal(p, s) as T-SQL gives it, decimal(38, max(s, 6)), worked out exactly: its SUM (exact
+    in DuckDB) divided by its COUNT as ``_division`` divides decimals, cut toward zero. DuckDB's AVG is a double, so
+    digits past about the 16th were wrong. A windowed AVG divides the SUM and COUNT over the same window."""
+    whole = node.parent if isinstance(node.parent, exp.Window) and node.parent.this is node else node
+    value = node.this  # x, or DISTINCT x, which SUM and COUNT take as it is
+    total: exp.Expr = exp.Sum(this=value.copy())
+    count: exp.Expression = exp.Count(this=value.copy())
+    if whole is not node:
+        total, count = whole.copy(), whole.copy()
+        total.set("this", exp.Sum(this=value.copy()))
+        count.set("this", exp.Count(this=value.copy()))
+    total = _sum_fits(total, scale)
+    quotient = exp.Div(this=total, expression=count)
+    whole.replace(quotient)
+    _division(quotient, (38, scale), (19, 0), 38, max(scale, 6))
+
+
+# A decimal column of up to 28 digits needs ten billion rows before its SUM passes 38, so only wider ones are checked.
+_SUM_ROOM = 28
+
+
+def _decimal_sum(node: exp.Sum, scale: int) -> None:
+    """WR-1330: SUM of a wide decimal(p, s) stops with 8115 when it doesn't fit decimal(38, s), as T-SQL's does, on every
+    DuckDB (a windowed SUM too)."""
+    whole = node.parent if isinstance(node.parent, exp.Window) and node.parent.this is node else node
+    placeholder = exp.column("__kf_sum_here")
+    whole.replace(placeholder)
+    placeholder.replace(_sum_fits(whole, scale))
+
+
+def _sum_fits(total: exp.Expr, scale: int) -> exp.Expr:
+    """``total``, a decimal SUM, checked: T-SQL sums in decimal(38, s) and stops with 8115 when the SUM doesn't fit.
+    DuckDB 2 stops too (in its own words, which tsql_errors turns into 8115); DuckDB 1.x carries the extra digit, so
+    the SUM's text is checked. The SUM is read once."""
+    sql = (f"LIST_TRANSFORM([__kf_total], kf_sum -> CASE WHEN TRY_CAST(CAST(kf_sum AS VARCHAR) AS DECIMAL(38, {scale})) "
+           f"IS NULL AND kf_sum IS NOT NULL THEN ERROR('{_OVERFLOW.format(kind='numeric')}') ELSE kf_sum END)[1]")
+    checked = sqlglot.parse_one(sql, read="duckdb")
+    next(c for c in checked.find_all(exp.Column) if c.name == "__kf_total").replace(total)
+    return checked
+
+
+def _no_engine_functions(tree: exp.Expression) -> None:
+    """WR-1330: a call the query writes itself to one of the local engine's own functions (``__kf_...``, such as
+    ``__kf_decimal_exact``) is refused by name: they're there for the translation, not for queries to depend on."""
+    for call in tree.find_all(exp.Anonymous):
+        if call.name.lower().startswith("__kf_"):
+            raise ValueError(_NOT_YET + f"{call.name} is kept for the local engine's own use, so a query can't call "
+                             "it. Nothing ran.")
+
+
+def _exact_as(op: str, scale: int, kind: str) -> str:
+    """WR-1330: ``(__a) op (__b)`` worked out exactly (``_exact``) as the decimal ``kind``. A result too wide for it
+    stops with T-SQL's error 8115, as a warehouse's does, not DuckDB's conversion error."""
+    return (f"LIST_TRANSFORM([{_exact(op, '(__a)', '(__b)', scale)}], kf_exact -> CASE WHEN TRY_CAST(kf_exact AS {kind}) "
+            f"IS NULL AND kf_exact IS NOT NULL THEN ERROR('{_OVERFLOW.format(kind='numeric')}') "
+            f"ELSE CAST(kf_exact AS {kind}) END)[1]")
+
+
+def _exact(op: str, a: str, b: str, scale: int) -> str:
+    """WR-1330: DuckDB SQL for ``a op b`` of two decimals worked out exactly at ``scale`` places, as text, by the
+    function every connection running translated T-SQL has (duckdb_functions): for digits past DuckDB's 38. Each
+    side is read once."""
+    return f"{DECIMAL_EXACT}('{op}', CAST({a} AS VARCHAR), CAST({b} AS VARCHAR), {scale})"
+
+
+def _fill_in_once(node: exp.Expression, text: str) -> None:
+    """``_fill_in``, with each side that isn't small read once (``_once``): ``text`` may name ``__a`` and ``__b``
+    many times without copying a nested rewrite into each place."""
+    def build(a: exp.Expression, b: exp.Expression) -> exp.Expression:
+        filled = sqlglot.parse_one(text, read="duckdb")
+        for placeholder in list(filled.find_all(exp.Column)):
+            if placeholder.name in ("__a", "__b"):
+                placeholder.replace((a if placeholder.name == "__a" else b).copy())
+        assert isinstance(filled, exp.Expression)
+        return filled
+
+    if node.find_ancestor(exp.Having):
+        # DuckDB's HAVING binder reads the bound struct's fields as columns (column a must appear in the GROUP BY),
+        # so there each side is bound by a lambda of its own, one inside the other
+        node.replace(_once_each([node.this, node.expression], build))
+        return
+    node.replace(_once([node.this, node.expression], build))
 
 
 def _fill_in(node: exp.Expression, text: str) -> None:
@@ -2396,11 +2726,11 @@ def _division(node: exp.Expression, left: tuple[int, int], right: tuple[int, int
     zero = "WHEN (__b) = 0 AND (__a) IS NOT NULL THEN error('Divide by zero error encountered.')"  # NULL / 0 is NULL
     if fits:
         text = (f"CASE {zero} WHEN {' AND '.join(fits)} THEN {quotient} "
-                f"ELSE CAST(CAST((__a) AS DOUBLE) / CAST((__b) AS DOUBLE) AS {kind}) END")
+                f"ELSE {_exact_as('/', scale, kind)} END")
     else:
         text = f"CASE {zero} ELSE {quotient} END"
-    _fill_in(node, text)
-    return bool(fits)
+    _fill_in_once(node, text)  # WR-1330: each side read once, so nested divisions grow linearly
+    return False  # WR-1330: a value too wide for the native division is divided exactly too
 
 
 def _cast_in_place(node: exp.Expression, precision: int, scale: int) -> None:
@@ -2544,11 +2874,56 @@ def _empty_text(node: exp.Expression, source: exp.DataType | None) -> None:
     node.set("this", _once([value], build))
 
 
+def _no_exponent_decimal(node: exp.Expression, source: exp.DataType | None) -> None:
+    """WR-1037: text in scientific notation ('1e3') doesn't convert to a decimal in T-SQL, which converts it only to a
+    float or real: CAST and CONVERT stop with error 8114, and TRY_CAST and TRY_CONVERT give NULL. DuckDB read it as
+    1000. The text is read once, so nesting grows linearly."""
+    to = node.args.get("to")
+    if not isinstance(to, exp.DataType) or to.this != exp.DataType.Type.DECIMAL or not _is(source, _TEXT):
+        return
+    value = node.this
+    if not isinstance(value, exp.Expression) or isinstance(value, exp.Null) or _volatile(value):
+        return
+    if isinstance(value, exp.Literal) and value.is_string and not re.search("[eE]", value.name):
+        return
+    text = "nvarchar" if any(n.meta.get(_NATIONAL) for n in value.walk()) else "varchar"
+    other: exp.Expression = exp.Null() if isinstance(node, exp.TryCast) else exp.Cast(
+        this=exp.func("ERROR", exp.Literal.string(f"Error converting data type {text} to numeric.")),
+        to=exp.DataType.build("VARCHAR"))
+
+    def build(v: exp.Expression) -> exp.Expression:
+        exponent = exp.func("REGEXP_MATCHES", exp.Cast(this=v.copy(), to=exp.DataType.build("VARCHAR")),
+                            exp.Literal.string("[eE]"))
+        return exp.Case(ifs=[exp.If(this=exponent, true=other.copy())], default=v.copy())
+
+    node.set("this", _once([value], build))
+
+
+def _numeric(typed: exp.Expression) -> bool:
+    """Whether ``typed`` is a number: by sqlglot's type, or by T-SQL's rules where sqlglot can't tell (WR-1039:
+    sqlglot types CEILING and FLOOR of a decimal, and arithmetic on them, as unknown)."""
+    return _is(typed.type, _NUMBERS) or _tsql_number(typed) is not None
+
+
+def _cut_decimal(node: exp.Expression, info: exp.Expression) -> bool:
+    """WR-1039: ``CAST(x AS INT)`` of a decimal or float cut toward zero before the arithmetic around it copies it
+    (``CAST(w AS INT) * w`` of a decimal(28,10) 99.5 multiplied 100 by it), and whether it was."""
+    to = node.args.get("to")
+    if not (isinstance(to, exp.DataType) and to.this in _INTEGERS - {exp.DataType.Type.BIT}):
+        return False
+    number = _tsql_number(info.this)
+    if not (number is not None and number[2] or _is(info.this.type, _NUMBERS - _INTEGERS) and number is None):
+        return False  # neither a decimal nor a float
+    node.set("this", exp.Trunc(this=node.this))
+    node.meta["kf_cut"] = True
+    return True
+
+
 def _truncated(node: exp.Expression, source: exp.DataType | None) -> None:
     """``CAST(3.7 AS INT)`` is 3 in T-SQL, which cuts a decimal or float toward zero on the way to an
     integer type; DuckDB rounds it to 4. TRUNC first, so -3.7 is -3 as well."""
     to = node.args.get("to")
-    if not (isinstance(to, exp.DataType) and to.this in _INTEGERS - {exp.DataType.Type.BIT}):
+    if not (isinstance(to, exp.DataType) and to.this in _INTEGERS - {exp.DataType.Type.BIT}) or node.meta.get("kf_cut"):
         return
     if _is(source, _NUMBERS - _INTEGERS):
         node.set("this", exp.Trunc(this=node.this))
@@ -2611,6 +2986,10 @@ def _numeric_style(node: exp.Expression, info: exp.Expression) -> exp.DataType |
     if style is None or not isinstance(node.this, exp.TimeToStr) or not isinstance(info.this, exp.TimeToStr):
         return None
     kind = info.this.this.type
+    if tsql_binary.is_binary(kind):  # WR-1111: a binary style, not a date's
+        hexed = tsql_binary.binary_text(node.this.this, style)
+        node.set("this", hexed if hexed is not None else tsql_binary.decoded(node.this.this, _once))
+        return exp.DataType.build("VARCHAR")
     if not _is(kind, _NUMBERS):
         _date_style(node.this, node.meta.get("kf_written") or kind, style)
         if style not in CHECKED_DATE_STYLES:
@@ -2621,6 +3000,29 @@ def _numeric_style(node: exp.Expression, info: exp.Expression) -> exp.DataType |
                          "carried yet. Leave the style out, or use 0.")
     node.set("this", node.this.this)
     return kind
+
+
+_BINARY_STYLE = "kf_binary_style"
+
+
+def _binary_cast(node: exp.Expression, source: exp.DataType | None) -> bool:
+    """WR-1111: a CAST or CONVERT to binary(n) or varbinary(n), or of a binary value to an int type, as T-SQL does it
+    (see tsql_binary). True when ``node`` was one, and was rewritten or refused."""
+    to = node.args.get("to")
+    if not isinstance(to, exp.DataType):
+        return False
+    if tsql_binary.is_binary(to):
+        node.replace(tsql_binary.to_binary(cast(exp.Cast, node), source, node.meta.get(_BINARY_STYLE), _once))
+        return True
+    if not tsql_binary.is_binary(source):
+        return False
+    if to.this in _TEXT:  # style 0 (styles 1 and 2 are _numeric_style's): the bytes as UTF-8 text, then the cast
+        node.set("this", tsql_binary.decoded(node.this, _once))
+        return False
+    if to.this in tsql_binary.INT_BYTES:
+        node.replace(tsql_binary.from_binary(cast(exp.Cast, node), _once))
+        return True
+    raise tsql_binary.refuse_from_binary(to)
 
 
 def _date_style(text: exp.TimeToStr, kind: exp.DataType | None, style: str) -> None:
@@ -2694,6 +3096,8 @@ def _sized_text(node: exp.Expression, source: exp.DataType | None) -> None:
     if not (isinstance(size, exp.Literal) and not size.is_string):
         to.set("expressions", [])  # VARCHAR(MAX): DuckDB's VARCHAR has no limit and takes no MAX
         return
+    if _written_null(node.this):
+        return  # NULL cut or padded is NULL, and the cast keeps its size for ISNULL's type (WR-724)
     n = int(size.name)
     text: exp.Expr = exp.Cast(this=node.this, to=exp.DataType.build("VARCHAR"), safe=isinstance(node, exp.TryCast))
     if isinstance(node, exp.TryCast):
@@ -2720,9 +3124,11 @@ def _sized_text(node: exp.Expression, source: exp.DataType | None) -> None:
             cut = exp.Bracket(this=exp.func("LIST_TRANSFORM", exp.Array(expressions=[shown]), exp.Lambda(
                 this=cut, expressions=[exp.to_identifier("kf_shown")])), expressions=[exp.Literal.number(1)], offset=1)
     else:
-        cut = exp.func("LEFT", text, exp.Literal.number(n))
+        assert isinstance(text, exp.Expression)
+        cut = byte_cut(text, n, False)
     if to.this in _PADDED:
-        cut = exp.func("RPAD", cut, exp.Literal.number(n), exp.Literal.string(" "))
+        assert isinstance(cut, exp.Expression)
+        cut = padded(cut, n)
     node.replace(cut)
 
 
@@ -2919,6 +3325,14 @@ def _converts(tree: exp.Expression) -> list[str]:
             # TRY_CONVERT's NULL and the ISO styles' optional parts apply there too (WR-208).
             new = exp.Cast(this=new, to=node.this.copy())
         written = tsql_types.written_type(node.expression)
+        if _holds_binary_cast(node.expression):
+            # WR-1111: keep the value's own tree. The DuckDB text writes BINARY(n) as BLOB, so a binary(n) inside
+            # lost its zero padding, and a CONVERT's binary style inside was dropped.
+            held = new.this if isinstance(new, (exp.Cast, exp.TryCast)) else None
+            if isinstance(held, (exp.TimeToStr, exp.StrToTime)):
+                held.set("this", node.expression)
+            elif held is not None:
+                new.set("this", node.expression)
         if isinstance(new, (exp.Cast, exp.TryCast)):
             # Keep CONVERT's own type, length included (the DuckDB text drops it), and TRY_CONVERT's NULL.
             kind = exp.TryCast if node.args.get("safe") else exp.Cast
@@ -2936,6 +3350,8 @@ def _converts(tree: exp.Expression) -> list[str]:
                 elif kind is exp.TryCast:
                     new.this.set("safe", True)  # TRY_CONVERT gives NULL for a date that doesn't exist, not an error
             style = node.args.get("style")
+            if isinstance(style, exp.Literal) and not style.is_string and tsql_binary.is_binary(node.this):
+                new.meta[_BINARY_STYLE] = style.name  # the DuckDB text dropped it (WR-1111)
             if style is not None and not (isinstance(style, exp.Literal) and not style.is_string):
                 raise ValueError(f"{_NOT_YET}CONVERT's style has to be a number written in the query. A style "
                                  f"from {style.sql('tsql')} isn't carried yet. Write the style as a number, such as 101.")
@@ -2946,6 +3362,18 @@ def _converts(tree: exp.Expression) -> list[str]:
                 new.meta["tsql_style"] = style.name  # a date style, unless _types finds a number (_numeric_style)
         node.replace(new)
     return notes
+
+
+def _holds_binary_cast(value: exp.Expression) -> bool:
+    """A binary CAST inside, or a CONVERT inside: written as DuckDB text and read back, the CONVERT would be a plain
+    cast or a STRFTIME before its own turn, its style lost (CONVERT(VARBINARY, CONVERT(VARCHAR, b, 2), 2))."""
+    for inner in value.walk():
+        if isinstance(inner, exp.Convert):
+            return True
+        to = inner.args.get("to") if isinstance(inner, exp.Cast) else None
+        if isinstance(to, exp.DataType) and tsql_binary.is_binary(to):
+            return True
+    return False
 
 
 _LIKE_NOTE = ("A LIKE pattern that isn't written in the query (such as LIKE other_column) matches as DuckDB's LIKE "
@@ -3165,7 +3593,8 @@ _GROUPED_NOTE = ("T-SQL counts text that differs only in trailing spaces ('a' an
                  "group on RTRIM(...) to get T-SQL's groups.")
 
 
-def _grouped_text(typed: exp.Expression, tree: exp.Expression | None = None, schema: Any = None) -> list[str]:
+def _grouped_text(typed: exp.Expression, tree: exp.Expression | None = None, schema: Any = None,
+                  trimmed: set[int] | None = None) -> list[str]:
     """T-SQL's padding also makes ``'a'`` and ``'a  '`` one group, one distinct value and one row of a
     ``UNION``; here they are two. That isn't rewritten (T-SQL shows either one), so a query that groups
     text says so (WR-210). Text already trimmed with RTRIM, and a literal without trailing spaces, can't
@@ -3180,6 +3609,8 @@ def _grouped_text(typed: exp.Expression, tree: exp.Expression | None = None, sch
         return _is(node.type, _TEXT)
     sets: list[list[Any]] = []
     for node in typed.find_all(exp.Group, exp.Distinct, exp.SetOperation):
+        if trimmed and id(node) in trimmed:
+            continue  # WR-803: grouped on RTRIM already
         if isinstance(node, exp.SetOperation):
             if node.args.get("distinct") is False:
                 continue  # UNION ALL keeps every row anyway
@@ -3190,6 +3621,9 @@ def _grouped_text(typed: exp.Expression, tree: exp.Expression | None = None, sch
             sets.append(node.parent.selects)  # SELECT DISTINCT: its columns
         else:
             sets.append(node.expressions)
+            if isinstance(node, exp.Group):  # ROLLUP, CUBE and GROUPING SETS keep theirs apart too (WR-1112)
+                items = [*node.expressions, *(i for k in ("rollup", "cube", "grouping_sets") for i in node.args.get(k) or [])]
+                sets += [list(item.find_all(exp.Column)) for item in items if isinstance(item, _GROUPING_SHAPES)]
     if any(risky(e) for exprs in sets for e in exprs):
         return [_GROUPED_NOTE]
     starred = any(isinstance(e, exp.Star) or (isinstance(e, exp.Column) and isinstance(e.this, exp.Star))
@@ -3205,6 +3639,190 @@ def _grouped_text(typed: exp.Expression, tree: exp.Expression | None = None, sch
     except SqlglotError:
         return []
     return _grouped_text(expanded)
+
+
+def _trimmed_groups(tree: exp.Expression, typed: exp.Expression) -> set[int]:
+    """WR-803: ``GROUP BY`` and ``SELECT DISTINCT`` of a text column make 'abc' and 'abc ' one group in T-SQL, as
+    its comparisons do (trailing spaces don't count). A plain text column is grouped on RTRIM(column) here, and
+    where the query shows the column outside an aggregate it shows MIN(column): one of the group's own values,
+    which is what T-SQL shows (it doesn't say which). A SELECT DISTINCT becomes a GROUP BY of its columns. Left as
+    written, with _GROUPED_NOTE, are a group on anything but a plain column, ROLLUP, CUBE and GROUPING SETS, a
+    query with a window function, DISTINCT ON, and UNION, INTERSECT and EXCEPT. Returns the typed copy's GROUP and
+    DISTINCT nodes it rewrote."""
+    done: set[int] = set()
+    selects, infos = _in_order(tree, (exp.Select,)), _in_order(typed, (exp.Select,))
+    if len(selects) != len(infos):
+        return done
+    for select, info in reversed(list(zip(selects, infos, strict=True))):  # inner first
+        if any(w.find_ancestor(exp.Select) is select for w in select.find_all(exp.Window, exp.Grouping,
+                                                                                exp.GroupingId)):
+            continue  # GROUPING(s) names the group as written
+        group, distinct = select.args.get("group"), select.args.get("distinct")
+        if group is not None and distinct is None:
+            if any(group.args.get(k) for k in ("rollup", "cube", "grouping_sets", "totals")) \
+                    or any(isinstance(g, _GROUPING_SHAPES) for g in group.expressions):  # sqlglot 30 keeps them here
+                continue
+            pairs = list(zip(group.expressions, info.args["group"].expressions, strict=False))
+            if len(pairs) != len(group.expressions):
+                continue
+            texts = [g for g, i in pairs if _is(i.type, _TEXT)]
+            if not texts or not all(isinstance(g, exp.Column) for g in texts) or _named_in_a_subquery(select, texts):
+                continue
+            _shown_as_min(select, texts)
+            for column in texts:
+                column.replace(_rtrim(column.copy()))
+            done.add(id(info.args["group"]))
+        elif distinct is not None and group is None and not distinct.args.get("on") \
+                and select.args.get("having") is None:
+            shown = [e.this if isinstance(e, exp.Alias) else e for e in select.expressions]
+            kinds = [e.this.type if isinstance(e, exp.Alias) else e.type for e in info.expressions]
+            if len(kinds) != len(shown) or not all(isinstance(c, exp.Column) and not isinstance(c.this, exp.Star)
+                                                   for c in shown):
+                continue
+            texts = [c for c, k in zip(shown, kinds, strict=True) if _is(k, _TEXT)]
+            if not texts:
+                continue
+            keys = [_rtrim(c.copy()) if c in texts else c.copy() for c in shown]
+            _shown_as_min(select, texts)
+            select.set("distinct", None)
+            select.set("group", exp.Group(expressions=keys))
+            done.add(id(info.args["distinct"]))
+    return done
+
+
+_GROUPING_SHAPES = (exp.Rollup, exp.Cube, exp.GroupingSets)
+
+
+def _named_in_a_subquery(select: exp.Expression, columns: list[exp.Expression]) -> bool:
+    """Whether a subquery in ``select``'s list, HAVING or ORDER BY names one of ``columns`` (by name, whichever table):
+    a correlated reference to a grouped column can't follow the group onto RTRIM(column), so that query is left as
+    written, with _GROUPED_NOTE."""
+    names = {c.name.lower() for c in columns}
+    parts = [*select.expressions, *(select.args[k] for k in ("having", "order") if select.args.get(k) is not None)]
+    return any(c.name.lower() in names for part in parts for sub in part.find_all(exp.Select) if sub is not select
+               for c in sub.find_all(exp.Column))
+
+
+def _trimmed_set_plan(tree: exp.Expression, typed: exp.Expression) -> list[tuple[exp.Expression, exp.Expression, set[int]]]:
+    """WR-1112: the UNION, INTERSECT and EXCEPT (not UNION ALL) that ``_trim_set_operations`` rewrites, each with its
+    typed copy and the positions of its text columns. Left as written, with _GROUPED_NOTE: one with a star, with
+    sides of different widths, or with no text column."""
+    here, there = _in_order(tree, (exp.SetOperation,)), _in_order(typed, (exp.SetOperation,))
+    if len(here) != len(there):
+        return []
+    plan = []
+    for node, info in zip(here, there, strict=True):
+        if node.args.get("distinct") is False:
+            continue
+        leaves, typed_leaves = _set_leaves(node), _set_leaves(info)
+        if not leaves or not typed_leaves or len(leaves) != len(typed_leaves):
+            continue
+        widths = {len(leaf.expressions) for leaf in leaves + typed_leaves}
+        if len(widths) != 1 or any(p.is_star for leaf in leaves for p in leaf.expressions):
+            continue
+        root: exp.Expr = info  # the outermost set operation types every column (_set_operation_types), an inner one too
+        while isinstance(root.parent, exp.SetOperation) or isinstance(root.parent, exp.Subquery) and isinstance(
+                root.parent.parent, exp.SetOperation):
+            root = root.parent if isinstance(root.parent, exp.SetOperation) else cast(exp.Expr, root.parent.parent)
+        root_leaves = _set_leaves(root) or typed_leaves
+        width = widths.pop()
+        if any(len(leaf.expressions) != width for leaf in root_leaves):
+            continue
+        texts = {i for i in range(width) if _all_text([leaf.expressions[i].type for leaf in root_leaves])}
+        if texts:
+            plan.append((node, info, texts))
+    return plan
+
+
+def _all_text(kinds: list[exp.DataType | None]) -> bool:
+    """A set operation's column that stays text: some text, and nothing but text and NULL. With a number or a date
+    T-SQL converts the text to it (_set_operation_types), and a type that can't be told is left alone."""
+    known = [k for k in kinds if not (k is not None and k.this == exp.DataType.Type.NULL)]
+    return any(_is(k, _TEXT) for k in known) and all(_is(k, _TEXT) for k in known)
+
+
+def _trim_set_operations(plan: list[tuple[exp.Expression, exp.Expression, set[int]]]) -> None:
+    """WR-1112: trailing spaces don't count in a UNION's, INTERSECT's or EXCEPT's text columns, as in T-SQL's
+    comparisons: 'ab' in a char(5) column and 'ab' in a char(8) one are one row. DuckDB compared the padded values.
+    Inner first, each becomes a SELECT grouped on RTRIM of its text columns, showing MAX of each (one of the group's
+    own values, the longest padding: T-SQL shows either):
+    - ``A UNION B``: of ``A UNION ALL B``;
+    - ``A INTERSECT B`` and ``A EXCEPT B``: of A's rows with (or without) a row of B equal to it, RTRIM on text and
+      NULL equal to NULL, as a set operation compares.
+    The sides themselves move into the new query (not copies), so the rewrites already made in them stay."""
+    for node, _, texts in reversed(plan):
+        _trim_set_operation(cast(exp.SetOperation, node), texts)
+
+
+def _trim_set_operation(node: exp.SetOperation, texts: set[int]) -> None:
+    """One of ``_trim_set_operations``."""
+    leaves = _set_leaves(node)
+    assert leaves is not None
+    width = len(leaves[0].expressions)
+    names = [e.alias_or_name or f"kf_set_{i}" for i, e in enumerate(leaves[0].expressions)]
+    cols = [exp.to_identifier(f"kf_set_{i}") for i in range(width)]
+
+    def key(i: int, table: str) -> exp.Expr:
+        column = exp.column(cols[i].copy(), table=table)
+        return _rtrim(column) if i in texts else column
+
+    def side(query: exp.Expr, alias: str) -> exp.Subquery:
+        body = query.this if isinstance(query, exp.Subquery) else query
+        return exp.Subquery(this=body, alias=exp.TableAlias(this=exp.to_identifier(alias),
+                                                            columns=[c.copy() for c in cols]))
+    left, right = node.left, node.right
+    if isinstance(node, exp.Union):
+        source = side(exp.Union(this=left, expression=right, distinct=False), "kf_set")
+        where = None
+    else:
+        source = side(left, "kf_set")
+        match = exp.and_(*[exp.NullSafeEQ(this=key(i, "kf_set"), expression=key(i, "kf_other"))
+                           for i in range(width)])
+        other = exp.select(exp.Literal.number(1)).from_(side(right, "kf_other"), copy=False).where(match, copy=False)
+        found = exp.Exists(this=other)
+        where = found if isinstance(node, exp.Intersect) else exp.Not(this=found)
+    shown = [exp.alias_(exp.Max(this=exp.column(cols[i].copy(), table="kf_set")) if i in texts
+                        else exp.column(cols[i].copy(), table="kf_set"), names[i], quoted=True)
+             for i in range(width)]
+    query = exp.select(*shown).from_(source, copy=False)  # the sides themselves, not copies
+    if where is not None:
+        query = query.where(where, copy=False)
+    query.set("group", exp.Group(expressions=[key(i, "kf_set") for i in range(width)]))
+    for k in ("order", "limit", "offset", "with", "with_"):  # sqlglot keeps a WITH under "with_"
+        if node.args.get(k) is not None:
+            query.set(k, node.args[k])
+    if node.parent is None:
+        node.meta[_REPLACED_BY] = query  # the statement itself: _one takes the new one
+    else:
+        node.replace(query)
+
+
+_REPLACED_BY = "kf_replaced_by"
+
+
+def _shown_as_min(select: exp.Expression, columns: list[exp.Expression]) -> None:
+    """Each reference to one of ``columns`` in ``select``'s list, HAVING and ORDER BY, outside an aggregate and
+    outside a subquery, as MIN(column); a bare one keeps its name as an alias."""
+    def key(c: exp.Expression) -> tuple[str, str]:
+        return c.name.lower(), str(c.args.get("table") or "").lower()
+
+    names = {key(c) for c in columns}
+    bare = {c.name.lower() for c in columns}
+    parts: list[exp.Expression] = list(select.expressions)
+    for k in ("having", "order"):
+        if select.args.get(k) is not None:
+            parts.append(select.args[k])
+    for part in parts:
+        for ref in list(part.find_all(exp.Column)):
+            if ref.find_ancestor(exp.Select) not in (select, None) or ref.find_ancestor(exp.AggFunc) is not None:
+                continue
+            if key(ref) not in names and not (not ref.table and ref.name.lower() in bare):
+                continue
+            least = exp.Min(this=ref.copy())
+            if ref is part and ref.parent is select:
+                ref.replace(exp.alias_(least, ref.name, quoted=ref.this.quoted))
+            else:
+                ref.replace(least)
 
 
 def _like_padded(node: exp.Like) -> None:
@@ -4173,10 +4791,8 @@ def _not_text_separator(separator: exp.Expression) -> bool:
 
 def _refused_by_name(tree: exp.Expression) -> None:
     """Functions DuckDB has under the same name with another meaning (WR-203): each gave a different
-    answer (HASHBYTES' hex text, the engine's user name) or DuckDB's own error. Refused by T-SQL's name."""
-    if any(True for _ in tree.find_all(exp.MD5, exp.SHA, exp.SHA2)):  # T-SQL reads these only from HASHBYTES
-        raise ValueError(_NOT_YET + "HASHBYTES isn't mapped yet: T-SQL gives the hash as bytes (VARBINARY), and "
-                         "here it would be hex text, so comparisons and lengths would differ. Run it in a Fabric Warehouse.")
+    answer (the engine's user name) or DuckDB's own error. Refused by T-SQL's name. HASHBYTES, which gave hex text,
+    runs as T-SQL's bytes from WR-1032 (tsql_hashbytes)."""
     user = any(True for _ in tree.find_all(exp.CurrentUser, exp.SessionUser)) or any(
         c.name.upper() == "USER" and not c.table and not c.this.args.get("quoted") for c in tree.find_all(exp.Column))
     if user:
@@ -4320,6 +4936,71 @@ def _unknown_functions(tree: exp.Expression, known: Container[str] | None) -> No
                          "SYSUTCDATETIME() gives the same time without the offset.")
 
 
+_NATIONAL_TYPES = {exp.DataType.Type.NVARCHAR: False, exp.DataType.Type.NCHAR: True}
+
+
+def _utf16_units(value: exp.Expression) -> exp.Expression:
+    """The UTF-16 code units of ``value``: one a character, two for one past U+FFFF. The value is read once. The
+    characters past U+FFFF are counted as a list's length, so no regular expression carries a flag T-SQL's own
+    REGEXP_* check would refuse."""
+    return _once([value], _utf16_count)
+
+
+def _utf16_count(v: exp.Expression) -> exp.Expression:
+    """``_utf16_units`` of a value that is already read once (a bound name): it is named twice here."""
+    past = exp.Anonymous(this="REGEXP_EXTRACT_ALL", expressions=[v.copy(), exp.Literal.string(_SUPPLEMENTARY)])
+    return exp.Add(this=exp.Anonymous(this="LENGTH", expressions=[v.copy()]),
+                   expression=exp.Anonymous(this="LEN", expressions=[past]))
+
+
+def _national_lengths(tree: exp.Expression) -> None:
+    """WR-724: DATALENGTH of nvarchar or nchar is two bytes a UTF-16 code unit (data-types/nchar-and-nvarchar: "n
+    defines the string size in byte-pairs"), so a character past U+FFFF is four. An N'...' literal, and a CAST or
+    CONVERT to NVARCHAR(n) or NCHAR(n), are counted so; nchar(n) is padded to n. Any other expression with N'...'
+    or nvarchar in it is refused by name: the local engine keeps text as UTF-8 and can't tell when T-SQL's
+    result would be nvarchar (DATALENGTH(N'a' + N'b') was 2 here, where T-SQL gives 4)."""
+    for call in list(tree.find_all(exp.Anonymous)):
+        if call.name.upper() != "DATALENGTH" or len(call.expressions) != 1:
+            continue
+        value = call.expressions[0]
+        if isinstance(value, exp.National):
+            call.replace(exp.Literal.number(len(value.name.encode("utf-16-le"))))
+            continue
+        to = value.args.get("to") if isinstance(value, (exp.Cast, exp.TryCast)) else None
+        if isinstance(value, exp.Convert) and value.args.get("style") is None:  # CONVERT(NVARCHAR(n), text)
+            to, value = value.this, exp.Cast(this=value.expression, to=value.this)
+        if isinstance(to, exp.DataType) and to.this in _NATIONAL_TYPES:
+            size = to.expressions[0].this if to.expressions else exp.Literal.number(30)
+            if not (isinstance(size, exp.Literal) and size.is_int) or any(
+                    True for n in value.this.walk() if isinstance(n, exp.National) or isinstance(n, exp.DataType)
+                    and n.this in _NATIONAL_TYPES):
+                raise ValueError(_NOT_YET + "DATALENGTH of this nvarchar value isn't mapped yet. It runs on an N'...' "
+                                 "literal and on CAST(text AS NVARCHAR(n)) or NCHAR(n).")
+            n = int(size.name)
+            text = exp.cast(value.this.copy(), "VARCHAR")
+            # Read once, always bound (a NEWID() or RAND() inside would otherwise give a NULL check and a count
+            # that disagree): the CASE reads the bound name four times.
+            v = exp.to_identifier("__kf_nv")
+            counted = _utf16_count(v)
+            units: exp.Expr = exp.Literal.number(n) if _NATIONAL_TYPES[to.this] else exp.func(
+                "LEAST", counted, exp.Literal.number(n))
+            split = exp.and_(exp.GT(this=counted.copy(), expression=exp.Literal.number(n)),
+                             exp.func("REGEXP_MATCHES", v.copy(), exp.Literal.string(_SUPPLEMENTARY)))
+            stop = exp.func("ERROR", exp.Literal.string(_NOT_YET + f"cutting text with a character past U+FFFF to "
+                            f"{n} UTF-16 code units isn't mapped yet. The statement stopped at that value."))
+            case = exp.Case(ifs=[exp.If(this=exp.Is(this=v.copy(), expression=exp.Null()), true=exp.Null()),
+                                 exp.If(this=split, true=stop)],
+                            default=exp.Mul(this=exp.Literal.number(2), expression=units))
+            call.replace(exp.Bracket(this=exp.func("LIST_TRANSFORM", exp.Array(expressions=[text]), exp.Lambda(
+                this=case, expressions=[v.copy()])), expressions=[exp.Literal.number(1)], offset=1))
+            continue
+        if any(True for n in value.walk() if isinstance(n, exp.National) or isinstance(n, exp.DataType)
+               and n.this in _NATIONAL_TYPES):
+            raise ValueError(_NOT_YET + "DATALENGTH of an expression with nvarchar in it isn't mapped yet, because the "
+                             "local engine keeps text as UTF-8 and can't tell when T-SQL's result is nvarchar. Nothing "
+                             "ran. DATALENGTH runs on an N'...' literal and on CAST(text AS NVARCHAR(n)) or NCHAR(n).")
+
+
 def _national_text(tree: exp.Expression) -> None:
     """An N'...' literal is nvarchar text. sqlglot reads it as exp.National, which the passes that type text
     (comparisons with ANSI padding, LIKE's [a-c] ranges, + joining two strings) didn't take for text. So
@@ -4373,6 +5054,8 @@ def _datalength(value: exp.Expression) -> exp.Expr:
         return exp.Literal.number(len(value.name.encode("utf-16-le")))
     if isinstance(value, exp.Literal) and not value.is_string:
         raise ValueError(_NOT_YET + "DATALENGTH runs here only on text: a number's size depends on its T-SQL type.")
+    if tsql_hashbytes.is_hash(value):  # WR-1032: already bytes
+        return exp.func("OCTET_LENGTH", value)
     return exp.func("OCTET_LENGTH", exp.Anonymous(this="ENCODE", expressions=[value]))
 
 
@@ -4516,6 +5199,21 @@ def _once(values: list[exp.Expression | None], build: Callable[..., exp.Expressi
     bound = exp.func("LIST_TRANSFORM", exp.Array(expressions=[pack]),
                      exp.Lambda(this=build(*args), expressions=[exp.to_identifier(_BOUND)]))
     return exp.Bracket(this=bound, expressions=[exp.Literal.number(1)], offset=1)  # DuckDB lists count from 1
+
+
+def _once_each(values: list[exp.Expression], build: Callable[..., exp.Expression]) -> exp.Expression:
+    """``_once`` without a struct, for HAVING: each value that isn't small is bound by its own one-element
+    LIST_TRANSFORM, the later ones inside the earlier ones' lambdas, so each is still read once."""
+    args: list[exp.Expression] = [v.copy() if _small(v) else exp.column(f"{_BOUND}_{'abcdefgh'[i]}")
+                                  for i, v in enumerate(values)]
+    out = build(*args)
+    for i in reversed(range(len(values))):
+        if _small(values[i]):
+            continue
+        bound = exp.func("LIST_TRANSFORM", exp.Array(expressions=[values[i].copy()]),
+                         exp.Lambda(this=out, expressions=[exp.to_identifier(f"{_BOUND}_{'abcdefgh'[i]}")]))
+        out = exp.Bracket(this=bound, expressions=[exp.Literal.number(1)], offset=1)
+    return out
 
 
 def _whole_count(count: exp.Expression) -> exp.Expression:
@@ -4817,8 +5515,13 @@ def _char_codes(tree: exp.Expression) -> None:
             continue
         if isinstance(node, (exp.Ascii, exp.Unicode)):
             text = node.this
+            if isinstance(node, exp.Ascii) and isinstance(text, exp.Literal) and text.is_string and text.name:
+                node.replace(exp.Literal.number(text.name.encode("utf-8")[0]))  # WR-1030: see _first_byte
+                continue
             if not (isinstance(text, exp.Literal) and text.is_string and text.name):
                 node.set("this", exp.Nullif(this=text.copy(), expression=exp.Literal.string("")))
+            if isinstance(node, exp.Ascii):
+                node.replace(_once([node.copy()], _first_byte))
             continue
         if len(node.expressions) != 1:  # sqlglot keeps the others but writes only the first
             raise ValueError("The char function requires 1 argument(s). Nothing ran, because T-SQL stops on it too.")
@@ -4878,6 +5581,23 @@ def _nchar_of(v: exp.Expression) -> exp.Expression:
     inside = exp.Between(this=v.copy(), low=exp.Literal.number(0), high=exp.Literal.number(_LAST_CODE))
     return exp.Case(ifs=[_past(v, "int"), exp.If(this=half, true=exp.func("ERROR", exp.Literal.string(_SURROGATE))),
                          exp.If(this=inside, true=exp.Chr(expressions=[exp.cast(v.copy(), "INT")]))])
+
+
+_UTF8_LEADS = ((128, 0, 1), (2048, 192, 64), (65536, 224, 4096))  # below, first byte's base, code divided by
+
+
+def _first_byte(code: exp.Expression) -> exp.Expression:
+    """WR-1030: ``ASCII`` of a character past 127 is the first byte of its UTF-8 form, as a warehouse's UTF-8 text
+    gives it (functions/ascii-transact-sql: ``ASCII('æ')`` is 195, "the ASCII function is capable of reading the
+    first 7-bit stream"). DuckDB's ASCII gave the code point, 230. ``code`` is that code point, read once."""
+    ifs = [exp.If(this=exp.LT(this=code.copy(), expression=exp.Literal.number(below)),
+                  true=code.copy() if base == 0 else
+                  exp.Add(this=exp.Literal.number(base),
+                          expression=exp.IntDiv(this=code.copy(), expression=exp.Literal.number(step))))
+           for below, base, step in _UTF8_LEADS]
+    return exp.Case(ifs=ifs, default=exp.Add(this=exp.Literal.number(240),
+                                             expression=exp.IntDiv(this=code.copy(),
+                                                                   expression=exp.Literal.number(262144))))
 
 
 def _char_of(v: exp.Expression) -> exp.Expression:

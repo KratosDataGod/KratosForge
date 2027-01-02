@@ -1,0 +1,20 @@
+/// One row per account transaction.
+table Transaction
+	/// Sum of transaction amounts.
+	measure 'Balance Change' = SUM ( 'Transaction'[Amount] )
+		formatString: #,0.00
+	column AccountKey
+		dataType: int64
+		isHidden
+		sourceColumn: AccountKey
+	column DateKey
+		dataType: int64
+		isHidden
+		sourceColumn: DateKey
+	/// Transaction amount.
+	column Amount
+		dataType: decimal
+		sourceColumn: Amount
+	partition Transaction = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Transaction"]}[Data] in T

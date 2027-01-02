@@ -50,6 +50,10 @@ Every other engine runs through one ``engines.sessions.SessionManager``:
   answer is ``needs_confirm`` with the warehouse's state from SHOW WAREHOUSES (no warehouse used). With
   it, the query runs under a confirmed RemoteAuthorization for that account and warehouse, unless the
   profile's execution policy refuses (``never``) or already allows the Snowflake SQL engine.
+- ``snowflake_tasks`` and ``snowflake_dynamic_tables`` are Monitor > Snowflake's Tasks and Dynamic tables
+  (Preview): SHOW as the connection's role, no warehouse. ``snowflake_task_runs``, ``snowflake_refreshes``
+  and ``snowflake_loads`` read their histories with one SELECT on the warehouse, confirmed like
+  ``snowflake_history`` (engines/snowflake_monitor.py). None of them runs, resumes or refreshes anything.
 - ``engine_start_cell`` and ``engine_poll_cell`` run one cell at a time per notebook, like
   ``start_cell`` and ``poll_cell``; ``engine_cancel`` and ``engine_close`` stop them.
 
@@ -59,6 +63,8 @@ The choice lasts while the app is open. Sessions close when the notebook goes ba
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import threading
 import time
@@ -81,8 +87,16 @@ METHODS = {"engine_catalog", "engine_connections", "engine_prepare", "engine_sel
            "databricks_sync_push", "databricks_sync_pull",
            "databricks_bundle_targets", "databricks_bundle_validate", "databricks_bundle_plan", "databricks_bundle_deploy",
             "snowflake_check", "connection_check", "databricks_catalog", "databricks_catalog_item", "databricks_compute",
+           "databricks_job_validate", "databricks_job_create", "databricks_job_run", "databricks_jobs_named",
            "snowflake_query_credits", "snowpark_api_check",
-           "snowflake_objects", "snowflake_object", "snowflake_history", "snowflake_credits"}
+            "snowflake_objects", "snowflake_object", "access_platform_grants", "snowflake_history", "snowflake_credits",
+            "snowflake_tasks", "snowflake_dynamic_tables", "snowflake_task_runs", "snowflake_refreshes", "snowflake_loads",
+            "snowflake_warehouses"}
+# One JobAuthoring per workspace and sign-in for the life of the process. Each confirmed call makes its own
+# grant (authorization.confirmed), so the single-use step is the app's confirm dialog with its busy guard,
+# as for every confirmed action; JobAuthoring's spent set only stops one grant object being used twice.
+_JOB_AUTHORING: dict[str, Any] = {}
+_JOB_AUTHORING_LOCK = threading.Lock()
 # Answered at once even while a cell or a session start runs (server.QUICK).
 QUICK = {"engine_state", "engine_poll_cell", "engine_cancel"}
 
@@ -91,7 +105,7 @@ BILLS = {"databricks_dbu": "bills DBUs", "fabric_capacity": "uses Fabric capacit
          "snowflake_credits": "uses Snowflake credits", "none": ""}
 # Engines with an adapter that the notebook's engine menu doesn't offer yet, and why. The menu picks
 # Databricks connections only, so it lists these as planned, and choosing one is refused here.
-NOT_IN_PICKER = {"snowflake-sql": "Read-only SQL cells on a Snowflake warehouse are built (Preview), and choosing "
+NOT_IN_PICKER = {"snowflake-sql": "Read-only SQL cells on a Snowflake warehouse are built, and choosing "
                                   "them for a notebook comes when the engine menu lists Snowflake connections."}
 _MAGIC = re.compile(r"^\s*(%%sql|%sql)[^\n]*\n?", re.IGNORECASE)
 _WRITES = re.compile(r"\b(INSERT|UPDATE|DELETE|MERGE|CREATE|DROP|ALTER|TRUNCATE|OPTIMIZE|VACUUM)\b|"
@@ -307,7 +321,7 @@ class EnginesMixin:
         from .engines import databricks_catalog
         conn, _, _ = self._connection(connection)
         if not conn.get("host"):
-            raise ValueError("That connection isn't a Databricks workspace connection.")
+            raise ValueError("That connection isn't a Databricks workspace connection. Pick a Databricks workspace above.")
         return databricks_catalog.Browser(self._discovery_client(conn))
 
     def databricks_catalog(self, connection: str, kind: str = "catalogs", catalog: str = "", schema: str = "") -> dict[str, Any]:
@@ -348,13 +362,111 @@ class EnginesMixin:
         from .engines import databricks_auth, databricks_compute
         conn, _, _ = self._connection(connection)
         if not conn.get("host"):
-            raise ValueError("That connection isn't a Databricks workspace connection.")
+            raise ValueError("That connection isn't a Databricks workspace connection. Pick a Databricks workspace above.")
         try:
             client = self._discovery_client(conn)
         except databricks_auth.DatabricksAuthError as exc:
             return {"schema": databricks_compute.SCHEMA, "host": conn.get("host", ""), "signed_in": False,
                     "parts": {}, "started": False, "error": redact.secrets(str(exc))}
         return redact.walk(databricks_compute.Compute(client).run())
+
+    # ---- Workspaces > Databricks > Jobs (DBX-003, Preview)
+
+    def _job_authoring(self, connection: str) -> Any:
+        """The one JobAuthoring for this connection's workspace and sign-in, kept for the life of the
+        process (module scope). Each confirmed call brings a fresh grant, so the confirm the person makes
+        once is the app's dialog, not this cache."""
+        conn, _, _ = self._connection(connection)
+        if not conn.get("host"):
+            raise ValueError("That connection isn't a Databricks workspace connection. Pick a Databricks workspace above.")
+        cred = conn.get("credential") or {}
+        key = hashlib.sha256(json.dumps([conn.get("host", ""), cred], sort_keys=True).encode()).hexdigest()  # no credential value kept
+        with _JOB_AUTHORING_LOCK:
+            found = _JOB_AUTHORING.get(key)
+            if found is None:
+                found = self._make_job_authoring(conn)
+                _JOB_AUTHORING[key] = found
+        return found
+
+    def _make_job_authoring(self, conn: dict[str, Any]) -> Any:
+        from .engines import databricks_auth, databricks_job_authoring
+        return databricks_job_authoring.JobAuthoring.for_tokens(databricks_auth.provider_for(conn))
+
+    def _job_who(self) -> str:
+        signer = getattr(self, "_auth", None)
+        return (signer.signed_in_user() if signer is not None else "") or "this PC's user"
+
+    @staticmethod
+    def _job_spec(spec: str) -> Any:
+        """The spec as the person pasted it, read here so a JSON mistake names its line and column."""
+        from .engines import databricks_job_authoring as ja
+        if not isinstance(spec, str):
+            raise ValueError("Paste the job spec as JSON text.")
+        if len(spec.encode("utf-8")) > ja.MAX_BODY:
+            raise ValueError("The spec is larger than any job spec Databricks takes. Nothing was sent.")
+        try:
+            return json.loads(spec)
+        except json.JSONDecodeError as exc:
+            raise ja.JobSpecError([f"The spec isn't valid JSON ({exc.msg} at line {exc.lineno}, column {exc.colno}). Fix it, then validate again."]) from None
+
+    def databricks_job_validate(self, spec: str) -> dict[str, Any]:
+        """Check a Jobs API 2.2 spec on this PC, and say what Create would send. Sends nothing."""
+        from .engines import databricks_job_authoring as ja
+        try:
+            parsed = self._job_spec(spec)
+        except ja.JobSpecError as exc:
+            return {"ok": False, "sent": False, "problems": exc.problems, "error": str(exc)}
+        checked = ja.validate_job(parsed)
+        if not checked["ok"]:
+            return checked | {"sent": False}
+        return ja.plan_create(parsed) | {"tasks": checked["tasks"], "scheduled": checked["scheduled"],
+                                         "name": str(parsed["name"])}
+
+    @staticmethod
+    def _job_failed(exc: Exception) -> dict[str, Any]:
+        from .engines import databricks_job_authoring as ja
+        out: dict[str, Any] = {"ok": False, "error": redact.secrets(str(exc)), "maybe_done": False, "status": None}
+        if isinstance(exc, ja.JobSpecError):
+            out["problems"] = exc.problems
+        if isinstance(exc, ja.JobsError):
+            out |= {"maybe_done": exc.maybe_done, "status": exc.status, "idempotency_token": exc.idempotency_token}
+        return out
+
+    def databricks_job_create(self, connection: str, spec: str, confirmed: bool = False) -> dict[str, Any]:
+        """Create the job, paused (POST jobs/create), once. Only with ``confirmed``, which the app sends
+        from its own confirm dialog; the spec is checked first, so a bad one never spends the confirm."""
+        from .engines import authorization, databricks_auth, databricks_job_authoring as ja
+        try:
+            parsed = self._job_spec(spec)
+            jobs = self._job_authoring(connection)
+            grant = authorization.confirmed(ja.CREATE_ENGINE, jobs.host, self._job_who()) if confirmed else None
+            return redact.walk(jobs.create_job(parsed, grant))
+        except (ja.JobSpecError, ja.JobsError, authorization.RemoteNotAuthorized, databricks_auth.DatabricksAuthError) as exc:
+            return self._job_failed(exc)
+
+    def databricks_job_run(self, connection: str, job_id: str, confirmed: bool = False,
+                           idempotency_token: str = "") -> dict[str, Any]:
+        """Start one run of the job (POST jobs/run-now), once, with an idempotency token. Only with
+        ``confirmed``, from the app's confirm dialog. The run bills DBUs."""
+        from .engines import authorization, databricks_auth, databricks_job_authoring as ja
+        try:
+            jobs = self._job_authoring(connection)
+            grant = authorization.confirmed(ja.RUN_ENGINE, jobs.host, self._job_who()) if confirmed else None
+            # Not redact.walk: it removes any key named like a token, and the idempotency token is no
+            # secret (it only stops a second run). Every value here was checked by run_now's patterns.
+            return jobs.run_now(str(job_id), grant, str(idempotency_token or ""))
+        except (ja.JobsError, authorization.RemoteNotAuthorized, databricks_auth.DatabricksAuthError) as exc:
+            return self._job_failed(exc)
+
+    def databricks_jobs_named(self, connection: str, name: str) -> dict[str, Any]:
+        """The workspace's jobs called ``name`` (GET jobs/list): what to check after Create may have
+        happened without an answer."""
+        from .engines import databricks_auth, databricks_sql
+        try:
+            rows = self._job_authoring(connection).jobs_named(str(name)[:4096])
+        except (databricks_auth.DatabricksAuthError, databricks_sql.DatabricksError) as exc:
+            return {"ok": False, "error": redact.secrets(str(exc)), "jobs": []}
+        return redact.walk({"ok": True, "jobs": rows})
 
     def snowflake_check(self, connection: str) -> dict[str, Any]:
         """Check a Snowflake connection (a ``profile:<id>:<connection>`` key) field by field: sign-in,
@@ -403,6 +515,53 @@ class EnginesMixin:
         except (snowflake_auth.SnowflakeAuthError, snowflake_remote.SnowflakeError) as exc:
             return {"ok": False, "kind": kind, "items": [], "next": "", "error": redact.secrets(str(exc))}
         return redact.walk(page | {"ok": True})
+
+    def snowflake_warehouses(self, connection: str) -> dict[str, Any]:
+        """Workspaces > Snowflake > Compute: the warehouses the connection's role sees, from SHOW
+        WAREHOUSES as that role, with no warehouse: nothing resumes and no warehouse credits are used.
+        Read only: nothing here starts, stops or changes a warehouse."""
+        from .engines import snowflake_auth, snowflake_compute, snowflake_remote
+        conn, _, _ = self._snowflake_connection(connection)
+        try:
+            out = snowflake_compute.warehouses(conn, self._snowflake_client(conn))
+        except (snowflake_auth.SnowflakeAuthError, snowflake_remote.SnowflakeError) as exc:
+            return {"ok": False, "items": [], "error": redact.secrets(str(exc))}
+        return redact.walk(out | {"ok": True})
+
+    def access_platform_grants(self, databricks: str = "", databricks_objects: list[Any] | None = None,
+                               snowflake: str = "", snowflake_objects: list[Any] | None = None) -> dict[str, Any]:
+        """OneLake > Access > Databricks and Snowflake (PB-146, Preview): who holds grants on these Unity Catalog
+        and Snowflake objects, read with each connection (keys from engine_connections). Read only: GETs on the
+        Unity Catalog permissions API and SHOW GRANTS with no warehouse. Nothing is granted or revoked."""
+        from . import grants_review
+        from .engines import databricks_auth, snowflake_auth
+        from .engines import snowflake_objects as sf_objects
+        if not (databricks and databricks_objects) and not (snowflake and snowflake_objects):
+            raise ValueError("Choose a Databricks or Snowflake connection and name at least one object to review.")
+        parts: list[dict[str, Any]] = []
+        failed: list[dict[str, Any]] = []
+        if databricks and databricks_objects:
+            conn, _, _ = self._connection(databricks)
+            label = str(conn.get("name") or conn.get("host") or databricks)
+            try:
+                if not conn.get("host"):
+                    raise ValueError("That connection isn't a Databricks workspace connection. Choose another in "
+                                     "Settings > Connections.")
+                client = self._discovery_client(conn)
+            except (databricks_auth.DatabricksAuthError, ValueError) as exc:
+                failed.append({"platform": "databricks", "connection": label, "error": redact.secrets(str(exc))})
+            else:
+                parts.append(grants_review.databricks(client, databricks_objects, connection=label))
+        if snowflake and snowflake_objects:
+            conn, _, _ = self._snowflake_connection(snowflake)
+            label = str(conn.get("name") or conn.get("account") or snowflake)
+            try:
+                browser = sf_objects.Browser(conn, self._snowflake_client(conn))
+            except snowflake_auth.SnowflakeAuthError as exc:
+                failed.append({"platform": "snowflake", "connection": label, "error": redact.secrets(str(exc))})
+            else:
+                parts.append(grants_review.snowflake(browser, snowflake_objects, connection=label))
+        return redact.walk(grants_review.review(parts) | {"not_signed_in": failed})
 
     def snowflake_object(self, connection: str, database: str, schema: str, name: str, view: bool = False,
                          offset: int = 0, limit: int = 200) -> dict[str, Any]:
@@ -480,6 +639,57 @@ class EnginesMixin:
         snowflake_history._bounded(hours, 1, snowflake_history.MAX_HOURS, "The time window in hours")
         return self._snowflake_read(connection, bool(confirmed), lambda conn, authorization, client:
                                     snowflake_history.query_history(conn, authorization, hours=hours, client=client),
+                                    remembered=bool(remembered))
+
+    def _snowflake_show(self, connection: str, read: Any) -> dict[str, Any]:
+        """A Monitor > Snowflake list read with SHOW as the connection's role, with no warehouse."""
+        from .engines import snowflake_auth, snowflake_remote
+        conn, _, _ = self._snowflake_connection(connection)
+        try:
+            out = read(conn, self._snowflake_client(conn))
+        except (snowflake_auth.SnowflakeAuthError, snowflake_remote.SnowflakeError) as exc:
+            return {"ok": False, "items": [], "error": redact.secrets(str(exc))}
+        return redact.walk(out | {"ok": True, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+
+    def snowflake_tasks(self, connection: str) -> dict[str, Any]:
+        """Monitor > Snowflake > Tasks (Preview): every task the role sees, from SHOW TASKS. No warehouse,
+        and never a task's SQL."""
+        from .engines import snowflake_monitor
+        return self._snowflake_show(connection, snowflake_monitor.tasks)
+
+    def snowflake_dynamic_tables(self, connection: str) -> dict[str, Any]:
+        """Monitor > Snowflake > Dynamic tables (Preview): SHOW DYNAMIC TABLES. No warehouse."""
+        from .engines import snowflake_monitor
+        return self._snowflake_show(connection, snowflake_monitor.dynamic_tables)
+
+    def snowflake_task_runs(self, connection: str, hours: int = 24, confirmed: bool = False,
+                            remembered: bool = False) -> dict[str, Any]:
+        """Task runs of the last ``hours`` (TASK_HISTORY): one SELECT on the connection's warehouse, so
+        nothing runs without ``confirmed`` or a policy that allows it."""
+        from .engines import snowflake_monitor
+        hours = snowflake_monitor._hours(int(hours))
+        return self._snowflake_read(connection, bool(confirmed), lambda conn, authorization, client:
+                                    snowflake_monitor.task_runs(conn, authorization, client, hours),
+                                    remembered=bool(remembered))
+
+    def snowflake_refreshes(self, connection: str, hours: int = 24, confirmed: bool = False,
+                            remembered: bool = False) -> dict[str, Any]:
+        """Dynamic table refreshes of the last ``hours`` (DYNAMIC_TABLE_REFRESH_HISTORY), as task runs are."""
+        from .engines import snowflake_monitor
+        hours = snowflake_monitor._hours(int(hours))
+        return self._snowflake_read(connection, bool(confirmed), lambda conn, authorization, client:
+                                    snowflake_monitor.refreshes(conn, authorization, client, hours),
+                                    remembered=bool(remembered))
+
+    def snowflake_loads(self, connection: str, table: str, hours: int = 24, confirmed: bool = False,
+                        remembered: bool = False) -> dict[str, Any]:
+        """COPY INTO and Snowpipe loads into ``table`` (DATABASE.SCHEMA.TABLE) of the last ``hours``
+        (COPY_HISTORY), as task runs are."""
+        from .engines import snowflake_monitor
+        hours = snowflake_monitor._hours(int(hours))
+        snowflake_monitor.table_literal(table)   # refuses a name it can't read before anything is sent
+        return self._snowflake_read(connection, bool(confirmed), lambda conn, authorization, client:
+                                    snowflake_monitor.loads(conn, authorization, table, client, hours),
                                     remembered=bool(remembered))
 
     def snowflake_credits(self, connection: str, days: int = 30, confirmed: bool = False) -> dict[str, Any]:

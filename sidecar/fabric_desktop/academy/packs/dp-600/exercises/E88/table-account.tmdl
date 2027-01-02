@@ -1,0 +1,13 @@
+/// One row per bank account.
+table Account
+	column AccountKey
+		dataType: int64
+		isHidden
+		sourceColumn: AccountKey
+	/// Account number.
+	column Account
+		dataType: string
+		sourceColumn: Account
+	partition Account = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Account"]}[Data] in T

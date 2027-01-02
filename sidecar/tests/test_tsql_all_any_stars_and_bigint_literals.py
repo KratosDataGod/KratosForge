@@ -10,13 +10,14 @@ import datetime as dt
 import duckdb
 import pytest
 
+from fabric_desktop.duckdb_rows import keep_try_cast
 from fabric_desktop.localdata.tsql import translate
 
 OVERFLOW = "Arithmetic overflow error converting expression to data type bigint"
 
 
 def run(sql: str) -> list[tuple]:
-    con = duckdb.connect()
+    con = keep_try_cast(duckdb.connect())  # WR-1330: as the engine's connections, with its functions
     try:
         return con.execute(translate(sql)[0][0]).fetchall()
     finally:
@@ -24,7 +25,7 @@ def run(sql: str) -> list[tuple]:
 
 
 def run_on_t(sql: str, columns: dict[str, str], rows: str) -> list[tuple]:
-    con = duckdb.connect()
+    con = keep_try_cast(duckdb.connect())  # WR-1330: as the engine's connections, with its functions
     try:
         con.execute("CREATE SCHEMA dbo")
         con.execute(f"CREATE TABLE dbo.t ({', '.join(f'{c} {k}' for c, k in columns.items())})")

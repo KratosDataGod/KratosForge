@@ -242,11 +242,11 @@ def test_lookup_and_get_metadata_use_onelakes_short_read_limits(svc, monkeypatch
         return real(uri, *args, **kw)
 
     root, _ = svc._proof_location(LS)
-    monkeypatch.setattr(svc, "_proof_location", lambda ref: (root, lambda: onelake.storage_options("tok")))
+    monkeypatch.setattr(svc, "_proof_location", lambda ref: (root, lambda: onelake.storage_options("tok", "abfss://ws@onelake.dfs.fabric.microsoft.com/lh")))
     monkeypatch.setattr(deltalake, "DeltaTable", table)
     r = start(svc, pipeline(lookup("First", table_ds("orders")), metadata("Meta", table_ds("orders"), ["columnCount"])))
     assert r["state"] == "succeeded", r
-    assert len(seen) == 2 and all(o == onelake.read_storage_options("tok") for o in seen)
+    assert len(seen) == 2 and all(o == onelake.read_storage_options("tok", "abfss://ws@onelake.dfs.fabric.microsoft.com/lh") for o in seen)
     assert all(o["retry_timeout"] == onelake.READ_RETRY_TIMEOUT and o["bearer_token"] == "tok" for o in seen)
 
 

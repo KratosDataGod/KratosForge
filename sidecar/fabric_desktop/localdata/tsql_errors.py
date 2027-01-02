@@ -48,6 +48,8 @@ _RAISED = "Invalid Input Error: "  # how DuckDB's error() gives a message the tr
 _INTEGERS = {"INT32": "int", "INT64": "bigint", "INT16": "smallint", "UINT8": "tinyint"}
 _ARITHMETIC = re.compile(r"^Out of Range Error: Overflow in (?:addition|subtraction|multiplication) of "
                          r"(?P<kind>INT32|INT64|INT16|UINT8|DECIMAL\(\d+\)) \(")
+# WR-1330: DuckDB 2 stops a decimal SUM past 38 digits (an AVG sums too); T-SQL sums in decimal(38, s) and stops too.
+_DECIMAL_SUM = re.compile(r"^Out of Range Error: Overflow in SUM of DECIMAL\b")
 _ABS = re.compile(r"^Out of Range Error: Overflow on abs\((?P<value>-\d+)\)$")
 _ABS_KINDS = {str(-2 ** 31): "int", str(-2 ** 63): "bigint"}  # the one value of each whose ABS overflows
 # WR-278: x / -1 overflows only for a type's smallest value, so the value names the type (a tinyint is never negative).
@@ -59,6 +61,9 @@ _QUOTED = re.compile(r"'(?:[^']|'')*'")
 _COLUMN_CAST = re.compile(r"^Conversion Error: Type (?:U?INT\d+|DECIMAL\(\d+,\d+\)|DOUBLE|FLOAT) with value \S+ "
                           r"can't be cast because the value is out of range for the destination type "
                           r"(?P<kind>INT32|INT64|INT16|UINT8) when casting from source column ")
+# WR-1332: a float past real's range, CAST to REAL (DuckDB's FLOAT), in a column or a constant
+_TO_REAL = re.compile(r"^Conversion Error: Type DOUBLE with value \S+ can't be cast because the value is out of range "
+                      r"for the destination type FLOAT\b")
 _TEXT_TO = re.compile(r"""^Conversion Error: Could not convert string (?P<q>["'])(?P<value>.*)(?P=q) to """
                       r"(?P<kind>INT32|INT64|INT16|UINT8|DECIMAL\(\d+,\d+\)|DOUBLE|FLOAT)"
                       r"(?: when casting from source column \S+)?$")  # WR-738: a column's text too
@@ -90,7 +95,7 @@ _NUMBERS = [
     (re.compile(r"^The \w+ function requires \d+ to \d+ arguments\.$"), 189, 15),
     (re.compile(r"^Conversion failed when converting the n?varchar value '.*' to data type \w+\.$", re.DOTALL), 245, 16),
     (re.compile(r"^The conversion of the n?varchar value '.*' overflowed an int column\.$", re.DOTALL), 248, 16),
-    (re.compile(r"^Error converting data type varchar to (?:numeric|float|real)\.$"), 8114, 16),
+    (re.compile(r"^Error converting data type n?varchar to (?:numeric|float|real|varbinary)\.$"), 8114, 16),
     (re.compile(r"^Conversion failed when converting date and/or time from character string\.$"), 241, 16),
     # WR-719: Database Engine events and errors 289 and 517, in their words
     (re.compile(r"^Cannot construct data type date, some of the arguments have values which are not valid\.$"), 289, 16),
@@ -192,12 +197,16 @@ def _arithmetic(first: str, sql: str) -> str | None:
     overflow = "Arithmetic overflow error converting expression to data type {}."
     if found := _ARITHMETIC.match(first):
         return overflow.format(_INTEGERS.get(found["kind"], "numeric"))
+    if _DECIMAL_SUM.match(first):
+        return overflow.format("numeric")
     if (found := _DIVISION.fullmatch(first)) and found["value"] in _DIVISION_KINDS and "%" not in _QUOTED.sub("", sql):
         return overflow.format(_DIVISION_KINDS[found["value"]])
     if (found := _ABS.fullmatch(first)) and found["value"] in _ABS_KINDS:
         return overflow.format(_ABS_KINDS[found["value"]])
     if found := _COLUMN_CAST.match(first):
         return overflow.format(_INTEGERS[found["kind"]])
+    if _TO_REAL.match(first):
+        return overflow.format("real")
     if found := _TEXT_TO.fullmatch(first):
         kind, value = found["kind"], found["value"]
         if kind in _INTEGERS:

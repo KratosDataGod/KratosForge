@@ -134,7 +134,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Only the views in the schema, not its tables"
+          "text": "Only the views in the schema, not its tables, unless SELECT is also granted on the catalog"
         },
         {
           "id": "b",
@@ -154,9 +154,320 @@
       ],
       "explanation": "A grant on a schema applies to its current and future objects; USE CATALOG and USE SCHEMA are needed to reach anything inside.",
       "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/privileges-reference",
-      "version": 2,
+      "version": 3,
       "status": "live",
-      "reviewed": "2026-11-03"
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.2-q6",
+      "type": "single",
+      "stem": "A data engineer must let the service principal used by a deployment job create tables in `main.etl`. The service principal's application ID is `7f3c...-a1b2`. Which statement fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "GRANT CREATE TABLE ON SCHEMA main.etl TO SERVICE_PRINCIPAL 'deploy-job'"
+        },
+        {
+          "id": "b",
+          "text": "GRANT CREATE TABLE ON SCHEMA main.etl TO USER `7f3c...-a1b2`"
+        },
+        {
+          "id": "c",
+          "text": "GRANT CREATE TABLE ON CATALOG main TO `deploy-job@service`"
+        },
+        {
+          "id": "d",
+          "text": "GRANT CREATE TABLE ON SCHEMA main.etl TO `7f3c...-a1b2`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A service principal is identified by its application ID. Names with special characters are enclosed in backticks. Databricks recommends granting CREATE TABLE at the schema level.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.2-q7",
+      "type": "single",
+      "stem": "A user runs REVOKE SELECT ON TABLE main.sales.orders FROM `interns` but the group never had that grant. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The statement succeeds; it makes sure the privilege is absent"
+        },
+        {
+          "id": "b",
+          "text": "The statement fails with an error that no such grant exists"
+        },
+        {
+          "id": "c",
+          "text": "The statement adds a deny rule so the privilege can't be granted later"
+        },
+        {
+          "id": "d",
+          "text": "The statement revokes SELECT on every table in the schema instead"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A REVOKE succeeds even if the privilege was never granted; it ensures the privilege is absent.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.2-q8",
+      "type": "single",
+      "stem": "The `finance` group gets `GRANT SELECT ON CATALOG finance_cat`. A month later a new table is created in `finance_cat.gold`. Can the group query it, given USE CATALOG and USE SCHEMA?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No, because grants apply only to tables that existed when they were made"
+        },
+        {
+          "id": "b",
+          "text": "Yes, because a catalog-level grant applies to current and future objects in the catalog"
+        },
+        {
+          "id": "c",
+          "text": "No, because SELECT can only be granted on individual tables"
+        },
+        {
+          "id": "d",
+          "text": "Only after the table's owner runs `REFRESH GRANTS` on it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A privilege granted at catalog level applies to current and future objects in the catalog; schema-level grants work the same way within a schema.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/privileges-reference",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.2-q9",
+      "type": "single",
+      "stem": "A team lead holds `ALL PRIVILEGES` on a table but can't transfer its ownership or change its grants. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ALL PRIVILEGES applies only to data reads and writes, never to metadata"
+        },
+        {
+          "id": "b",
+          "text": "ALL PRIVILEGES expires after 30 days and must be granted again"
+        },
+        {
+          "id": "c",
+          "text": "ALL PRIVILEGES doesn't include MANAGE, which is needed to manage privileges and ownership"
+        },
+        {
+          "id": "d",
+          "text": "Only account admins can ever change grants on a table"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "MANAGE allows managing privileges, transferring ownership, renaming and dropping an object. ALL PRIVILEGES does not include MANAGE, EXTERNAL USE SCHEMA, EXTERNAL USE LOCATION or READ METADATA.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/privileges-reference",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.2-q10",
+      "type": "single",
+      "stem": "Analysts should be able to find tables in a catalog and request access, but not read any data yet. Which privilege fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`USE CATALOG` on the catalog"
+        },
+        {
+          "id": "b",
+          "text": "`SELECT` on the catalog"
+        },
+        {
+          "id": "c",
+          "text": "`READ METADATA` on each table"
+        },
+        {
+          "id": "d",
+          "text": "`BROWSE` on the catalog"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "BROWSE lets users discover objects, view their metadata and request access without USE CATALOG or USE SCHEMA. For tables it can only be granted at the catalog level.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/privileges-reference",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.2-q11",
+      "type": "single",
+      "stem": "A data engineer wants to see who has access to `main.sales.orders`. Which statement lists the grants?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`SHOW GRANTS ON TABLE main.sales.orders`"
+        },
+        {
+          "id": "b",
+          "text": "`DESCRIBE GRANTS main.sales.orders`"
+        },
+        {
+          "id": "c",
+          "text": "`SELECT * FROM main.sales.orders.grants`"
+        },
+        {
+          "id": "d",
+          "text": "`SHOW PRIVILEGES FOR main.sales.orders`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "SHOW GRANTS [principal] ON `<securable-type>` `<securable-name>` lists grants. Users without owner or MANAGE rights see only their own grants.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.2-q12",
+      "type": "multiple",
+      "stem": "Which principals can grant privileges on the table `main.sales.orders`? Choose two.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Any user with `SELECT` on the table"
+        },
+        {
+          "id": "b",
+          "text": "The table's owner"
+        },
+        {
+          "id": "c",
+          "text": "Any user with `MODIFY` on the table"
+        },
+        {
+          "id": "d",
+          "text": "A user with `MANAGE` on the table"
+        }
+      ],
+      "answer": [
+        "b",
+        "d"
+      ],
+      "explanation": "The object owner, the owner of the containing catalog or schema, a user with MANAGE on the object, and a metastore admin can grant privileges.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.2-q13",
+      "type": "single",
+      "stem": "A data engineer tries DENY SELECT ON TABLE main.hr.salaries TO `contractors` to block a group even if someone grants it SELECT later. What does Unity Catalog actually offer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A DENY statement for any privilege, which always wins over grants on the object"
+        },
+        {
+          "id": "b",
+          "text": "No DENY for SELECT: ABAC DENY policies (Beta) can deny only MANAGE ACCESS CONTROL"
+        },
+        {
+          "id": "c",
+          "text": "A DENY statement for SELECT and MODIFY only, on tables but not on views"
+        },
+        {
+          "id": "d",
+          "text": "A REVOKE ... PERMANENTLY option that blocks the privilege from being granted again"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "ABAC DENY policies are in Beta and can deny only MANAGE ACCESS CONTROL; SELECT and MODIFY aren't supported. Data access is granted and revoked with GRANT and REVOKE.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/deny-policies",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.2-q14",
+      "type": "single",
+      "stem": "A DENY policy denies MANAGE ACCESS CONTROL on tables tagged `pii` to the `analysts` group. One analyst owns such a table. Can that analyst change the table's grants?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes, because ownership of a table always wins over a DENY policy"
+        },
+        {
+          "id": "b",
+          "text": "Yes, because a DENY applies only to privileges granted through a group"
+        },
+        {
+          "id": "c",
+          "text": "No, because a DENY overrides grants of that privilege, including through ownership"
+        },
+        {
+          "id": "d",
+          "text": "Only after a metastore admin adds the analyst to the policy's EXCEPT list"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A DENY overrides any grant of the same privilege, including inherited and group grants and ownership. Denied principals can't grant or revoke privileges or change ownership. Metastore admins are always exempt.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/deny-policies",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
+    },
+    {
+      "id": "7.2-q15",
+      "type": "single",
+      "stem": "An admin wants to check which DENY policies apply to a table, but `SHOW GRANTS ON TABLE` doesn't list them. What should they run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`SHOW GRANTS ON TABLE` with the `DENY` keyword"
+        },
+        {
+          "id": "b",
+          "text": "`DESCRIBE TABLE EXTENDED` on the table"
+        },
+        {
+          "id": "c",
+          "text": "`SHOW DENY RULES IN CATALOG`"
+        },
+        {
+          "id": "d",
+          "text": "`SHOW EFFECTIVE POLICIES` on the table"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "SHOW GRANTS, GetPermissions and GetEffectivePermissions don't show DENY policies; use SHOW EFFECTIVE POLICIES.",
+      "source": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/deny-policies",
+      "version": 1,
+      "status": "draft",
+      "reviewed": "2026-12-27"
     }
   ]
 }

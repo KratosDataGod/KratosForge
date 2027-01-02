@@ -1,0 +1,195 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "cleansing.cast_types",
+  "version": "1.0.0",
+  "name": "Change column types",
+  "description": "Changes columns to text, whole numbers, decimals, yes/no, dates or timestamps with one strict rule on every engine, and counts the values that don't convert instead of guessing.",
+  "category": "cleansing",
+  "tags": [
+    "cast",
+    "convert",
+    "change type",
+    "data type",
+    "integer",
+    "decimal",
+    "boolean",
+    "date",
+    "timestamp",
+    "cleansing"
+  ],
+  "purpose": "Files and APIs often deliver every column as text, and each engine casts text a little differently. A small set of types with one written rule for each keeps results the same in Fabric, Databricks and Snowflake, and the counts show what didn't fit.",
+  "learning_objectives": [
+    "Change column types with an explicit rule instead of a loose cast.",
+    "Tell a missing value from one that didn't convert.",
+    "Decide whether values that don't convert stop the run."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data with the columns to change."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The same rows and columns, with the picked columns in their new types."
+    },
+    {
+      "name": "metrics_name",
+      "kind": "dict",
+      "description": "rows, the type each column became, and per column the count of values that didn't convert with up to 5 examples."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to change."
+    },
+    {
+      "name": "text_columns",
+      "label": "Columns to make text",
+      "type": "columns",
+      "required": false,
+      "help": "Columns that become text. They can be text, whole numbers, yes/no, dates or timestamps."
+    },
+    {
+      "name": "integer_columns",
+      "label": "Columns to make whole numbers",
+      "type": "columns",
+      "required": false,
+      "help": "Columns that become whole numbers (64-bit). They can be text, whole numbers, decimals or yes/no."
+    },
+    {
+      "name": "decimal_columns",
+      "label": "Columns to make decimals",
+      "type": "columns",
+      "required": false,
+      "help": "Columns that become decimal numbers (double). They can be text, whole numbers, decimals or yes/no."
+    },
+    {
+      "name": "boolean_columns",
+      "label": "Columns to make yes/no",
+      "type": "columns",
+      "required": false,
+      "help": "Columns that become true or false. They can be text, whole numbers (1 and 0) or yes/no."
+    },
+    {
+      "name": "date_columns",
+      "label": "Columns to make dates",
+      "type": "columns",
+      "required": false,
+      "help": "Columns that become dates. They can be text like 2026-04-03, dates or timestamps."
+    },
+    {
+      "name": "timestamp_columns",
+      "label": "Columns to make timestamps",
+      "type": "columns",
+      "required": false,
+      "help": "Columns that become timestamps. They can be text like 2026-04-03 14:30:00, dates or timestamps."
+    },
+    {
+      "name": "on_invalid",
+      "label": "Values that don't convert",
+      "type": "option",
+      "options": [
+        "error",
+        "missing"
+      ],
+      "default": "error",
+      "help": "error stops the run and names the column and an example. missing makes them null and counts them."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "typed_df",
+      "help": "Name for the changed data."
+    },
+    {
+      "name": "metrics_name",
+      "label": "Metrics variable",
+      "type": "variable",
+      "default": "cast_metrics",
+      "help": "Name for the counts."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "orders",
+      "integer_columns": [
+        "quantity"
+      ],
+      "decimal_columns": [
+        "amount"
+      ],
+      "date_columns": [
+        "order_date"
+      ],
+      "on_invalid": "missing"
+    }
+  },
+  "expected_results": "typed_df has quantity as whole numbers, amount as decimals and order_date as dates. cast_metrics counts values like 'n/a' or '1.0' in quantity that didn't convert.",
+  "error_handling": "Stops with ValueError when no column is picked or a column is picked for two types. Stops with TypeError when a column's current type can't become the type picked for it. Stops with ValueError when on_invalid is error and a value doesn't convert, naming the column and an example.",
+  "limitations": [
+    "Text is trimmed of spaces, tabs and line breaks first, and empty text becomes missing without counting as a value that didn't convert.",
+    "Text becomes a whole number only when it is digits with an optional sign, up to 18 digits. So '1.0', '1,000' and '1e3' don't convert.",
+    "Decimals become whole numbers only when they have nothing after the point, so 2.0 gives 2 but 2.5 and NaN don't convert. Decimal columns are read as double first, so very long decimals can lose digits.",
+    "Text becomes a decimal only when it is digits with an optional sign and one point, like -3.5 or .5. Thousands separators, currency signs and exponents don't convert. Use Parse numbers from text for those.",
+    "Yes/no reads true, false, yes, no, 1 and 0 in any case, and whole numbers 1 and 0. Anything else doesn't convert.",
+    "Dates read only 2026-04-03, and timestamps only 2026-04-03 14:30:00 or 2026-04-03T14:30:00, with years 1000 to 9999. Fractions of a second and time zones aren't read.",
+    "Timestamps become text as 2026-04-03 14:30:00, without fractions of a second. Decimals can't become text, because engines write them differently.",
+    "Timestamps with a time zone aren't changed by Polars or DuckDB. On Spark, a session time zone other than UTC can move timestamps that carry one."
+  ],
+  "performance": "Column expressions only, plus one small count per column for the metrics. No shuffle.",
+  "security": "Column names reach the code as quoted literals.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "cleansing-cast-types"
+  ],
+  "tests": [
+    {"name": "text to every type, with blanks and bad values", "config": {"source": "df", "integer_columns": ["i"], "decimal_columns": ["d"], "boolean_columns": ["b"], "date_columns": ["dt"], "timestamp_columns": ["ts"], "on_invalid": "missing"}, "inputs": {"df": {"columns": {"i": "string", "d": "string", "b": "string", "dt": "string", "ts": "string"}, "rows": [["42", "1.5", "yes", "2024-02-29", "2024-02-29 13:45:00"], [" +7 ", ".5", "FALSE", "2023-02-29", "2024-01-31T08:00:00"], ["1.0", "1e3", "maybe", "2024-1-5", "2024-01-31 24:00:00"], ["", "  ", "0", null, "2024-01-31"], [null, "-3.", "1", "0999-01-01", null], ["-007", "10", " True ", "2000-02-29", "1900-02-29 00:00:00"]]}}, "expect": {"tables": {"typed_df": {"columns": ["i", "d", "b", "dt", "ts"], "rows": [[42, 1.5, true, "2024-02-29", "2024-02-29 13:45:00"], [7, 0.5, false, null, "2024-01-31 08:00:00"], [null, null, null, null, null], [null, null, false, null, null], [null, -3.0, true, null, null], [-7, 10.0, true, "2000-02-29", null]]}}, "values": {"cast_metrics": {"rows": 6, "invalid": {"i": 1, "d": 1, "b": 1, "dt": 3, "ts": 3}, "examples": {"i": ["1.0"], "d": ["1e3"], "b": ["maybe"], "dt": ["0999-01-01", "2023-02-29", "2024-1-5"], "ts": ["1900-02-29 00:00:00", "2024-01-31", "2024-01-31 24:00:00"]}}}}},
+    {"name": "numbers, yes/no, dates and timestamps", "config": {"source": "df", "text_columns": ["n", "at"], "boolean_columns": ["k"], "integer_columns": ["x", "f"], "decimal_columns": ["m"], "timestamp_columns": ["day"], "date_columns": ["t2"], "on_invalid": "missing", "output_name": "out", "metrics_name": "m_out"}, "inputs": {"df": {"columns": {"n": "int", "k": "int", "x": "float", "f": "bool", "m": "int", "day": "date", "at": "timestamp", "t2": "timestamp"}, "rows": [[1, 1, 2.0, true, 3, "2024-03-10", "2024-03-10 02:30:00", "2024-03-10 23:59:59"], [-20, 0, 2.5, false, null, null, "2024-01-01 00:00:00", "2024-01-01 00:00:00"], [null, 2, "nan", null, -4, "1999-12-31", null, null], [5, null, -3.0, true, 0, "2024-01-01", "2024-12-31 23:59:59", "1999-12-31 12:00:00"]]}}, "expect": {"tables": {"out": {"columns": ["n", "k", "x", "f", "m", "day", "at", "t2"], "rows": [["1", true, 2, 1, 3.0, "2024-03-10 00:00:00", "2024-03-10 02:30:00", "2024-03-10"], ["-20", false, null, 0, null, null, "2024-01-01 00:00:00", "2024-01-01"], [null, null, null, null, -4.0, "1999-12-31 00:00:00", null, null], ["5", null, -3, 1, 0.0, "2024-01-01 00:00:00", "2024-12-31 23:59:59", "1999-12-31"]]}}, "values": {"m_out": {"rows": 4, "invalid": {"n": 0, "at": 0, "x": 2, "f": 0, "m": 0, "k": 1, "day": 0, "t2": 0}, "examples": {"n": [], "at": [], "x": ["2.5", "nan"], "f": [], "m": [], "k": ["2"], "day": [], "t2": []}}}}},
+    {"name": "yes/no and dates become text", "config": {"source": "df", "text_columns": ["b", "d"], "output_name": "out"}, "inputs": {"df": {"columns": {"b": "bool", "d": "date"}, "rows": [[true, "2026-04-03"], [false, null], [null, "1999-01-31"]]}}, "expect": {"tables": {"out": {"columns": ["b", "d"], "rows": [["true", "2026-04-03"], ["false", null], [null, "1999-01-31"]]}}}},
+    {"name": "a value that doesn't convert stops the run by default", "config": {"source": "df", "integer_columns": ["a"]}, "inputs": {"df": {"columns": {"a": "string"}, "rows": [["1"], ["1.0"], [null]]}}, "expect": {"raises": "such as '1.0'"}},
+    {"name": "decimals can't become text", "config": {"source": "df", "text_columns": ["x"]}, "inputs": {"df": {"columns": {"x": "float"}, "rows": [[1.5]]}}, "expect": {"raises": "can't become text"}},
+    {"name": "dates can't become whole numbers", "config": {"source": "df", "integer_columns": ["d"]}, "inputs": {"df": {"columns": {"d": "date"}, "rows": [["2026-01-01"]]}}, "expect": {"raises": "can't become integer"}},
+    {"name": "a column picked for two types is refused", "config": {"source": "df", "text_columns": ["a"], "integer_columns": ["a"]}, "inputs": {"df": {"columns": {"a": "string"}, "rows": [["1"]]}}, "expect": {"raises": "more than one type"}},
+    {"name": "at least one column is needed", "config": {"source": "df"}, "inputs": {"df": {"columns": {"a": "string"}, "rows": [["1"]]}}, "expect": {"raises": "Pick at least one column"}}
+  ]
+}

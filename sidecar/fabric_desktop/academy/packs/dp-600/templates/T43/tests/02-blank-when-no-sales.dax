@@ -1,0 +1,32 @@
+// T43 test 02: blank behavior when there are no sales
+// The T01 Sales rows are all in January and February 2025.
+// So March 2025 and the whole of 2026 have no sales.
+// Margin % uses DIVIDE, so it should return blank there, not an error and not zero.
+// Expected and Actual are text here, so a blank shows as the word blank.
+EVALUATE
+UNION(
+	ROW(
+		"Test", "Margin % in 2026 is blank",
+		"Expected", "blank",
+		"Actual", VAR v = CALCULATE([Margin %], 'Date'[Year] = 2026) RETURN IF(ISBLANK(v), "blank", FORMAT(v, "0.0000")),
+		"Pass", ISBLANK(CALCULATE([Margin %], 'Date'[Year] = 2026))
+	),
+	ROW(
+		"Test", "Margin % in March 2025 is blank",
+		"Expected", "blank",
+		"Actual", VAR v = CALCULATE([Margin %], 'Date'[Year] = 2025, 'Date'[Month Number] = 3) RETURN IF(ISBLANK(v), "blank", FORMAT(v, "0.0000")),
+		"Pass", ISBLANK(CALCULATE([Margin %], 'Date'[Year] = 2025, 'Date'[Month Number] = 3))
+	),
+	ROW(
+		"Test", "Sales Amount in 2026 is blank, not zero",
+		"Expected", "blank",
+		"Actual", VAR v = CALCULATE([Sales Amount], 'Date'[Year] = 2026) RETURN IF(ISBLANK(v), "blank", FORMAT(v, "0.00")),
+		"Pass", ISBLANK(CALCULATE([Sales Amount], 'Date'[Year] = 2026))
+	),
+	ROW(
+		"Test", "Margin % in January 2025 is not blank",
+		"Expected", "not blank",
+		"Actual", VAR v = CALCULATE([Margin %], 'Date'[Year] = 2025, 'Date'[Month Number] = 1) RETURN IF(ISBLANK(v), "blank", "not blank"),
+		"Pass", NOT ISBLANK(CALCULATE([Margin %], 'Date'[Year] = 2025, 'Date'[Month Number] = 1))
+	)
+)

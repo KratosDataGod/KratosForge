@@ -1,0 +1,78 @@
+from pyspark.sql import functions as F
+
+column = {{column|py}}
+value = {{value|py}}
+{% if comparison != "is_missing" %}{% if comparison != "not_missing" %}dtype = dict({{source|py_ident}}.dtypes)[column]
+KINDS = {"string": "text", "tinyint": "whole number", "smallint": "whole number", "int": "whole number", "bigint": "whole number",
+         "float": "number", "double": "number", "date": "date", "timestamp": "timestamp", "timestamp_ntz": "timestamp", "boolean": "yes/no"}
+kind = KINDS.get(dtype)
+
+
+def is_date(text):
+    """True for a real calendar date written YYYY-MM-DD."""
+    if len(text) != 10 or text[4] != "-" or text[7] != "-" or not all(c in "0123456789" for c in text[:4] + text[5:7] + text[8:]):
+        return False
+    year, month, day = int(text[:4]), int(text[5:7]), int(text[8:])
+    leap = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+    days = [31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    return year >= 1 and 1 <= month <= 12 and 1 <= day <= days[month - 1]
+
+
+def is_timestamp(text):
+    """True for a real moment written YYYY-MM-DD HH:MM:SS."""
+    clock = text[11:]
+    if len(text) != 19 or text[10] != " " or not is_date(text[:10]) or clock[2] != ":" or clock[5] != ":":
+        return False
+    if not all(c in "0123456789" for c in clock[:2] + clock[3:5] + clock[6:]):
+        return False
+    return int(clock[:2]) < 24 and int(clock[3:5]) < 60 and int(clock[6:]) < 60
+
+
+if value is None:
+    raise ValueError(f"Type a value to compare column {column!r} with in Value, or pick is_missing or not_missing.")
+text = value.strip()
+target = None
+if kind == "text":
+    target = value
+elif kind == "whole number":
+    try:
+        target = int(text)
+    except ValueError:
+        raise ValueError(f"Column {column!r} holds whole numbers, but the value is {value!r}. Type a whole number such as 42.") from None
+elif kind == "number":
+    try:
+        target = float(text)
+    except ValueError:
+        pass
+    if target is None or target != target or target in (float("inf"), float("-inf")):
+        raise ValueError(f"Column {column!r} holds numbers, but the value is {value!r}. Type a number such as 9.5.")
+elif kind == "date":
+    if not is_date(text):
+        raise ValueError(f"Column {column!r} holds dates, but the value is {value!r}. Write it as YYYY-MM-DD, such as 2026-01-31.")
+    target = text
+elif kind == "timestamp":
+    if not is_timestamp(text):
+        raise ValueError(f"Column {column!r} holds timestamps, but the value is {value!r}. Write it as YYYY-MM-DD HH:MM:SS, such as 2026-01-31 08:00:00.")
+    target = text
+elif kind == "yes/no":
+    if text.lower() not in ("true", "false"):
+        raise ValueError(f"Column {column!r} holds yes/no values, but the value is {value!r}. Type true or false.")
+    target = text.lower() == "true"
+else:
+    raise TypeError(f"Column {column!r} is {dtype}, which this block can't compare. Pick a text, number, date, timestamp or yes/no column, or convert it first.")
+# Dates and timestamps were checked above and are cast to the column's own type. Spark reads a timestamp in the session time zone.
+literal = F.lit(target).cast(dtype) if kind in ("date", "timestamp") else F.lit(target)
+{% endif %}{% endif %}values = F.col("`" + column.replace("`", "``") + "`")
+{% if comparison == "is_missing" %}keep = values.isNull()
+{% endif %}{% if comparison == "not_missing" %}keep = values.isNotNull()
+{% endif %}{% if comparison == "equals" %}keep = values == literal
+{% endif %}{% if comparison == "not_equals" %}keep = values != literal
+{% endif %}{% if comparison == "greater" %}keep = values > literal
+{% endif %}{% if comparison == "greater_or_equal" %}keep = values >= literal
+{% endif %}{% if comparison == "less" %}keep = values < literal
+{% endif %}{% if comparison == "less_or_equal" %}keep = values <= literal
+{% endif %}# Missing values compare as missing, and filter drops them.
+{{output_name|py_ident}} = {{source|py_ident}}.filter(keep)
+rows, kept = {{source|py_ident}}.count(), {{output_name|py_ident}}.count()
+{{metrics_name|py_ident}} = {"rows": rows, "kept": kept, "dropped": rows - kept}
+print({{metrics_name|py_ident}})

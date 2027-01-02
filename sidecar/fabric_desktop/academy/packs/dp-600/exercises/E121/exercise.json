@@ -1,0 +1,102 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E121",
+  "version": 1,
+  "status": "draft",
+  "title": "Incremental refresh policy in TMDL",
+  "objectives": [
+    "3.2.5"
+  ],
+  "objective_text": "Add the RangeStart and RangeEnd parameters, filter the fact's query with them, and give the table a refresh policy that keeps five years and refreshes the last ten days, refreshing only days that changed.",
+  "scenario": "Harbor Outfitters reloads all of Sales, seven years of order lines, every night, and the refresh now runs close to its time limit. Finance needs five whole years of history. Orders can still change for about ten days after they're placed, and the source stamps every change in ModifiedDate.",
+  "prerequisites": [],
+  "minutes": 25,
+  "mode": "guided",
+  "difficulty": 2,
+  "class": "local_verified",
+  "adapter": "model_lab",
+  "engine_label": "Your model definition read with KratosForge's TMDL reader on this PC; nothing in it runs",
+  "lesson": "lesson.md",
+  "starter": "changes.tmdl",
+  "files": [
+    "Harbor.pbip",
+    "model.pbism",
+    "model.tmdl",
+    "relationships.tmdl",
+    "report.pbir",
+    "table-product.tmdl",
+    "table-sales.tmdl"
+  ],
+  "definition": {
+    "Harbor.Report/definition.pbir": "report.pbir",
+    "Harbor.SemanticModel/definition.pbism": "model.pbism",
+    "Harbor.SemanticModel/definition/model.tmdl": "model.tmdl",
+    "Harbor.SemanticModel/definition/relationships.tmdl": "relationships.tmdl",
+    "Harbor.SemanticModel/definition/tables/Product.tmdl": "table-product.tmdl",
+    "Harbor.SemanticModel/definition/tables/Sales.tmdl": "table-sales.tmdl",
+    "Harbor.pbip": "Harbor.pbip"
+  },
+  "datasets": [],
+  "parity": null,
+  "verifies": [
+    "Your change set adds the RangeStart and RangeEnd expressions and gives Sales a refresh policy that archives 5 years, refreshes 10 days, detects data changes with a polling expression, and is Import mode, read from the model definition on this PC."
+  ],
+  "does_not_verify": [
+    "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
+    "That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.",
+    "That the RangeStart and RangeEnd filter folds to the source, or that it uses >= and <. The M is read as text and not graded.",
+    "Partitions the service creates on the first refresh after publishing."
+  ],
+  "expected": {
+    "description": "expressions.tmdl: RangeStart and RangeEnd as DateTime parameters. Sales: refreshPolicy with rollingWindowGranularity: year, rollingWindowPeriods: 5, incrementalGranularity: day, incrementalPeriods: 10, a pollingExpression over ModifiedDate and a sourceExpression filtered with [OrderDate] >= RangeStart and [OrderDate] < RangeEnd."
+  },
+  "validation": [
+    {
+      "kind": "definition_reads",
+      "pass": "Every file in the definition reads, with nothing left out.",
+      "fail": "Part of the definition doesn't read; Run lists the line."
+    },
+    {
+      "kind": "objects_present",
+      "objects": [
+        {
+          "kind": "expression",
+          "name": "RangeStart"
+        },
+        {
+          "kind": "expression",
+          "name": "RangeEnd"
+        }
+      ],
+      "pass": "RangeStart and RangeEnd are in the model.",
+      "fail": "RangeStart or RangeEnd is missing."
+    },
+    {
+      "kind": "refresh_policy",
+      "table": "Sales",
+      "rolling_window_granularity": "year",
+      "rolling_window_periods": 5,
+      "incremental_granularity": "day",
+      "incremental_periods": 10,
+      "detect_data_changes": true,
+      "mode": "import",
+      "pass": "Sales keeps 5 years, refreshes the last 10 days and detects changed days.",
+      "fail": "Sales' refresh policy is missing, has the wrong periods, or doesn't detect data changes."
+    }
+  ],
+  "hints": [
+    "The parameter names are reserved and case-sensitive: RangeStart and RangeEnd, both DateTime.",
+    "The archive period (how much history to keep) is the rolling window; the refresh period (what's reloaded each time) is the incremental window.",
+    "Detect data changes is a polling expression that returns the latest ModifiedDate; it shouldn't be the column the data is partitioned by."
+  ],
+  "explanation": "Incremental refresh splits a large table into date partitions so each refresh reloads only recent data. It needs two DateTime parameters named exactly RangeStart and RangeEnd, and a filter on the query with >= for the start and < for the end so no row lands in two partitions; the filter should fold to the source. The policy's rolling window keeps five whole years in yearly partitions that aren't refreshed, and the incremental window reloads the last ten days, the span in which orders still change. Detect data changes reads the latest ModifiedDate for each period and skips days that haven't changed; it must be a different column from OrderDate.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-overview",
+    "https://learn.microsoft.com/analysis-services/tmdl/tmdl-overview"
+  ],
+  "reset": "Reset puts the starter change set back. The project you start from comes from the exercise.",
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11 (power-bi/connect-data/incremental-refresh-overview, stored copy of 2026-12-09): RangeStart and RangeEnd are reserved, case-sensitive date/time parameters; filter with >= and <; archive and incremental periods; detect data changes uses a date/time column that shouldn't be the partitioning column; the filter must fold.",
+    "Not confirmed on Learn: the TMDL property names of a refresh policy (refreshPolicy, rollingWindowGranularity, pollingExpression, sourceExpression). They are the Tabular Object Model's names, which KratosForge's reader uses."
+  ]
+}

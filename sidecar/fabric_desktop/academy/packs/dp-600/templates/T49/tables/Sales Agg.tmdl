@@ -1,0 +1,73 @@
+/// Aggregation table in Import mode: one row per order date and product. It stays hidden. Each column maps to the Sales detail table with alternateOf.
+table 'Sales Agg'
+	isHidden
+	alternateSourcePrecedence: 10
+	lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000060
+
+	column OrderDate
+		dataType: dateTime
+		isHidden
+		summarizeBy: none
+		sourceColumn: OrderDate
+		lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000061
+
+		alternateOf
+			baseColumn: Sales.OrderDate
+			summarization: groupBy
+
+	column ProductKey
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: ProductKey
+		lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000062
+
+		alternateOf
+			baseColumn: Sales.ProductKey
+			summarization: groupBy
+
+	column Quantity
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Quantity
+		lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000063
+
+		alternateOf
+			baseColumn: Sales.Quantity
+			summarization: sum
+
+	column SalesAmount
+		dataType: decimal
+		isHidden
+		summarizeBy: none
+		sourceColumn: SalesAmount
+		lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000064
+
+		alternateOf
+			baseColumn: Sales.SalesAmount
+			summarization: sum
+
+	/// Count table rows: maps to the Sales table, not a column, so COUNTROWS(Sales) can use it.
+	column SalesLineCount
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: SalesLineCount
+		lineageTag: 5c0e0049-3d4e-4f5a-9b6c-000000000065
+
+		alternateOf
+			baseTable: Sales
+			summarization: count
+
+	partition 'Sales Agg' = m
+		mode: import
+		source =
+				let
+				    Sales = SqlSource{[Schema = "dbo", Item = "FactSales"]}[Data],
+				    Grouped = Table.Group(Sales, {"OrderDate", "ProductKey"},
+				        {{"Quantity", each List.Sum([Quantity]), Int64.Type},
+				         {"SalesAmount", each List.Sum([SalesAmount]), Currency.Type},
+				         {"SalesLineCount", each Table.RowCount(_), Int64.Type}})
+				in
+				    Grouped

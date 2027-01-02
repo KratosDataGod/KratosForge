@@ -1,0 +1,160 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "transformation.union_frames",
+  "version": "1.0.0",
+  "name": "Stack two tables",
+  "description": "Stacks the rows of two tables by column name, not position. Stops when the columns differ, or fills the missing ones with missing values, and can add a column that says which table each row came from.",
+  "category": "transformation",
+  "tags": [
+    "union",
+    "union all",
+    "append",
+    "stack",
+    "combine rows",
+    "concat",
+    "transformation"
+  ],
+  "purpose": "Monthly extracts, regional files and late corrections often arrive as separate tables. Matching columns by name, refusing type and case surprises, and labeling each row's source keeps the stacked table honest on every engine.",
+  "learning_objectives": [
+    "Stack rows by column name instead of position.",
+    "Decide what happens when the columns differ.",
+    "Label rows with the table they came from."
+  ],
+  "inputs": [
+    {
+      "name": "first",
+      "kind": "dataframe",
+      "description": "The first table."
+    },
+    {
+      "name": "second",
+      "kind": "dataframe",
+      "description": "The table to stack under it."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "Every row of both tables. The first table's columns come first, then any the second adds, then the source column if you asked for one."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "first",
+      "label": "First table",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The first DataFrame variable."
+    },
+    {
+      "name": "second",
+      "label": "Second table",
+      "type": "dataframe",
+      "default": "other_df",
+      "help": "The DataFrame variable to stack under it."
+    },
+    {
+      "name": "on_mismatch",
+      "label": "When the columns differ",
+      "type": "option",
+      "options": [
+        "error",
+        "fill"
+      ],
+      "default": "error",
+      "help": "error stops and lists the columns that differ, and fill adds each missing column as missing values."
+    },
+    {
+      "name": "source_column",
+      "label": "Source column name (optional)",
+      "type": "text",
+      "required": false,
+      "help": "Adds a column with this name that holds each row's label. Leave empty to skip it."
+    },
+    {
+      "name": "first_label",
+      "label": "First table's label",
+      "type": "text",
+      "default": "first",
+      "help": "Written in the source column for rows from the first table."
+    },
+    {
+      "name": "second_label",
+      "label": "Second table's label",
+      "type": "text",
+      "default": "second",
+      "help": "Written in the source column for rows from the second table."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "stacked_df",
+      "help": "Name for the stacked data."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "first": "orders_2025",
+      "second": "orders_2026",
+      "on_mismatch": "fill",
+      "source_column": "source_year",
+      "first_label": "2025",
+      "second_label": "2026"
+    }
+  },
+  "expected_results": "stacked_df has every order from both years, with source_year saying which table each came from and missing values where a year lacks a column.",
+  "error_handling": "Stops with ValueError when the columns differ and on_mismatch is error, when a column's name differs only in case or its type differs between the tables, and when the source column name is already a column, case ignored.",
+  "limitations": [
+    "Shared columns need the same type in both tables. Convert one first, because engines widen mixed types differently.",
+    "Every row is kept, so rows in both tables appear twice. Use a deduplicate step afterward if that matters.",
+    "Row order isn't guaranteed."
+  ],
+  "performance": "A schema check and one union, with no shuffle.",
+  "security": "Column names and labels reach the code as quoted literals or bound parameters.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "transformation-union-frames"
+  ],
+  "tests": [
+    {"name": "columns in a different order stack by name with a source label", "config": {"first": "a", "second": "b", "source_column": "source"}, "inputs": {"a": {"columns": {"id": "int", "name": "string"}, "rows": [[1, "x"], [2, null]]}, "b": {"columns": {"name": "string", "id": "int"}, "rows": [["y", 3]]}}, "expect": {"tables": {"stacked_df": {"columns": ["id", "name", "source"], "rows": [[1, "x", "first"], [2, null, "first"], [3, "y", "second"]]}}}},
+    {"name": "fill adds missing columns as missing values", "config": {"first": "a", "second": "b", "on_mismatch": "fill", "source_column": "batch", "first_label": "2025", "second_label": "2026", "output_name": "out"}, "inputs": {"a": {"columns": {"id": "int", "d": "date"}, "rows": [[1, "2025-12-31"]]}, "b": {"columns": {"t": "timestamp", "id": "int", "ok": "bool"}, "rows": [["2026-01-01 08:30:00", 2, true]]}}, "expect": {"tables": {"out": {"columns": ["id", "d", "t", "ok", "batch"], "rows": [[1, "2025-12-31", null, null, "2025"], [2, null, "2026-01-01 08:30:00", true, "2026"]]}}}},
+    {"name": "without a source column the rows just stack", "config": {"first": "a", "second": "b"}, "inputs": {"a": {"columns": {"v": "float"}, "rows": [[1.5], [null]]}, "b": {"columns": {"v": "float"}, "rows": [[1.5]]}}, "expect": {"tables": {"stacked_df": {"columns": ["v"], "rows": [[1.5], [null], [1.5]]}}}},
+    {"name": "different columns stop by default", "config": {"first": "a", "second": "b"}, "inputs": {"a": {"columns": {"id": "int", "x": "string"}, "rows": [[1, "x"]]}, "b": {"columns": {"id": "int"}, "rows": [[2]]}}, "expect": {"raises": "['x']"}},
+    {"name": "names that differ only in case are refused", "config": {"first": "a", "second": "b", "on_mismatch": "fill"}, "inputs": {"a": {"columns": {"id": "int"}, "rows": [[1]]}, "b": {"columns": {"ID": "int"}, "rows": [[2]]}}, "expect": {"raises": "only in case"}},
+    {"name": "a type that differs is refused", "config": {"first": "a", "second": "b"}, "inputs": {"a": {"columns": {"id": "int"}, "rows": [[1]]}, "b": {"columns": {"id": "string"}, "rows": [["2"]]}}, "expect": {"raises": "different types"}},
+    {"name": "the source column can't replace a column, case ignored", "config": {"first": "a", "second": "b", "on_mismatch": "fill", "source_column": "Region"}, "inputs": {"a": {"columns": {"id": "int"}, "rows": [[1]]}, "b": {"columns": {"id": "int", "region": "string"}, "rows": [[2, "x"]]}}, "expect": {"raises": "already"}}
+  ]
+}

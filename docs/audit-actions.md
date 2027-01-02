@@ -107,7 +107,7 @@ aren't recorded.
 | `academy_exam_pause` | academy_exam | session_id |  |
 | `academy_exam_start` | academy_exam | pack, kind, domain, objectives, timed |  |
 | `academy_explanation` | academy | pack_id, exercise_id |  |
-| `academy_plan_make` | academy | pack_id, hours_per_week, target, template | When aimed at Prod |
+| `academy_plan_make` | academy | pack_id, hours_per_week, exam_date, template |  |
 | `academy_plan_remove` | academy | pack_id |  |
 | `academy_readiness_export` | academy | pack_id |  |
 | `academy_reset` | academy | pack_id, exercise_id |  |

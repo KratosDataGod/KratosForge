@@ -75,7 +75,7 @@ function academyPlanForm(today, hasPlan) {
     if (ui.length === "date" && !(ui.target > today)) { err.textContent = "Choose a date after today."; date.focus(); return; }
     err.textContent = "";
     const params = { pack_id: academyPage.pack, hours_per_week: n,
-      ...(ui.length === "date" ? { target: ui.target } : { template: ui.length }) };
+      ...(ui.length === "date" ? { exam_date: ui.target } : { template: ui.length }) };
     ui.busy = true;
     const out = await attempt(() => rpc("academy_plan_make", params), "Could not make the plan");
     ui.busy = false;
@@ -131,7 +131,7 @@ function academyPlanWeeks(plan, passed, today) {
       h("span", { class: "row academy-notice-actions" },
         plan.hours_per_week_to_fit ? btn(`Use ${plan.hours_per_week_to_fit} h`, null, async () => {
           const out = await attempt(() => rpc("academy_plan_make", { pack_id: academyPage.pack, hours_per_week: plan.hours_per_week_to_fit,
-            ...(plan.settings.target ? { target: plan.settings.target } : { template: plan.settings.template }) }), "Could not make the plan");
+            ...(plan.settings.target ? { exam_date: plan.settings.target } : { template: plan.settings.template }) }), "Could not make the plan");
           if (out) { Object.assign(ui, { hours: plan.hours_per_week_to_fit, week: null }); render(); }
         }, "tool outline") : null,
         btn("See what doesn't fit", null, () => { ui.left = !ui.left; render(); }, "tool outline", { "aria-expanded": ui.left ? "true" : "false" })));
@@ -160,7 +160,7 @@ function academyPlanWeeks(plan, passed, today) {
         onclick: () => { ui.more = !ui.more; render(); } }, ui.more ? "Show fewer" : `Show ${more} more`) : null,
       h("button", { type: "button", class: "academy-link", onclick: async () => {
         const out = await attempt(() => rpc("academy_plan_make", { pack_id: academyPage.pack, hours_per_week: plan.settings.hours_per_week,
-          ...(plan.settings.target && plan.settings.target > today ? { target: plan.settings.target } : { template: plan.settings.template || "self_paced" }) }), "Could not plan again");
+          ...(plan.settings.target && plan.settings.target > today ? { exam_date: plan.settings.target } : { template: plan.settings.template || "self_paced" }) }), "Could not plan again");
         if (out) { Object.assign(ui, { week: null, more: false }); toast("Planned again from today"); render(); }
       } }, "Plan again from today"),
       h("button", { type: "button", class: "academy-link", onclick: async () => {

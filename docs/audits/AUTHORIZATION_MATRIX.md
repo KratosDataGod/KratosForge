@@ -144,7 +144,7 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `academy_exam_start` | `sidecar/fabric_desktop/academy_exam_service.py:124` | this PC | the signed-in Windows user's own files |
 | `academy_explanation` | `sidecar/fabric_desktop/academy_service.py:117` | this PC | the signed-in Windows user's own files |
 | `academy_plan_make` | `sidecar/fabric_desktop/academy_service.py:178` | this PC | the signed-in Windows user's own files |
-| `academy_plan_remove` | `sidecar/fabric_desktop/academy_service.py:189` | this PC | the signed-in Windows user's own files |
+| `academy_plan_remove` | `sidecar/fabric_desktop/academy_service.py:190` | this PC | the signed-in Windows user's own files |
 | `academy_readiness_export` | `sidecar/fabric_desktop/academy_service.py:130` | this PC | the signed-in Windows user's own files |
 | `academy_reset` | `sidecar/fabric_desktop/academy_service.py:120` | this PC | the signed-in Windows user's own files |
 | `academy_sandbox_remove_grants` | `sidecar/fabric_desktop/academy_service.py:159` | this PC | the signed-in Windows user's own files |

@@ -46,7 +46,7 @@ def test_methods_are_served_reads_unaudited_writes_audited():
 
 def test_make_keep_show_and_remove(svc, tmp_path):
     assert svc.academy_plan("dp-700") == {"plan": None, "passed": [], "today": TODAY.isoformat()}
-    out = svc.academy_plan_make("dp-700", 6, target=_in(49))
+    out = svc.academy_plan_make("dp-700", 6, exam_date=_in(49))
     plan = out["plan"]
     assert plan["settings"] == {"hours_per_week": 6, "target": _in(49), "template": None, "made": TODAY.isoformat()}
     assert len(plan["weeks"]) == 7 and not plan["fits"] and plan["unplanned"]
@@ -55,7 +55,7 @@ def test_make_keep_show_and_remove(svc, tmp_path):
     stored = json.loads((tmp_path / "academy" / "plans" / "dp-700.json").read_text(encoding="utf-8"))
     assert "title" not in json.dumps(stored["weeks"]) and stored["schema"] == planstore.SCHEMA
     assert svc.academy_plan("dp-700")["plan"] == plan
-    fit = svc.academy_plan_make("dp-700", plan["hours_per_week_to_fit"], target=_in(49))["plan"]
+    fit = svc.academy_plan_make("dp-700", plan["hours_per_week_to_fit"], exam_date=_in(49))["plan"]
     assert fit["fits"] and fit["weeks"][-1]["items"][0]["kind"] == "practice_exam"
     assert svc.academy_plan_remove("dp-700") == {"removed": True}
     assert svc.academy_plan_remove("dp-700") == {"removed": False}
@@ -69,9 +69,9 @@ def test_templates_and_self_paced(svc):
 
 
 @pytest.mark.parametrize(("kwargs", "words"), [
-    ({"hours_per_week": 6, "target": _in(800)}, "two years"),
-    ({"hours_per_week": 6, "target": _in(-1)}, "after today"),
-    ({"hours_per_week": 6, "target": "soon"}, "soon"),
+    ({"hours_per_week": 6, "exam_date": _in(800)}, "two years"),
+    ({"hours_per_week": 6, "exam_date": _in(-1)}, "after today"),
+    ({"hours_per_week": 6, "exam_date": "soon"}, "soon"),
     ({"hours_per_week": 0, "template": "7"}, "hours_per_week"),
     ({"hours_per_week": True, "template": "7"}, "hours_per_week"),
     ({"hours_per_week": 6, "template": "8"}, "template"),

@@ -142,14 +142,14 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `academy_exam_open` | `sidecar/fabric_desktop/academy_exam_service.py:158` | this PC | the signed-in Windows user's own files |
 | `academy_exam_pause` | `sidecar/fabric_desktop/academy_exam_service.py:199` | this PC | the signed-in Windows user's own files |
 | `academy_exam_start` | `sidecar/fabric_desktop/academy_exam_service.py:124` | this PC | the signed-in Windows user's own files |
-| `academy_explanation` | `sidecar/fabric_desktop/academy_service.py:105` | this PC | the signed-in Windows user's own files |
-| `academy_plan_make` | `sidecar/fabric_desktop/academy_service.py:166` | this PC | the signed-in Windows user's own files |
-| `academy_plan_remove` | `sidecar/fabric_desktop/academy_service.py:177` | this PC | the signed-in Windows user's own files |
-| `academy_readiness_export` | `sidecar/fabric_desktop/academy_service.py:118` | this PC | the signed-in Windows user's own files |
-| `academy_reset` | `sidecar/fabric_desktop/academy_service.py:108` | this PC | the signed-in Windows user's own files |
-| `academy_sandbox_remove_grants` | `sidecar/fabric_desktop/academy_service.py:147` | this PC | the signed-in Windows user's own files |
-| `academy_save` | `sidecar/fabric_desktop/academy_service.py:76` | this PC | the signed-in Windows user's own files |
-| `academy_start` | `sidecar/fabric_desktop/academy_service.py:72` | this PC | the signed-in Windows user's own files |
+| `academy_explanation` | `sidecar/fabric_desktop/academy_service.py:117` | this PC | the signed-in Windows user's own files |
+| `academy_plan_make` | `sidecar/fabric_desktop/academy_service.py:178` | this PC | the signed-in Windows user's own files |
+| `academy_plan_remove` | `sidecar/fabric_desktop/academy_service.py:189` | this PC | the signed-in Windows user's own files |
+| `academy_readiness_export` | `sidecar/fabric_desktop/academy_service.py:130` | this PC | the signed-in Windows user's own files |
+| `academy_reset` | `sidecar/fabric_desktop/academy_service.py:120` | this PC | the signed-in Windows user's own files |
+| `academy_sandbox_remove_grants` | `sidecar/fabric_desktop/academy_service.py:159` | this PC | the signed-in Windows user's own files |
+| `academy_save` | `sidecar/fabric_desktop/academy_service.py:88` | this PC | the signed-in Windows user's own files |
+| `academy_start` | `sidecar/fabric_desktop/academy_service.py:84` | this PC | the signed-in Windows user's own files |
 | `access_cache_protect` | `sidecar/fabric_desktop/access_cache_service.py:99` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument |
 | `access_cache_refresh` | `sidecar/fabric_desktop/access_cache_service.py:54` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; organization policy |
 | `access_delete_role` | `sidecar/fabric_desktop/estate_service.py:556` | Fabric or OneLake | Fabric's own rights |

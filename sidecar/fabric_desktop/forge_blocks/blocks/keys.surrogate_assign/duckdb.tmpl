@@ -10,11 +10,11 @@ repeated_keys = duckdb.sql({% pystr %}
 {% endpystr %}).fetchall()[0][0]
 highest = duckdb.sql({% pystr %}SELECT max({{surrogate_key|sql_ident}}) FROM {{current|sql_ident}}{% endpystr %}).fetchall()[0][0]
 if surrogate_key in incoming_columns:
-    raise ValueError(f"Surrogate keys: the incoming rows already have {surrogate_key!r}.")
+    raise ValueError(f"Surrogate keys: the incoming rows already have {surrogate_key!r}. Drop that column first.")
 if missing_keys:
-    raise ValueError(f"Surrogate keys: {missing_keys} incoming rows have no business key in {keys}.")
+    raise ValueError(f"Surrogate keys: {missing_keys} incoming rows have no business key in {keys}. Fill in those keys or filter the rows out first.")
 if repeated_keys:
-    raise ValueError(f"Surrogate keys: {repeated_keys} business keys in {keys} appear more than once in the incoming rows; deduplicate first.")
+    raise ValueError(f"Surrogate keys: {repeated_keys} business keys in {keys} appear more than once in the incoming rows. Deduplicate them first.")
 # New keys follow the highest key in use (an unknown member such as -1 doesn't lower it), never below start_at.
 next_key = start_at if highest is None else max(highest + 1, start_at)
 # Only business keys the dimension doesn't have yet, numbered in business-key order so reruns give the same keys.

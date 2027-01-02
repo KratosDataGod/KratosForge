@@ -19,7 +19,7 @@ source_relation = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}} LIMIT
 types = {c: str(t) for c, t in zip(source_relation.columns, source_relation.types)}
 value = key_value(types[key] in ("TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT", "USMALLINT", "UINTEGER", "UBIGINT", "UHUGEINT"))
 if label_column and types[label_column] != "VARCHAR":
-    raise ValueError(f"Unknown member: the label column {label_column!r} must hold text.")
+    raise ValueError(f"Unknown member: the name column {label_column!r} must hold text. Pick a text column, or leave Name column blank.")
 present = duckdb.sql({% pystr %}SELECT count(*) FROM {{source|sql_ident}} WHERE {{key|sql_ident}} = $value{% endpystr %},
                      params={"value": value}).fetchall()[0][0] > 0
 # BY NAME fills every other column with NULL.

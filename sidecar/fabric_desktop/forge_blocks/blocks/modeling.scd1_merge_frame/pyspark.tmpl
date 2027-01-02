@@ -18,11 +18,11 @@ key_columns = [F.col("`" + k.replace("`", "``") + "`") for k in keys]
 repeated_incoming = incoming.groupBy(*key_columns).count().filter(F.col("count") > 1).count()
 repeated_current = current.groupBy(*key_columns).count().filter(F.col("count") > 1).count()
 if missing_keys:
-    raise ValueError(f"SCD1: {missing_keys} incoming rows have no business key in {keys}.")
+    raise ValueError(f"SCD1: {missing_keys} incoming rows have no business key in {keys}. Fill in those keys or filter the rows out first.")
 if repeated_incoming:
-    raise ValueError(f"SCD1: {repeated_incoming} business keys in {keys} appear more than once in the incoming rows; deduplicate first.")
+    raise ValueError(f"SCD1: {repeated_incoming} business keys in {keys} appear more than once in the incoming rows. Deduplicate them first.")
 if repeated_current:
-    raise ValueError(f"SCD1: {repeated_current} business keys in {keys} appear more than once in the dimension.")
+    raise ValueError(f"SCD1: {repeated_current} business keys in {keys} appear more than once in the dimension. Deduplicate the dimension first.")
 # Inserts: keys the dimension doesn't have. Updates: keys it has where a compared column differs (missing counts as a value).
 same_key = F.lit(True)
 for k in keys:

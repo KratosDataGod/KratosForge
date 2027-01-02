@@ -32,13 +32,13 @@ repeated_incoming = incoming.groupBy(*key_columns).count().filter(F.col("count")
 repeated_current = current.groupBy(*key_columns).count().filter(F.col("count") > 1).count()
 taken = [c for c in (valid_from, valid_to, is_current) if c in incoming_columns]
 if taken:
-    raise ValueError(f"SCD2: the incoming rows already have {taken}; the block adds them.")
+    raise ValueError(f"SCD2: the incoming rows already have {taken}. Drop them first, since the block adds them.")
 if missing_keys:
-    raise ValueError(f"SCD2: {missing_keys} incoming rows have no business key in {keys}.")
+    raise ValueError(f"SCD2: {missing_keys} incoming rows have no business key in {keys}. Fill in those keys or filter the rows out first.")
 if repeated_incoming:
-    raise ValueError(f"SCD2: {repeated_incoming} business keys in {keys} appear more than once in the incoming rows; deduplicate first.")
+    raise ValueError(f"SCD2: {repeated_incoming} business keys in {keys} appear more than once in the incoming rows. Deduplicate them first.")
 if repeated_current:
-    raise ValueError(f"SCD2: {repeated_current} business keys in {keys} have more than one current version.")
+    raise ValueError(f"SCD2: {repeated_current} business keys in {keys} have more than one current version. Fix the dimension so each member has one current version.")
 # Compare with each key's current version only; a tracked column that differs (missing counts as a value) closes it.
 same_key = F.lit(True)
 for k in keys:
@@ -53,7 +53,7 @@ fields = {f.name: f.dataType for f in current.schema.fields}
 moment = F.lit(effective_at).cast(fields[valid_from])
 not_after = to_close.filter(F.col("`" + valid_from.replace("`", "``") + "`") >= moment).count()
 if not_after:
-    raise ValueError(f"SCD2: effective_at {effective_at} isn't after the valid_from of {not_after} current versions it would close.")
+    raise ValueError(f"SCD2: effective_at {effective_at} isn't after the valid_from of {not_after} current versions it would close. Pick a later effective time.")
 {{closed_name|py_ident}} = to_close.withColumn(valid_to, F.lit(effective_at).cast(fields[valid_to])).withColumn(is_current, F.lit(False))
 {{new_versions_name|py_ident}} = (changed.unionByName(new)
     .withColumn(valid_from, moment)

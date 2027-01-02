@@ -129,7 +129,7 @@
   "expected_results": "dim_with_unknown has a row with customer_sk -1 and name Unknown (once), every other column empty.",
   "error_handling": "Raises ValueError when a number key's unknown key isn't a whole number, or when the name column doesn't hold text.",
   "limitations": [
-    "Other columns of the unknown row are empty; fill them afterwards if your reports need values there.",
+    "Other columns of the unknown row are empty; fill them afterward if your reports need values there.",
     "Only whole-number and text keys are supported.",
     "The row is added to this DataFrame; write it to the dimension table yourself."
   ],
@@ -356,7 +356,7 @@
         }
       },
       "expect": {
-        "raises": "the label column 'since' must hold text"
+        "raises": "the name column 'since' must hold text"
       }
     }
   ]

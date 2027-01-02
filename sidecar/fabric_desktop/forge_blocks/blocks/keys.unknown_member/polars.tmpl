@@ -18,7 +18,7 @@ def key_value(numeric):
 source = {{source|py_ident}}
 value = key_value(source.schema[key].is_integer())
 if label_column and source.schema[label_column] != pl.String:
-    raise ValueError(f"Unknown member: the label column {label_column!r} must hold text.")
+    raise ValueError(f"Unknown member: the name column {label_column!r} must hold text. Pick a text column, or leave Name column blank.")
 present = source.filter(pl.col(key) == value).height > 0
 row = {c: None for c in source.columns}
 row[key] = value

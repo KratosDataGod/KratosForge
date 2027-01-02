@@ -26,13 +26,13 @@ repeated_current = duckdb.sql({% pystr %}
 {% endpystr %}).fetchall()[0][0]
 taken = [c for c in (valid_from, valid_to, is_current) if c in incoming_columns]
 if taken:
-    raise ValueError(f"SCD2: the incoming rows already have {taken}; the block adds them.")
+    raise ValueError(f"SCD2: the incoming rows already have {taken}. Drop them first, since the block adds them.")
 if missing_keys:
-    raise ValueError(f"SCD2: {missing_keys} incoming rows have no business key in {keys}.")
+    raise ValueError(f"SCD2: {missing_keys} incoming rows have no business key in {keys}. Fill in those keys or filter the rows out first.")
 if repeated_incoming:
-    raise ValueError(f"SCD2: {repeated_incoming} business keys in {keys} appear more than once in the incoming rows; deduplicate first.")
+    raise ValueError(f"SCD2: {repeated_incoming} business keys in {keys} appear more than once in the incoming rows. Deduplicate them first.")
 if repeated_current:
-    raise ValueError(f"SCD2: {repeated_current} business keys in {keys} have more than one current version.")
+    raise ValueError(f"SCD2: {repeated_current} business keys in {keys} have more than one current version. Fix the dimension so each member has one current version.")
 # Compare with each key's current version only; a tracked column that differs (missing counts as a value) closes it.
 changed = duckdb.sql({% pystr %}
     SELECT i.* FROM {{incoming|sql_ident}} i
@@ -50,7 +50,7 @@ to_close = duckdb.sql({% pystr %}
 not_after = duckdb.sql({% pystr %}SELECT count(*) FROM to_close WHERE {{valid_from|sql_ident}} >= CAST($at AS TIMESTAMP){% endpystr %},
                        params={"at": effective_at}).fetchall()[0][0]
 if not_after:
-    raise ValueError(f"SCD2: effective_at {effective_at} isn't after the valid_from of {not_after} current versions it would close.")
+    raise ValueError(f"SCD2: effective_at {effective_at} isn't after the valid_from of {not_after} current versions it would close. Pick a later effective time.")
 {{closed_name|py_ident}} = duckdb.sql({% pystr %}
     SELECT * REPLACE (CAST($at AS TIMESTAMP) AS {{valid_to|sql_ident}}, false AS {{is_current|sql_ident}}) FROM to_close
 {% endpystr %}, params={"at": effective_at})

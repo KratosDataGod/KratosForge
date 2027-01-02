@@ -8,7 +8,7 @@ try:
 except ValueError:
     raise ValueError(f"Date dimension: {start_text!r} to {end_text!r} needs two dates like 2026-01-01.") from None
 if last < first:
-    raise ValueError(f"Date dimension: the end {last} is before the start {first}.")
+    raise ValueError(f"Date dimension: the end {last} is before the start {first}. Swap the two dates.")
 if (last - first).days >= 36600:
     raise ValueError("Date dimension: keep the range to 100 years or less.")
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]

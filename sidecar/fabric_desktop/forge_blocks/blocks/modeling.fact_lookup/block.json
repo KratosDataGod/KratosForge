@@ -103,7 +103,7 @@
         "warning"
       ],
       "default": "error",
-      "help": "error stops the run with a message; warning prints it and carries on."
+      "help": "With error, the run stops with a message. With warning, the message prints and the run carries on."
     },
     {
       "name": "frame_name",
@@ -482,7 +482,7 @@
         }
       },
       "expect": {
-        "raises": "Fact lookup: 2 of 5 fact rows (40.0%) had no match in the dimension and point to -1; 10% allowed."
+        "raises": "Fact lookup: 2 of 5 fact rows (40.0%) had no match in the dimension and point to -1, but only 10% are allowed."
       }
     },
     {

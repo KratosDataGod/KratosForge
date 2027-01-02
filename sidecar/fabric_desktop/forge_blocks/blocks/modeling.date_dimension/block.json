@@ -47,7 +47,7 @@
       "label": "Last date",
       "type": "text",
       "default": "2030-12-31",
-      "help": "Like 2030-12-31; included. At most 100 years after the first date."
+      "help": "Like 2030-12-31. That day is included, and it can be at most 100 years after the first date."
     },
     {
       "name": "frame_name",
@@ -97,7 +97,7 @@
   "error_handling": "Raises ValueError when a date can't be read, the end is before the start, or the range is over 100 years.",
   "limitations": [
     "Month and weekday names are in English; add your own columns for other languages.",
-    "Weeks follow ISO 8601 (Monday first; week 1 holds the first Thursday). For fiscal years, add Add fiscal calendar columns.",
+    "Weeks follow ISO 8601 (Monday first; week 1 holds the first Thursday). For fiscal years, use the Add fiscal calendar columns block.",
     "Holidays aren't included; join a holiday list of your own."
   ],
   "performance": "Built in Python then handed to the engine in one call; 100 years is about 36,500 rows.",

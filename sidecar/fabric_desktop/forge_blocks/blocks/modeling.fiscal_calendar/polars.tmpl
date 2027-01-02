@@ -7,7 +7,7 @@ year_offset = 1 if {{year_label|py}} == "end" and start_month > 1 else 0
 source = {{source|py_ident}}
 taken = [c for c in ("fiscal_year", "fiscal_quarter", "fiscal_period") if c in source.columns]
 if taken:
-    raise ValueError(f"Fiscal calendar: the data already has {taken}; rename or drop them first.")
+    raise ValueError(f"Fiscal calendar: the data already has {taken}. Rename or drop them first.")
 month = pl.col(column).dt.month().cast(pl.Int32)
 period = (month - start_month + 12) % 12 + 1
 {{frame_name|py_ident}} = source.with_columns(

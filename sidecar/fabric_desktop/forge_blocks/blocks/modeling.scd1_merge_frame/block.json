@@ -3,7 +3,7 @@
   "id": "modeling.scd1_merge_frame",
   "version": "1.0.0",
   "name": "Find SCD type 1 inserts and updates",
-  "description": "Compares incoming rows with a dimension by business key and returns two DataFrames: members to insert and members whose compared columns changed and should be overwritten. Nothing is written; feed the results to your merge.",
+  "description": "Compares incoming rows with a dimension by business key and returns two DataFrames: members to insert and members whose compared columns changed and should be overwritten. Nothing is written. Feed the results to your merge.",
   "category": "modeling",
   "tags": [
     "SCD1",

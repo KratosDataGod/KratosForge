@@ -95,7 +95,7 @@
       "label": "Valid-to column",
       "type": "column",
       "default": "valid_to",
-      "help": "The dimension's version end column; empty while current."
+      "help": "The dimension's version end column, empty while a version is current."
     },
     {
       "name": "is_current",

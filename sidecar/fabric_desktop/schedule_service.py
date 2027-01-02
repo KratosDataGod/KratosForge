@@ -17,6 +17,7 @@ from . import app_settings, audit, notebook_cells
 from .fabric_api import FabricClient
 from .fabric_run import TERMINAL, describe_schedule, schedule_configuration
 from .fabric_step import is_step
+from .auth import NO_ACCOUNT, cached_accounts
 from .local_schedules import LocalSchedules, check_target, target_label
 from .orchestration import definition as pipeline_definition
 from .orchestration.definition import DefinitionError
@@ -136,7 +137,30 @@ class ScheduleMixin:
 
     @property
     def pc_schedules(self) -> LocalSchedules:
-        return LocalSchedules(self.root, allow_signed_out=bool(app_settings.value("allow_signed_out_schedules")))  # type: ignore[attr-defined]
+        schedules = LocalSchedules(self.root, allow_signed_out=bool(app_settings.value("allow_signed_out_schedules")))  # type: ignore[attr-defined]
+        if not getattr(self, "_schedules_pinned", False):
+            schedules.pin_accounts([a["id"] for a in cached_accounts()])
+            self._schedules_pinned = True
+        return schedules
+
+    def _schedule_account(self) -> str:
+        """The account a new schedule runs as: the one chosen in the account menu. None chosen: refused."""
+        chosen = str(app_settings.value("active_account") or "")
+        saved = {a["id"] for a in cached_accounts()}
+        if chosen not in saved:
+            if not saved:
+                return ""  # nobody signed in: it runs on this PC's own data only, with no account's tokens
+            if chosen == "" and len(saved) == 1:
+                return saved.pop()  # a PC that never chose: its one account (accounts_service.settle)
+            raise ValueError("Sign in first, or choose an account from the account menu, because a schedule runs as the "
+                             "account it was made under.")
+        return chosen
+
+    def set_pc_schedule_account(self, schedule_id: str, account: str) -> dict[str, Any]:
+        """Runs as: the saved account this schedule runs as from now on."""
+        if account not in {a["id"] for a in cached_accounts()}:
+            raise LookupError("That account isn't saved on this PC. Add it from the account menu first.")
+        return self.pc_schedules.set_account(schedule_id, account)
 
     # ---- schedules on this PC
 
@@ -150,7 +174,7 @@ class ScheduleMixin:
             unknown = [n for n in target.get("entities") or [] if n not in project.entities]
             if unknown:
                 raise ValueError(f"Not in the project: {', '.join(unknown)}")
-        item = self.pc_schedules.add(target, schedule, signed_out=bool(signed_out))
+        item = self.pc_schedules.add(target, schedule, signed_out=bool(signed_out), account=self._schedule_account())
         return {"schedule": item, "windows": self.pc_schedules.scheduler.available}
 
     def _pipeline_schedule_target(self, target: dict[str, Any]) -> dict[str, Any]:
@@ -381,6 +405,20 @@ class ScheduleMixin:
                 taken += 1
         return {"interrupted": taken}
 
+    def _schedule_account_refusal(self, s: dict[str, Any]) -> str:
+        """Why a schedule can't run as its account: none chosen yet, or that account isn't signed in here. It never
+        runs as another saved account instead."""
+        if not s.get("account") and not s.get("needs_account"):
+            return ""  # made with nobody signed in: it runs with no account's tokens (pinned to NO_ACCOUNT below)
+        if s.get("needs_account"):
+            return ("Needs an account: choose which account this schedule runs as (Schedules > Runs as). It doesn't run "
+                    "until then.")
+        saved = {a["id"]: a["username"] for a in cached_accounts()}
+        if s["account"] not in saved:
+            return ("The account this schedule runs as isn't signed in on this PC any more. Sign in to it from the "
+                    "account menu, or choose another account for this schedule.")
+        return ""
+
     def run_schedule(self, schedule_id: str, trigger: str = "schedule") -> dict[str, Any]:
         """One scheduled run on this PC (Task Scheduler calls this through the CLI)."""
         schedules = self.pc_schedules
@@ -394,6 +432,12 @@ class ScheduleMixin:
                                "Edit the schedule to run only while you're signed in."}
             schedules.log_run(row)
             return row
+        refusal = self._schedule_account_refusal(s)
+        if refusal:
+            row |= {"ended": _now(), "seconds": 0, "status": "skipped", "message": refusal}
+            schedules.log_run(row)
+            return row
+        self.pinned_account = s.get("account") or NO_ACCOUNT  # this run's tokens: that account's only
         params = {"schedule_id": schedule_id, "trigger": trigger, "target": s["target"]}
         prod = audit.fails_closed("run_schedule", {"target": s["target"]})  # before the lock: nothing can leave it held
         lock = self._lock(schedule_id, {"started": row["started"], "trigger": trigger})

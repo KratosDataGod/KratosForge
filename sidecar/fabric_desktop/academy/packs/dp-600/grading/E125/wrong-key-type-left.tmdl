@@ -1,0 +1,48 @@
+// ProductKey stays text.
+// file: Harbor.SemanticModel/definition/tables/Sales.tmdl
+/// One row per order line.
+table Sales
+	/// Sales amount.
+	measure 'Total Sales' = SUM ( Sales[Amount] )
+		formatString: #,0.00
+	column DateKey
+		dataType: int64
+		isHidden
+		sourceColumn: DateKey
+	column ProductKey
+		dataType: string
+		isHidden
+		sourceColumn: ProductKey
+	column CustomerKey
+		dataType: int64
+		isHidden
+		sourceColumn: CustomerKey
+	/// Units on the order line.
+	column Quantity
+		dataType: int64
+		sourceColumn: Quantity
+	/// Line amount.
+	column Amount
+		dataType: decimal
+		sourceColumn: Amount
+	partition Sales = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Sales"]}[Data] in T
+// file: Harbor.SemanticModel/definition/tables/Customer.tmdl
+/// One row per customer.
+table Customer
+	column CustomerKey
+		dataType: int64
+		isHidden
+		sourceColumn: CustomerKey
+	/// Customer name.
+	column Customer
+		dataType: string
+		sourceColumn: Customer
+	/// Retail or Trade.
+	column Segment
+		dataType: string
+		sourceColumn: Segment
+	partition Customer = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Customer"]}[Data] in T

@@ -1,0 +1,18 @@
+// Inventory to Product both ways.
+// file: Harbor.SemanticModel/definition/relationships.tmdl
+relationship SalesDate
+	fromColumn: Sales.DateKey
+	toColumn: Date.DateKey
+
+relationship SalesProduct
+	fromColumn: Sales.ProductKey
+	toColumn: Product.ProductKey
+
+relationship InventoryDate
+	fromColumn: Inventory.DateKey
+	toColumn: Date.DateKey
+
+relationship InventoryProduct
+	crossFilteringBehavior: bothDirections
+	fromColumn: Inventory.ProductKey
+	toColumn: Product.ProductKey

@@ -1,0 +1,3 @@
+relationship FlatDate
+	fromColumn: 'Sales Flat'.DateKey
+	toColumn: Date.DateKey

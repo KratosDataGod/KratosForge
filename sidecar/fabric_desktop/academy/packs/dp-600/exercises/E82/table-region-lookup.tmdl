@@ -1,0 +1,13 @@
+/// Eight region codes and names; changes about once a year.
+table 'Region Lookup'
+	/// Region code.
+	column Region
+		dataType: string
+		sourceColumn: Region
+	/// Region display name.
+	column 'Region Name'
+		dataType: string
+		sourceColumn: Region Name
+	partition 'Region Lookup' = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "RegionLookup"]}[Data] in T

@@ -121,5 +121,5 @@ test("with no notebooks, Recent notebooks is a plain title with nothing to fold"
   assert.ok(!(await recent.getAttribute("class")).includes("folded"));
   const again = await home({}, [{ name: "Orders", modified: 1760000000 }]);
   await again.waitForSelector(".home-notebooks, .home-list, table", { timeout: 20000 }).catch(() => {});
-  assert.strictEqual(await again.locator('.fold-toggle:has(h2:text-is("Recent notebooks"))').count(), 1);
+  assert.strictEqual(await again.locator('h2:has(> .fold-toggle:has-text("Recent notebooks"))').count(), 1);
 });

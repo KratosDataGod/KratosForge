@@ -4,7 +4,7 @@
 const { test, after } = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");
-const { playwright, openApp } = require("./harness.cjs");
+const { playwright, openApp, SETTINGS_FOLDS_OPEN } = require("./harness.cjs");
 
 const SHOTS = process.env.SCREENSHOT_DIR;
 const skip = !playwright && "Playwright is not installed";
@@ -15,7 +15,7 @@ const STEADY = { id: "steady-hand", name: "Steady Hand", xp: 100 };
 const apps = [];
 // Served over http (csp), so localStorage survives the reload below.
 async function open() {
-  const app = await openApp({ engine: ["app_settings", "save_app_settings"], csp: true });
+  const app = await openApp({ storage: SETTINGS_FOLDS_OPEN, engine: ["app_settings", "save_app_settings"], csp: true });
   apps.push(app);
   await watch(app.page);
   return app;

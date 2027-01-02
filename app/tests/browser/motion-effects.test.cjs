@@ -5,7 +5,7 @@
 const { test, after } = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");
-const { playwright, openApp } = require("./harness.cjs");
+const { playwright, openApp, SETTINGS_FOLDS_OPEN } = require("./harness.cjs");
 
 const SHOTS = process.env.SCREENSHOT_DIR;
 const skip = !playwright && "Playwright is not installed";
@@ -14,7 +14,7 @@ const ENGINE = ["app_settings", "save_app_settings", "pipeline_run_start", "pipe
 const apps = [];
 // heroic: start at Heroic, where everyday effects play (Subtle, the default, plays only achievements).
 async function open({ reducedMotion = "no-preference", heroic = true } = {}) {
-  const app = await openApp({ engine: ENGINE });
+  const app = await openApp({ storage: SETTINGS_FOLDS_OPEN, engine: ENGINE });
   apps.push(app);
   await app.page.emulateMedia({ reducedMotion });
   await app.page.evaluate(async (heroic) => {
@@ -164,7 +164,7 @@ test("While you type, celebrations hold off; small effects still play; after a p
   const anchor = () => document.querySelector(".motion-settings h2");
   assert.strictEqual(await page.evaluate((a) => !!forgeEvent("deploy.succeeded", eval(a)()), anchor.toString()), false, "the strike played mid-typing");
   assert.strictEqual(await page.evaluate(() => motionDiagnostics().skipped.deepwork), 1);
-  assert.strictEqual(await page.evaluate(() => !!forgeEvent("sql.succeeded", document.querySelector(".motion-settings h3"))), true, "a spark is not a celebration");
+  assert.strictEqual(await page.evaluate(() => !!forgeEvent("sql.succeeded", document.querySelector(".motion-settings .setting") || document.querySelector(".motion-settings h2"))), true, "a spark is not a celebration");
   // Nothing about what was typed is kept: only times.
   assert.ok(await page.evaluate(() => typedAt.every((t) => typeof t === "number")));
   assert.strictEqual(await box.evaluate((el) => el === document.activeElement), true, "focus moved");

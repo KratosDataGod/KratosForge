@@ -1,0 +1,161 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E85",
+  "version": 1,
+  "status": "draft",
+  "title": "Turn a flat, wide model into a star",
+  "objectives": [
+    "3.1.2"
+  ],
+  "objective_text": "Split a wide table that mixes facts and product attributes into a fact table and a product dimension related one-to-many.",
+  "scenario": "Harbor Outfitters' first model was one table, Sales Flat, with the product name, category and colour repeated on every order line. Report authors can't build a product slicer that also filters the new returns data, and the table keeps growing. You'll reshape it into a star.",
+  "prerequisites": [
+    "E84"
+  ],
+  "minutes": 25,
+  "mode": "troubleshoot",
+  "difficulty": 2,
+  "class": "local_verified",
+  "adapter": "model_lab",
+  "engine_label": "Your model definition read with KratosForge's TMDL reader on this PC; nothing in it runs",
+  "lesson": "lesson.md",
+  "starter": "changes.tmdl",
+  "files": [
+    "Harbor.pbip",
+    "model.pbism",
+    "model.tmdl",
+    "relationships.tmdl",
+    "report.pbir",
+    "table-date.tmdl",
+    "table-sales-flat.tmdl"
+  ],
+  "definition": {
+    "Harbor.Report/definition.pbir": "report.pbir",
+    "Harbor.SemanticModel/definition.pbism": "model.pbism",
+    "Harbor.SemanticModel/definition/model.tmdl": "model.tmdl",
+    "Harbor.SemanticModel/definition/relationships.tmdl": "relationships.tmdl",
+    "Harbor.SemanticModel/definition/tables/Date.tmdl": "table-date.tmdl",
+    "Harbor.SemanticModel/definition/tables/Sales Flat.tmdl": "table-sales-flat.tmdl",
+    "Harbor.pbip": "Harbor.pbip"
+  },
+  "datasets": [],
+  "parity": null,
+  "verifies": [
+    "Your change set adds a Product dimension holding the product attributes, a Sales fact without them, many-to-one single-direction relationships from Sales to Product and Date, hides the product keys and removes Sales Flat, read from the model definition on this PC."
+  ],
+  "does_not_verify": [
+    "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
+    "That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.",
+    "The Power Query steps that would build Product from the source. The partitions' M is read as text, and Product's query here is a placeholder.",
+    "That every ProductKey in Sales has a Product row."
+  ],
+  "expected": {
+    "description": "tables/Sales.tmdl (no Product, Category or Colour), tables/Product.tmdl, relationships.tmdl with Sales to Date and Sales to Product, and // delete: for Sales Flat."
+  },
+  "validation": [
+    {
+      "kind": "definition_reads",
+      "pass": "Every file in the definition reads, with nothing left out.",
+      "fail": "Part of the definition doesn't read; Run lists the line."
+    },
+    {
+      "kind": "objects_present",
+      "objects": [
+        {
+          "kind": "table",
+          "name": "Sales"
+        },
+        {
+          "kind": "table",
+          "name": "Product"
+        },
+        {
+          "kind": "column",
+          "table": "Product",
+          "name": "Category"
+        },
+        {
+          "kind": "column",
+          "table": "Product",
+          "name": "Colour"
+        },
+        {
+          "kind": "column",
+          "table": "Sales",
+          "name": "Amount"
+        }
+      ],
+      "absent": [
+        {
+          "kind": "table",
+          "name": "Sales Flat"
+        },
+        {
+          "kind": "column",
+          "table": "Sales",
+          "name": "Category"
+        },
+        {
+          "kind": "column",
+          "table": "Sales",
+          "name": "Colour"
+        },
+        {
+          "kind": "column",
+          "table": "Sales",
+          "name": "Product"
+        }
+      ],
+      "pass": "Sales and Product are in the model, the product attributes are on Product only, and Sales Flat is gone.",
+      "fail": "A table or column is missing, a product attribute is still on Sales, or Sales Flat is still there."
+    },
+    {
+      "kind": "relationship",
+      "from": "Sales.ProductKey",
+      "to": "Product.ProductKey",
+      "cardinality": "many_to_one",
+      "cross_filter": "single",
+      "active": true,
+      "pass": "Sales relates to Product many-to-one, one way.",
+      "fail": "Sales isn't related to Product many-to-one, one way."
+    },
+    {
+      "kind": "relationship",
+      "from": "Sales.DateKey",
+      "to": "Date.DateKey",
+      "cardinality": "many_to_one",
+      "cross_filter": "single",
+      "active": true,
+      "pass": "Sales relates to Date many-to-one, one way.",
+      "fail": "Sales isn't related to Date many-to-one, one way."
+    },
+    {
+      "kind": "hidden",
+      "hidden": [
+        "Sales.ProductKey",
+        "Product.ProductKey"
+      ],
+      "pass": "The product key is hidden on both sides.",
+      "fail": "A product key is still visible."
+    }
+  ],
+  "hints": [
+    "A table that is both fact and dimension is the thing to avoid: split the product columns out.",
+    "Product's key goes on the one side; Sales keeps only ProductKey to relate to it.",
+    "Removing a file is a line like // delete: Harbor.SemanticModel/definition/tables/Sales Flat.tmdl. The old Sales Flat to Date relationship goes with it, so relationships.tmdl needs the new ones."
+  ],
+  "explanation": "A star schema keeps facts, the events with their numbers, apart from dimensions, the things you slice by. Sales Flat mixed both, so product attributes were stored once per order line and couldn't be shared with other facts. Moving them to a Product table with one row per product, and relating Sales to it many-to-one, gives every fact one place to filter products from. Product attributes left on Sales would let two Category fields drift apart, and without the relationship the Product slicer filters nothing.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/guidance/star-schema",
+    "https://learn.microsoft.com/power-bi/transform-model/desktop-relationships-understand"
+  ],
+  "reset": "Reset puts the starter change set back. The project you start from comes from the exercise.",
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11 (power-bi/guidance/star-schema, stored copy of 2026-12-06): dimension tables describe the things you model, fact tables store events with keys and numeric columns; avoid mixing both types in one table; degenerate dimensions such as an order number may stay on the fact."
+  ],
+  "fault": {
+    "summary": "Fact and dimension columns are mixed in one wide table.",
+    "symptom": "Product attributes repeat on every order line, and there's no product table for other facts to share.",
+    "planted": "Sales Flat holds Product, Category and Colour beside the order line measures, and no Product table exists."
+  }
+}

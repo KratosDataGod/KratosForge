@@ -1,0 +1,30 @@
+// Writes the table into the report folder.
+// file: Harbor.Report/definition/tables/Sales.tmdl
+/// One row per order line.
+table Sales
+	/// Sales amount after discount.
+	measure 'Total Sales' = SUMX ( Sales, Sales[Amount] - Sales[Discount] )
+		formatString: #,0.00
+	column DateKey
+		dataType: int64
+		isHidden
+		sourceColumn: DateKey
+	column ProductKey
+		dataType: int64
+		isHidden
+		sourceColumn: ProductKey
+	/// Units on the order line.
+	column Quantity
+		dataType: int64
+		sourceColumn: Quantity
+	/// Line amount before discount.
+	column Amount
+		dataType: decimal
+		sourceColumn: Amount
+	/// Discount given on the line.
+	column Discount
+		dataType: decimal
+		sourceColumn: Discount
+	partition Sales = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Sales"]}[Data] in T

@@ -24,7 +24,9 @@ document holds, and Check reads it as data against the exercise's rules (academy
 exercises (``git_lab``) keep the learner's session (the starter, such as ``session.git``): Run and Check
 each replay it with real Git in a fresh repository built from the exercise's history (academy/gitlab.py).
 Database-project exercises (``sqlproj_lab``) keep the learner's change set (such as ``changes.sql``); Run and
-Check apply it to the exercise's project as text and build it in memory (academy/sqlprojlab.py). A quiz
+Check apply it to the exercise's project as text and build it in memory (academy/sqlprojlab.py). Semantic model
+exercises (``model_lab``) keep the learner's change set (such as ``changes.tmdl``); Run and Check apply it to the
+exercise's model definition as text and read it with the TMDL reader, so nothing in it runs (academy/modellab.py). A quiz
 (``quiz``) keeps the learner's picks in ``answers.json``; its questions and answer key stay in the pack's
 ``grading/`` folder and the screen gets the questions only (academy/quizlab.py).
 
@@ -54,7 +56,8 @@ from .. import jsonfile
 from ..git import ops as git_ops
 from ..learn import checks
 from ..learn import labs as learn_labs
-from . import configlab, dbsql_lab, exercises, gitlab, pipelab, pylab, pyspark_lab, quizlab, registry, sandbox, sqlprojlab
+from . import (configlab, dbsql_lab, exercises, gitlab, modellab, pipelab, pylab, pyspark_lab, quizlab, registry, sandbox,
+               sqlprojlab)
 from .errors import LabError, damaged
 from . import workspace as ws
 from .. import trees
@@ -69,10 +72,11 @@ CHECK_DIR = "check"    # python_lab: made fresh for every Check
 # Adapters with a workspace on this PC (lab.start and the rest).
 PYSPARK = "pyspark_lab"
 LAB_ADAPTERS = (*exercises.SQL_ADAPTERS, *pylab.ADAPTERS, configlab.ADAPTER, quizlab.ADAPTER, gitlab.ADAPTER,
-                sqlprojlab.ADAPTER, PYSPARK, pipelab.ADAPTER)
+                sqlprojlab.ADAPTER, PYSPARK, pipelab.ADAPTER, modellab.ADAPTER)
 # Adapters whose answer is the exercise's own starter file (a script, a settings document, a Git session, a
 # database project's change set, PySpark code or a pipeline definition), not answer.sql.
-STARTER_ADAPTERS = (*pylab.ADAPTERS, configlab.ADAPTER, gitlab.ADAPTER, sqlprojlab.ADAPTER, PYSPARK, pipelab.ADAPTER)
+STARTER_ADAPTERS = (*pylab.ADAPTERS, configlab.ADAPTER, gitlab.ADAPTER, sqlprojlab.ADAPTER, PYSPARK, pipelab.ADAPTER,
+                    modellab.ADAPTER)
 # What Run and Check say when a SQL answer holds no statement (empty, or comments only).
 NO_QUERY = checks.NO_QUERY
 
@@ -177,7 +181,7 @@ def start(root: Path, pack_id: str, exercise_id: str) -> dict[str, Any]:
     elif ex["adapter"] == quizlab.ADAPTER:
         if not _exists(folder, quizlab.ANSWER_FILE):
             _write(folder, quizlab.ANSWER_FILE, "{}")
-    elif ex["adapter"] in (configlab.ADAPTER, gitlab.ADAPTER, sqlprojlab.ADAPTER, pipelab.ADAPTER):
+    elif ex["adapter"] in (configlab.ADAPTER, gitlab.ADAPTER, sqlprojlab.ADAPTER, pipelab.ADAPTER, modellab.ADAPTER):
         if not _exists(folder, ex["starter"]):
             with _pack_read(pack_id, exercise_id):
                 starter = exercises.file_text(pack_id, exercise_id, ex["starter"])
@@ -293,6 +297,12 @@ def run(root: Path, pack_id: str, exercise_id: str, sql: str, limit: int = 200) 
         _started(root, pack_id, exercise_id)
         began = time.perf_counter()
         got = sqlprojlab.run(_exercise_folder(pack_id, exercise_id), ex, str(sql), min(max(1, int(limit)), 1000))
+        return {**got, "ms": round((time.perf_counter() - began) * 1000)}
+    if adapter == modellab.ADAPTER:   # the model after the change set, read as text; nothing runs, nothing on disk
+        ex = _lab_exercise(pack_id, exercise_id)
+        _started(root, pack_id, exercise_id)
+        began = time.perf_counter()
+        got = modellab.run(_exercise_folder(pack_id, exercise_id), ex, str(sql), min(max(1, int(limit)), 1000))
         return {**got, "ms": round((time.perf_counter() - began) * 1000)}
     ex = _duckdb_exercise(pack_id, exercise_id)
     folder = _started(root, pack_id, exercise_id)
@@ -599,6 +609,8 @@ def validate(root: Path, pack_id: str, exercise_id: str, answer: str | None = No
     elif ex["adapter"] == sqlprojlab.ADAPTER:   # read as text and built in memory against the reference
         results = _with_messages(ex, sqlprojlab.grade(answer, _exercise_folder(pack_id, exercise_id),
                                                       _grading_folder(pack_id, exercise_id), ex)["results"])
+    elif ex["adapter"] == modellab.ADAPTER:   # read as text with the TMDL reader; nothing in it runs
+        results = _with_messages(ex, modellab.grade(answer, _exercise_folder(pack_id, exercise_id), ex)["results"])
     elif ex["adapter"] == quizlab.ADAPTER:
         questions = quizlab.load(_grading_folder(pack_id, exercise_id))
         results = _with_messages(ex, quizlab.grade(answer, ex, questions)["results"])

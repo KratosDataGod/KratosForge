@@ -1,0 +1,9 @@
+// OLS on one column and one table.
+// file: Harbor.SemanticModel/definition/roles/Team Leads.tmdl
+role 'Team Leads'
+	modelPermission: read
+	tablePermission Employee
+		columnPermission Salary
+			metadataPermission: none
+	tablePermission 'Pay History'
+		metadataPermission: none

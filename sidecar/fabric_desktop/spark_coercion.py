@@ -406,9 +406,10 @@ def _spark_type(node: exp.Expr) -> Type | None:
     return _branch_interval(node)
 
 
-# The last typed copy walked and its columns' scopes by id, as one tuple so a thread reads a matching pair; holding
-# the copy keeps its nodes, so their ids aren't reused while they're looked up.
-_SCOPES: tuple[Any, dict[int, Any]] = (None, {})
+# The last typed copy walked, its columns' scopes by id, and each source projection's type once worked out, as one
+# tuple so a thread reads a matching set; holding the copy keeps its nodes, so their ids aren't reused while
+# they're looked up. The memo keeps it linear: coalesce(d, d) AS d stacked n deep reads each projection once.
+_SCOPES: tuple[Any, dict[int, Any], dict[int, Type | None]] = (None, {}, {})
 
 
 def _source_interval(column: exp.Column) -> Type | None:
@@ -419,21 +420,25 @@ def _source_interval(column: exp.Column) -> Type | None:
     from sqlglot.optimizer.scope import Scope, traverse_scope
     global _SCOPES
     root = column.root()
-    held, scopes = _SCOPES
+    held, scopes, memo = _SCOPES
     if held is not root:
         try:
             scopes = {id(c): scope for scope in traverse_scope(root) for c in scope.columns}
         except Exception:  # noqa: BLE001 - a shape scope can't walk: the column stays INTERVAL, as before
             scopes = {}
-        _SCOPES = (root, scopes)
+        memo = {}
+        _SCOPES = (root, scopes, memo)
     scope = scopes.get(id(column))
     source = scope.sources.get(column.table) if scope is not None else None
     if not isinstance(source, Scope) or not isinstance(source.expression, exp.Select):
         return None
     for projection in source.expression.selects:
         if projection.alias_or_name == column.name:
-            found = _spark_type(projection.unalias())
-            return found if found is not None and found[0] == "interval" else None
+            if id(projection) not in memo:
+                memo[id(projection)] = None  # while it's worked out: a column reading itself stays unknown
+                found = _spark_type(projection.unalias())
+                memo[id(projection)] = found if found is not None and found[0] == "interval" else None
+            return memo[id(projection)]
     return None
 
 

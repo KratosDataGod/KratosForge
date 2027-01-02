@@ -76,3 +76,19 @@ def test_nested_coalesce_checks_in_linear_time(session):
     took(2)  # warm
     small, big = took(6), took(24)
     assert big < max(small, 0.05) * 4 * 3, (small, big)
+
+
+def test_a_column_read_twice_per_level_is_typed_in_linear_time(session):
+    """coalesce(d, d) AS d stacked n deep reads each level's projection once (Security, #4279): it doubled per
+    level before, so 18 levels took seconds and 24 would take hours."""
+    def took(levels):
+        q = "SELECT INTERVAL '1' DAY AS d"
+        for _ in range(levels):
+            q = f"SELECT coalesce(d, d) AS d FROM ({q})"
+        start = time.perf_counter()
+        result, output = _run(session, f"SELECT coalesce(d, INTERVAL '1' YEAR) FROM ({q})", "spark")
+        assert result.status == "error" and "DATA_DIFF_TYPES" in output["evalue"], output
+        return time.perf_counter() - start
+    took(2)  # warm
+    small, big = took(5), took(20)
+    assert big < max(small, 0.05) * 4 * 3, (small, big)

@@ -26,6 +26,8 @@ const REPORT = "cccccccc-0000-0000-0000-000000000001";
 // What the preview panel reads, and every engine call that would change something from this page.
 const READS = ["list_workspaces", "workspace_marks", "list_items", "list_tables", "list_files",
   "preview_table", "preview_file", "preview_notebook"];
+// Read by the app bar, not the preview: the account line (account switcher, Preview), once after sign-in.
+const CHROME = ["accounts_list"];
 const WRITES = ["set_workspace_mark", "create_lakehouse", "new_notebook", "notebook_from_fabric", "notebook_fabric_check"];
 
 // The engine's answers, shaped as it sends them: list_tables {schema: [names]} (service.py), list_files
@@ -312,6 +314,6 @@ test("the preview is read only: nothing writes", { skip: noAxe }, async () => {
   const made = app.calls.slice(first).map((c) => c.method);
   for (const m of READS) assert.ok(made.includes(m), `${m} was read`);
   assert.deepStrictEqual(made.filter((m) => WRITES.includes(m)), []);
-  assert.deepStrictEqual([...new Set(made.filter((m) => !READS.includes(m) && !baseline.has(m)))], []);
+  assert.deepStrictEqual([...new Set(made.filter((m) => !READS.includes(m) && !CHROME.includes(m) && !baseline.has(m)))], []);
   assert.deepStrictEqual(app.errors, []);
 });

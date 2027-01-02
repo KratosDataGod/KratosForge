@@ -25,7 +25,7 @@ from .telemetry import Telemetry
 from .auth import CAPACITY_SCOPES, EXECUTE_SCOPES, FABRIC_SCOPES, Authenticator, cached_account
 from .claims import Refresh
 from .fabric_api import FabricClient
-from . import app_settings, csv_cells, jsonfile, keep_in_fabric, lakehouse, net_trust, organizations, schema_cache, sql, sql_compare, sql_dialects, sql_exec, sql_files, sql_format, sql_function_help, sql_view, sqlcompat, warehouse
+from . import accounts_service, app_settings, csv_cells, jsonfile, keep_in_fabric, lakehouse, net_trust, organizations, schema_cache, sql, sql_compare, sql_dialects, sql_exec, sql_files, sql_format, sql_function_help, sql_view, sqlcompat, warehouse
 from .learn import evidence
 from .filenames import file_stem
 from .frames import DOWNLOAD_FORMATS, GONE, FrameGone
@@ -76,6 +76,7 @@ from .usage_service import UsageMixin
 from .optimize_service import OptimizeMixin
 from .organizations_service import OrganizationsMixin
 from .commercial_service import CommercialMixin
+from .accounts_service import AccountsMixin
 from .controlplane_service import ControlPlaneMixin
 from .tenant_history_service import TenantHistoryMixin
 from .capacity_history_service import CapacityHistoryMixin
@@ -159,15 +160,18 @@ ENDORSED_FILTER_REASON = (
     "admin who is also a Fabric administrator chooses Scan now there), or in Fabric's own catalog (Open Fabric's catalog on OneLake > Catalog).")
 
 
-class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin, NotebookResourcesMixin, PipelineMixin, PipelineRunMixin, FabricPipelineRunsMixin, WorkspacePipelinesMixin, FabricConnectionsMixin, WorkspaceDataflowsMixin, WorkspaceCopyJobsMixin, GitMixin, FabricGitMixin, DeployPreviewMixin, IncidentDeskMixin, IncidentMixin, PlatformNotifyMixin, WorkloadMixin, LandingCopyMixin, RequestsMixin, EntraGroupsMixin, ShortcutMixin, ChecksMixin, GovernanceMixin, PlatformMixin, MetaMixin, CloudMixin, DataOpsMixin, EstateMixin, ScheduleMixin, XRayMixin, PreviewMixin, SideBySideMixin, ProveMixin, IntegrationsMixin, CompanionMixin, LocalDataMixin, UsageMixin, RiskMixin, ModelBpaMixin, OptimizeMixin, ControlPlaneMixin, OpportunitiesMixin, ExcellenceMixin, TenantHistoryMixin, CapacityHistoryMixin, ValidateMixin, NotebookFilesMixin, NotebookFoldersMixin, NotebookVersionsMixin, NotebookFormatsMixin, ProdWritesMixin, SqlTemplatesMixin, SqlQueriesMixin, WarehouseProjectMixin, WarehouseMonitoringMixin, WarehouseRunningMixin, WarehouseSsmsMixin, ProgressMixin, EnvironmentMixin, CommentsMixin, ModelOssieMixin, SemanticShareMixin, ModelDirectLakeMixin, ModelDictionaryMixin, EditorMixin, EnginesMixin, PlatformSqlMixin, DatabricksVolumesMixin, CompareMixin, PowerBiEmbedMixin, LearnMixin, AcademyMixin, AppStudioMixin, FabricAppsMixin, AppStudioAIMixin, AcademyExamMixin, OrganizationsMixin, ForgeBlocksMixin, CommercialMixin, AcademyCertificateMixin):
+class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin, NotebookResourcesMixin, PipelineMixin, PipelineRunMixin, FabricPipelineRunsMixin, WorkspacePipelinesMixin, FabricConnectionsMixin, WorkspaceDataflowsMixin, WorkspaceCopyJobsMixin, GitMixin, FabricGitMixin, DeployPreviewMixin, IncidentDeskMixin, IncidentMixin, PlatformNotifyMixin, WorkloadMixin, LandingCopyMixin, RequestsMixin, EntraGroupsMixin, ShortcutMixin, ChecksMixin, GovernanceMixin, PlatformMixin, MetaMixin, CloudMixin, DataOpsMixin, EstateMixin, ScheduleMixin, XRayMixin, PreviewMixin, SideBySideMixin, ProveMixin, IntegrationsMixin, CompanionMixin, LocalDataMixin, UsageMixin, RiskMixin, ModelBpaMixin, OptimizeMixin, ControlPlaneMixin, OpportunitiesMixin, ExcellenceMixin, TenantHistoryMixin, CapacityHistoryMixin, ValidateMixin, NotebookFilesMixin, NotebookFoldersMixin, NotebookVersionsMixin, NotebookFormatsMixin, ProdWritesMixin, SqlTemplatesMixin, SqlQueriesMixin, WarehouseProjectMixin, WarehouseMonitoringMixin, WarehouseRunningMixin, WarehouseSsmsMixin, ProgressMixin, EnvironmentMixin, CommentsMixin, ModelOssieMixin, SemanticShareMixin, ModelDirectLakeMixin, ModelDictionaryMixin, EditorMixin, EnginesMixin, PlatformSqlMixin, DatabricksVolumesMixin, CompareMixin, PowerBiEmbedMixin, LearnMixin, AcademyMixin, AppStudioMixin, FabricAppsMixin, AppStudioAIMixin, AcademyExamMixin, OrganizationsMixin, ForgeBlocksMixin, CommercialMixin, AcademyCertificateMixin, AccountsMixin):
+    pinned_account = ""  # set in __init__ (and by a scheduled run); here for a Service built without it
+
     def __init__(self, client_id: str | None = None, root: Path | None = None, headless: bool = False):
         self.headless = headless  # a scheduled run: never open a sign-in window
         self._client_id = client_id  # given by the agent; otherwise from app settings
         self.root = root or data_dir()
         self._auth: Authenticator | None = None
         self._auth_lock = threading.Lock()
-        self._auth_failed: tuple[BaseException, tuple[str, str, bool], float] | None = None  # see auth
-        self._auth_building: tuple[tuple[str, str, bool], Future] | None = None  # (app ID, organization, continuous access)
+        self._auth_failed: tuple[BaseException, tuple[str, str, bool, str], float] | None = None  # see auth
+        self._auth_building: tuple[tuple[str, str, bool, str], Future] | None = None  # (app ID, organization, continuous access, account)
+        self.pinned_account = ""  # a scheduled run's: the account its schedule was made under, never the chosen one
         self.sessions = KernelSessions(self._new_kernel, lambda: bool(app_settings.value("kernel_process")),
                                        max_sessions=lambda: int(app_settings.value("kernel_max_sessions") or 0),
                                        idle_minutes=lambda: float(app_settings.value("kernel_idle_minutes") or 0),
@@ -187,6 +191,8 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
         client_id = self._client_id or settings["client_id"]["value"]
         tenant = str(settings["sign_in_tenant"]["value"] or "").strip().lower()
         cae = bool(settings["show_preview"]["value"])
+        # The account: a scheduled run's own, else the one chosen in the account menu (accounts_service.py).
+        account = self.pinned_account or accounts_service.active(settings)
         # Built once: building it asks Microsoft for its sign-in endpoints (and on Windows starts the
         # sign-in broker), so calls arriving together, as a tool's do, must not each build one.
         with self._auth_lock:
@@ -195,11 +201,12 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
             # turning it on or off builds the sign-in again, since MSAL takes it when it starts.
             if (self._auth is not None and getattr(self._auth, "client_id", client_id) == client_id
                     and getattr(self._auth, "tenant", tenant) == tenant
-                    and getattr(self._auth, "continuous_access", cae) == cae):
+                    and getattr(self._auth, "continuous_access", cae) == cae
+                    and accounts_service.same_account(self._auth, account)):
                 return self._auth
             # Offline, a build fails or waits out its timeout. The calls queued behind it (a page's
             # loads) get the same answer at once for a while, instead of a wait each.
-            key = (client_id, tenant, cae)
+            key = (client_id, tenant, cae, account)
             failed = self._auth_failed
             if failed and failed[1] == key and time.monotonic() < failed[2]:
                 raise failed[0].with_traceback(None)
@@ -215,13 +222,16 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
             raise requests.exceptions.ConnectTimeout(
                 f"Microsoft's sign-in ({AUTH_HOST}) didn't answer within {AUTH_WAIT_SECONDS} seconds") from None
 
-    def _build_auth(self, key: tuple[str, str, bool], done: Future) -> None:
-        client_id, tenant, continuous_access = key
+    def _build_auth(self, key: tuple[str, str, bool, str], done: Future) -> None:
+        client_id, tenant, continuous_access, account = key
         try:
             more: dict[str, Any] = {"tenant": tenant} if tenant else {}
             if continuous_access:
                 more["continuous_access"] = True
+            if account:
+                more["account"] = account
             made = Authenticator(client_id, interactive=not self.headless, **more)
+            accounts_service.settle(made, account, pinned=bool(self.pinned_account))
         except Exception as exc:  # noqa: BLE001 - handed to every caller waiting for it
             with self._auth_lock:
                 if net_trust.explain(exc):
@@ -585,7 +595,9 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
 
     def sign_out(self) -> dict[str, Any]:
         """Forgets this PC's sign-in. Scheduled runs on this PC stop until someone signs in again."""
-        self.auth.sign_out()
+        self.auth.sign_out()  # the chosen account only: the other saved accounts keep their sign-in
+        if app_settings.load()["active_account"]["value"]:
+            app_settings.save({"active_account": accounts_service.NO_ACCOUNT})  # nobody chosen until someone is
         self._tables = None
         self.forget_fabric_pipeline_runs()  # Monitor > Runs: that account's Fabric runs aren't shown again
         return {"user": None}

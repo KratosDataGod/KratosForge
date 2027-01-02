@@ -30,9 +30,11 @@ function learnStatus(m) {
   return m.started ? h("span", { class: "learn-badge started" }, "Started") : h("span", { class: "learn-badge" }, "New");
 }
 
-function learnOpen(id) {
+// ``from`` (Academy, board 16): {pack, objective or exercise, ids, titles} when a lesson opens from Path or an
+// exercise, so the lesson shows where it came from, a way back and the next lesson of the same list.
+function learnOpen(id, from = null) {
   learnLast(id);
-  Object.assign(learnPage, { open: id, exercise: 0, results: {}, checks: {}, hints: {} });
+  Object.assign(learnPage, { open: id, exercise: 0, results: {}, checks: {}, hints: {}, from, headFocused: null });
   go("learn");
 }
 
@@ -590,21 +592,39 @@ async function renderLearnModule(id) {
   const m = await rpc("learn_module", { module_id: id }).catch((err) => { toast(friendlyError(err).text); return null; });
   if (!m) { learnPage.open = null; return render(); }
   if (state.view !== "learn" || learnPage.open !== id) return;
-  const leave = () => { learnPage.open = null; render(); };
+  const from = learnPage.from && (learnPage.from.ids || []).includes(id) ? learnPage.from : null;
+  const code = from ? (typeof academyCode === "function" ? academyCode(from.pack) : from.pack) : "";
+  const where = from ? from.objective || from.exercise : "";
+  const back = () => {           // to the objective on Path, or the exercise, it was opened from
+    Object.assign(learnPage, { open: null, from: null });
+    Object.assign(academyPage, { pack: from.pack, open: from.exercise || null, tab: from.exercise ? academyPage.tab : "path",
+      refocus: from.key || null });   // the lesson link it came from takes focus again
+
+    go("academy");
+  };
+  const leave = from ? back : () => { learnPage.open = null; render(); };
   const ex = m.exercises[Math.min(learnPage.exercise, m.exercises.length - 1)];
+  const next = from ? from.ids[from.ids.indexOf(id) + 1] : null;
   const head = h("div", { class: "page-head" }, h("div", {},
-    h("a", { href: "#", class: "small", onclick: (e) => { e.preventDefault(); leave(); } }, "Learn"),
-    h("h1", {}, `${m.id} · ${m.title} `, previewTag(), m.status === "draft" ? learnStatus(m) : null),
-    h("p", { class: "sub" }, learnMeta(m), m.datasets.length ? ` · lab data generated on this PC (size ${m.size})` : "")),
+    from ? h("div", { class: "small academy-crumb" }, h("a", { href: "#", onclick: (e) => { e.preventDefault(); back(); } }, `Academy · ${code} · ${where}`),
+      ` / ${m.id}`)
+      : h("a", { href: "#", class: "small", onclick: (e) => { e.preventDefault(); leave(); } }, "Learn"),
+    h("h1", { tabindex: "-1" }, `${m.id} · ${m.title} `, previewTag(), m.status === "draft" ? learnStatus(m) : null),
+    h("p", { class: "sub" }, learnMeta(m), m.datasets.length ? ` · lab data generated on this PC (size ${m.size})` : "",
+      from?.objective ? ` · Teaches ${code} objective ${from.objective}` : "")),
     h("div", { class: "head-actions" },
       m.lab.started ? btn("Reset lab", "restart", () => learnReset(m), "tool outline") : null,
-      btn("Leave", null, leave, "tool outline")));
+      from ? btn(from.objective ? `Back to ${from.objective} on Path` : `Back to ${from.exercise}`, null, back, "tool outline")
+        : btn("Leave", null, leave, "tool outline"),
+      next ? btn(`Next: ${next} ${from.titles[next] || ""}`.trim(), null, () => learnOpen(next, from), "tool primary") : null));
   const work = h("div", { class: "learn-work" });
   setView(h("div", { class: "page learn learn-module" }, head,
     h("div", { class: "learn-split" },
       h("div", { class: "learn-main" }, learnLesson(m.lesson), work),
       learnAside(m, ex))));
   fill(work, ...learnExercise(m, ex));
+  // Opened from Academy (or its Next button): the new lesson's heading takes focus, so it's announced.
+  if (from && !learnPage.headFocused) { learnPage.headFocused = id; head.querySelector("h1").focus(); }
 }
 
 function learnExercise(m, ex) {

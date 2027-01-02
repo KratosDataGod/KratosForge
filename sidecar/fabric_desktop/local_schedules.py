@@ -375,9 +375,12 @@ class LocalSchedules:
             raise LookupError(f"There is no schedule {schedule_id} on this PC")
         return found
 
-    def add(self, target: dict[str, Any], schedule: dict[str, Any], signed_out: bool = False) -> dict[str, Any]:
+    def add(self, target: dict[str, Any], schedule: dict[str, Any], signed_out: bool = False,
+            account: str = "") -> dict[str, Any]:
         item = {"id": uuid.uuid4().hex[:12], "target": check_target(target), "config": task_configuration(schedule),
                 "enabled": True, "created": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
+        if account:
+            item["account"] = account  # it runs as this account only (accounts_service.py), whichever is chosen later
         if signed_out:
             item["signed_out"] = True
         self._register(item)
@@ -386,6 +389,33 @@ class LocalSchedules:
         data["engine"] = self.executable
         self._save(data)
         return item
+
+    def pin_accounts(self, saved: list[str]) -> None:
+        """Once, for schedules made before each ran as its own account: with exactly one account saved on this PC
+        they run as it; otherwise each needs someone to choose its account, and doesn't run until then."""
+        data = self._load()
+        if data.get("accounts_pinned") or not saved or all(s.get("account") for s in data["schedules"]):
+            return
+        for s in data["schedules"]:
+            if not s.get("account"):
+                if len(saved) == 1:
+                    s["account"] = saved[0]
+                elif saved:
+                    s["needs_account"] = True
+                # none saved: it runs with no account's tokens, as it was made (schedule_service)
+        data["accounts_pinned"] = True
+        self._save(data)
+
+    def set_account(self, schedule_id: str, account: str) -> dict[str, Any]:
+        """The account a schedule runs as, chosen by the person (Runs as)."""
+        data = self._load()
+        found = next((s for s in data["schedules"] if s["id"] == schedule_id), None)
+        if found is None:
+            raise LookupError("That schedule isn't on this PC any more. Open Schedules again to see the current list.")
+        found["account"] = account
+        found.pop("needs_account", None)
+        self._save(data)
+        return found
 
     def set_enabled(self, schedule_id: str, enabled: bool) -> dict[str, Any]:
         data = self._load()

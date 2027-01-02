@@ -1,0 +1,15 @@
+// Uses an absolute path.
+// file: Harbor.Report/definition.pbir
+{
+  "version": "4.0",
+  "datasetReference": {
+    "byPath": {
+      "path": "C:/Projects/Harbor/Harbor.SemanticModel"
+    }
+  }
+}
+// file: Harbor.SemanticModel/definition.pbism
+{
+  "version": "4.0",
+  "settings": {}
+}

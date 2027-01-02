@@ -1,0 +1,113 @@
+import polars as pl
+
+picked = [("text", {{text_columns|py}}), ("integer", {{integer_columns|py}}), ("decimal", {{decimal_columns|py}}),
+          ("boolean", {{boolean_columns|py}}), ("date", {{date_columns|py}}), ("timestamp", {{timestamp_columns|py}})]
+targets, seen = {}, set()
+for target, names in picked:
+    for name in names or []:
+        # Spark and DuckDB match column names without regard to case.
+        if name.lower() in seen:
+            raise ValueError(f"Column {name!r} is picked for more than one type. Pick one type for each column.")
+        seen.add(name.lower())
+        targets[name] = target
+if not targets:
+    raise ValueError("No columns are picked yet. Pick at least one column under the type it should become.")
+
+# Each type is made only from these types, so every engine gives the same result.
+ALLOWED = {
+    "text": ["text", "integer", "boolean", "date", "timestamp"],
+    "integer": ["text", "integer", "decimal", "boolean"],
+    "decimal": ["text", "integer", "decimal", "boolean"],
+    "boolean": ["text", "integer", "boolean"],
+    "date": ["text", "date", "timestamp"],
+    "timestamp": ["text", "date", "timestamp"],
+}
+# One rule for text on every engine: trim spaces, tabs and line breaks, then accept only these shapes.
+INTEGER = r"^[+-]?[0-9]{1,18}$"
+DECIMAL = r"^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)$"
+DATE = r"^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}$"
+TIMESTAMP = r"^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}[ T]([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$"
+TRUE, FALSE = ["true", "yes", "1"], ["false", "no", "0"]
+
+kinds = {}
+for name in targets:
+    dtype = {{source|py_ident}}.schema[name]
+    if dtype == pl.String:
+        kinds[name] = "text"
+    elif dtype.is_integer():
+        kinds[name] = "integer"
+    elif dtype.is_float() or isinstance(dtype, pl.Decimal):
+        kinds[name] = "decimal"
+    elif dtype == pl.Boolean:
+        kinds[name] = "boolean"
+    elif dtype == pl.Date:
+        kinds[name] = "date"
+    elif isinstance(dtype, pl.Datetime) and dtype.time_zone is None:
+        kinds[name] = "timestamp"
+    else:
+        kinds[name] = str(dtype)
+for name, target in targets.items():
+    if kinds[name] not in ALLOWED[target]:
+        raise TypeError(f"Column {name!r} is {kinds[name]}, which can't become {target} here. "
+                        f"Only {', '.join(ALLOWED[target])} columns can, so pick another type for it or leave it out.")
+
+
+def trimmed(name):
+    return pl.col(name).str.strip_chars(" \t\r\n")
+
+
+def converted(name, kind, target):
+    value = pl.col(name)
+    if kind == "text" and target != "text":
+        text = trimmed(name)
+        if target == "integer":
+            return pl.when(text.str.contains(INTEGER)).then(text.str.strip_prefix("+").cast(pl.Int64, strict=False))
+        if target == "decimal":
+            return pl.when(text.str.contains(DECIMAL)).then(text.cast(pl.Float64, strict=False))
+        if target == "boolean":
+            lower = text.str.to_lowercase()
+            return pl.when(lower.is_in(TRUE)).then(True).when(lower.is_in(FALSE)).then(False)
+        if target == "date":
+            return pl.when(text.str.contains(DATE)).then(text.str.strptime(pl.Date, "%Y-%m-%d", strict=False))
+        return pl.when(text.str.contains(TIMESTAMP)).then(
+            text.str.replace("T", " ", literal=True).str.strptime(pl.Datetime("us"), "%Y-%m-%d %H:%M:%S", strict=False))
+    if target == "text":
+        return value.dt.strftime("%Y-%m-%d %H:%M:%S") if kind == "timestamp" else value.cast(pl.String)
+    if target == "integer" and kind == "decimal":
+        number = value.cast(pl.Float64)
+        return pl.when(number.is_finite() & (number.abs() < 1e18) & (number % 1 == 0)).then(number).cast(pl.Int64)
+    if target == "integer":
+        return value.cast(pl.Int64)
+    if target == "decimal":
+        return value.cast(pl.Float64)
+    if target == "boolean" and kind == "integer":
+        return pl.when(value == 1).then(True).when(value == 0).then(False)
+    if target == "date" and kind == "timestamp":
+        return value.dt.date()
+    if target == "timestamp":
+        return value.cast(pl.Datetime("us"))
+    return value
+
+
+invalid, examples = {}, {}
+for name, target in targets.items():
+    kind = kinds[name]
+    shown = trimmed(name) if kind == "text" else pl.col(name)
+    failed = pl.col(name).is_not_null() & converted(name, kind, target).is_null()
+    if kind == "text":
+        failed = failed & (shown != "")
+    bad = {{source|py_ident}}.filter(failed).get_column(name)
+    if kind == "text":
+        bad = bad.str.strip_chars(" \t\r\n")
+    invalid[name] = bad.len()
+    examples[name] = sorted({str(v) for v in bad.to_list()})[:5]
+rows = {{source|py_ident}}.height
+{{metrics_name|py_ident}} = {"rows": rows, "types": targets, "invalid": invalid, "examples": examples}
+print({{metrics_name|py_ident}})
+{% if on_invalid == "error" %}bad = [name for name in targets if invalid[name]]
+if bad:
+    name = bad[0]
+    raise ValueError(f"{invalid[name]} of the values in column {name!r} can't become {targets[name]}, such as {examples[name][0]!r}. "
+                     "Fix them at the source, or set Values that don't convert to missing to turn them into missing values and count them.")
+{% endif %}
+{{output_name|py_ident}} = {{source|py_ident}}.with_columns([converted(name, kinds[name], target).alias(name) for name, target in targets.items()])

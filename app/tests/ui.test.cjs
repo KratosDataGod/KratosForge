@@ -1768,7 +1768,7 @@ test("Optimize is a rail page in Fabric's old slot, and the rail stays within it
   assert.ok(!rails.includes("Fabric"), "Fabric is a Workspaces tab, not a rail page");
   assert.ok(rails.length <= 8, rails.join(", "));
   const app = fs.readFileSync(path.join(ui, "app.js"), "utf8");
-  assert.match(app, /also: \["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "databricks_compute", "databricks_jobs", "snowflake_objects", "powerbi", "embedstudio"\]/);  // Databricks (sync, volumes, catalog, compute), Snowflake and Power BI are Workspaces tabs too
+  assert.match(app, /also: \["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "databricks_compute", "databricks_jobs", "snowflake_objects", "snowflake_compute", "powerbi", "embedstudio"\]/);  // Databricks (sync, volumes, catalog, compute), Snowflake and Power BI are Workspaces tabs too
   assert.match(app, /label: "Fabric portal"/);  // still found with Ctrl+K
   const opt = fs.readFileSync(path.join(ui, "optimize.js"), "utf8");
   assert.match(opt, /id: "optimize", preview: true/);
@@ -6697,10 +6697,10 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
       "Tables, semantic models and reports", "Data products", "Entra ID groups per domain", "Copy jobs from requests",
       "Promises to readers", "Scan for sensitive data"],
     trustBadges: ["Endorsement"], tests: ["Tests"], health: ["Table health"], model: ["10. Semantic model"],
-    lineage: ["Column lineage", "Impact of a column change", "Export lineage as OpenLineage", "Send lineage to a catalog"], xray: ["Estate X-ray"], itemPreview: ["Item preview"], shortcuts: ["Shortcuts"], access: ["Access"],
+    lineage: ["Column lineage", "Impact of a column change", "Export lineage as OpenLineage", "Send lineage to a catalog", "Lineage from Unity Catalog and Snowflake"], xray: ["Estate X-ray"], itemPreview: ["Item preview"], shortcuts: ["Shortcuts"], access: ["Access"],
     bestPractices: ["Best practices: checks and templates"], optimize: ["Optimize"], popOut: ["Pop-out windows"], appStudio: ["Connect an AI"],
     updateBanner: ["A new build while the app is open"], vscode: ["VS Code and KratosForge"],
-    learn: ["Learn", "Writing a Learn lesson", "Decision patterns"], academy: ["Academy"],
+    learn: ["Learn", "Writing a Learn lesson", "Decision patterns"], academy: ["Academy", "Completion certificates"],
     engines: ["Engines and connection profiles", "Databricks SQL warehouse", "Snowflake SQL warehouse", "Databricks Connect", "Fabric Spark", "Engine picker",
       "Databricks workspace discovery", "Connection profiles in Settings",
       "Databricks jobs and Lakeflow in Monitor", "Databricks pipeline updates", "Databricks DBUs in Optimize > Cost", "Compare platforms for one workload",
@@ -6715,7 +6715,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     sqlLocal: ["SQL on files on this PC", "Local data projects"],
     semanticView: ["Semantic View files", "Publish the view in Fabric"], ossie: ["Ossie file to TMDL"],
     kfEnvironment: ["KratosForge Environment"], deltaPerTable: ["Each table's own choice"], ucVolumes: ["Unity Catalog volumes on this PC"], ucCatalog: ["Unity Catalog in Workspaces"],
-    dbxCompute: ["Databricks compute"], dbxJobs: ["Databricks job authoring"], sfMonitor: ["Snowflake tasks, dynamic tables and loads"], platformParity: ["Platform parity in Settings"], editions: ["Editions"],
+    dbxCompute: ["Databricks compute"], dbxJobs: ["Databricks job authoring"], sfMonitor: ["Snowflake tasks, dynamic tables and loads"], sfCompute: ["Snowflake compute"], platformParity: ["Platform parity in Settings"], editions: ["Editions"],
     findPlatforms: ["Tables and items on every platform in Find"],
   };
   // A "(Preview)" heading with no id, and the words in its own page that say why.
@@ -7171,6 +7171,7 @@ const FABRIC_WRITES = {
   cp_upgrade: ["kf-environment.js", null, null, 'kf-environment.js: h("h2", { class: "kfe-title" }, "KratosForge Environment ", previewTag())'],
   optimize_create: ["optimize.js", "page", null],
   optimize_connect: ["optimize.js", "page", null],
+  optimize_upgrade: ["optimize.js", "page", null], // adds columns to the central lakehouse tables (Settings > Optimize lakehouses, Upgrade…)
   optimize_set_recommendation: ["optimize.js", "page", null],
   optimization_share: ["optimize-assess.js", "page", null, "optimize.js"], // Share on the Preview-only Assessment tab
   capacity_settings_read: ["optimize.js", "page", null], // reads Fabric, writes the central lakehouse

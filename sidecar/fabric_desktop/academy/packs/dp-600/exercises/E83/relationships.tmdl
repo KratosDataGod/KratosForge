@@ -1,0 +1,19 @@
+relationship SalesDate
+	fromColumn: Sales.DateKey
+	toColumn: Date.DateKey
+
+relationship SalesCustomer
+	fromColumn: Sales.CustomerKey
+	toColumn: Customer.CustomerKey
+
+relationship SalesPromotion
+	fromColumn: Sales.PromotionKey
+	toColumn: Promotion.PromotionKey
+
+relationship ForecastDate
+	fromColumn: Forecast.DateKey
+	toColumn: Date.DateKey
+
+relationship ForecastCustomer
+	fromColumn: Forecast.CustomerKey
+	toColumn: Customer.CustomerKey

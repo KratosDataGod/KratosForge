@@ -40,10 +40,22 @@ cases.json::
 
     {"<case id>": {"title", "text"}}
 
+exams.json (optional, WR-894): fixed practice exam forms, so every learner taking "Practice exam 1" gets the
+same questions and the forms share none::
+
+    {"schema": "kratosforge/academy-exams@1", "minutes": int,
+     "exams": [{"id", "title", "domains": {"<domain>": count}, "questions": [question ids], "case": cases.json id}]}
+
+``forms()`` reads it; ``build(form=...)`` sits exactly that form's questions. ``problems()`` checks it: every id
+is a live question of the pack, no question is in two forms, each form's count by domain matches ``domains``,
+and each form's case-study questions all belong to its one ``case``.
+
 A session is a plain dict, saved by ``ExamStore`` and changed only through the functions here:
 
 * ``build`` picks questions, spread evenly over the objectives asked for, in an order and with option
-  orders fixed by a seed, so the same seed gives the same exam.
+  orders fixed by a seed, so the same seed gives the same exam. With a ``form`` (exams.json) it takes
+  exactly that form's questions instead; the seed still sets their order and option orders, and a retake's
+  history doesn't change which questions come (``view()`` says so in ``form_note``).
 * ``view`` is everything the screen may show while the exam runs. It never carries answers,
   explanations or sources: those stay in the engine until the learner finishes.
 * Time is counted honestly as elapsed time. The screen sends a ``heartbeat`` while the exam is on
@@ -96,6 +108,10 @@ MAX_MINUTES = 300
 SOURCE_HOSTS = registry.PLATFORMS[registry.DEFAULT_PLATFORM]["doc_hosts"]   # a Fabric pack's; see source_hosts()
 DOCS_NAMES = {"fabric": "Microsoft Learn", "databricks": "Databricks documentation"}
 RESULT_LABEL = "KratosForge practice result"
+EXAMS_SCHEMA = "kratosforge/academy-exams@1"
+MAX_FORM_TEXT = 120          # longest form id or title a saved session may carry
+FORM_NOTE = ("This practice exam has the same questions every time you take it. Only their order and the order "
+             "of the choices change.")
 
 
 def notice_for(vendor: str, vendors: str | None = None) -> str:
@@ -178,6 +194,93 @@ def load_bank(pack: str, packs: Path = PACKS, include_drafts: bool = False) -> d
     plat = registry.PLATFORMS[_platform_name(root)]
     return {"pack": pack, "questions": questions, "cases": dict(cases),
             "notice": notice_for(plat["vendor"], plat.get("vendors"))}
+
+
+def forms(pack: str, packs: Path = PACKS) -> list[dict[str, Any]]:
+    """The pack's fixed practice exam forms from exams.json, each with the file's ``minutes``; none when the
+    pack has no exams.json."""
+    root = _pack_root(pack, packs)
+    if not (root / "exams.json").is_file():
+        return []
+    doc = _read_json(root / "exams.json")
+    return [{**f, "minutes": doc.get("minutes")} for f in doc.get("exams") or []]
+
+
+def _form_problems(root: Path, statuses: dict[str, tuple[str, str, Any]], cases: dict[str, Any]) -> list[str]:
+    """What's wrong with exams.json, in words. ``statuses``: every question id -> (status, objective, case)."""
+    try:
+        doc = _read_json(root / "exams.json")
+    except (OSError, ValueError) as exc:
+        return [f"exams.json can't be read ({exc})"]
+    if not isinstance(doc, dict):
+        return ["exams.json is an object with schema, minutes and exams"]
+    out: list[str] = []
+    if doc.get("schema") != EXAMS_SCHEMA:
+        out.append(f"exams.json: schema is {EXAMS_SCHEMA}")
+    m = doc.get("minutes")
+    if not isinstance(m, int) or isinstance(m, bool) or not 1 <= m <= MAX_MINUTES:
+        out.append(f"exams.json: minutes is a whole number from 1 to {MAX_MINUTES}")
+    exams = doc.get("exams")
+    if not isinstance(exams, list) or not exams:
+        return out + ["exams.json: exams lists at least one exam"]
+    owner: dict[str, str] = {}
+    ids: set[str] = set()
+    for n, f in enumerate(exams, 1):
+        if not isinstance(f, dict):
+            out.append(f"exams.json: exam {n} is an object")
+            continue
+        fid = str(f.get("id") or f"#{n}")
+        where = f"exam {fid}"
+        if not _CASE.fullmatch(fid):
+            out.append(f"{where}: ids are lowercase words joined by hyphens, like p1")
+        if fid in ids:
+            out.append(f"{where}: id used twice")
+        ids.add(fid)
+        out += _text_problems(f"{where} title", f.get("title"))
+        for key, value in (("id", fid), ("title", f.get("title"))):
+            if isinstance(value, str) and len(value) > MAX_FORM_TEXT:   # a saved session refuses longer ones
+                out.append(f"{where}: {key} is at most {MAX_FORM_TEXT} characters")
+        qs = f.get("questions")
+        if not isinstance(qs, list) or not qs or not all(isinstance(q, str) for q in qs):
+            out.append(f"{where}: questions lists question ids")
+            continue
+        if len(set(qs)) != len(qs):
+            out.append(f"{where}: a question is listed twice")
+        counts: dict[str, int] = {}
+        used_cases: set[str] = set()
+        for qid in dict.fromkeys(qs):
+            if qid in owner and owner[qid] != fid:
+                out.append(f"{where}: question {qid} is also in exam {owner[qid]}; the exams share no question")
+            owner.setdefault(qid, fid)
+            got = statuses.get(qid)
+            if got is None:
+                out.append(f"{where}: question {qid} doesn't exist")
+                continue
+            status, objective, case = got
+            if status != "live":
+                out.append(f"{where}: question {qid} is {status}; an exam uses live questions only")
+            counts[_domain(objective)] = counts.get(_domain(objective), 0) + 1
+            if case:
+                used_cases.add(case)
+        want = f.get("domains")
+        if not isinstance(want, dict) or not all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in want.values()):
+            out.append(f"{where}: domains gives a count for each domain, like {{\"1\": 13}}")
+        else:
+            for d in sorted(set(want) | set(counts)):
+                if counts.get(d, 0) != want.get(d, 0):
+                    out.append(f"{where}: domain {d} has {counts.get(d, 0)} questions; domains says {want.get(d, 0)}")
+        case = f.get("case")
+        if case is not None and not isinstance(case, str):
+            out.append(f"{where}: case is a cases.json id")
+            case = None
+        elif case is not None and case not in cases:
+            out.append(f"{where}: case {case} isn't in cases.json")
+        if used_cases - ({case} if case else set()):
+            out.append(f"{where}: its case-study questions belong to {', '.join(sorted(used_cases))}; "
+                       f"an exam has one case, {case or 'none named'}")
+        if case and case not in used_cases:
+            out.append(f"{where}: none of its questions uses its case {case}")
+    return out
 
 
 def _text_problems(where: str, text: Any) -> list[str]:
@@ -370,6 +473,7 @@ def problems(pack: str, objectives: list[str] | None = None, packs: Path = PACKS
             out += _text_problems(f"case {cid} text", case.get("text"))
     live: dict[str, int] = {}
     seen: set[str] = set()
+    statuses: dict[str, tuple[str, str, Any]] = {}
     used_cases: set[str] = set()
     for f in sorted((root / "questions").glob("*")):
         objective = f.stem
@@ -394,6 +498,7 @@ def problems(pack: str, objectives: list[str] | None = None, packs: Path = PACKS
             if q.get("id") in seen:
                 out.append(f"question {q.get('id')}: id used twice")
             seen.add(str(q.get("id")))
+            statuses[str(q.get("id"))] = (str(q.get("status")), objective, q.get("case"))
             out += _question_problems(objective, q, cases, hosts, docs)
             if q.get("status") == "live":
                 live[objective] = live.get(objective, 0) + 1
@@ -403,6 +508,8 @@ def problems(pack: str, objectives: list[str] | None = None, packs: Path = PACKS
     for objective in objectives or []:
         if live.get(objective, 0) < MIN_PER_OBJECTIVE:
             out.append(f"objective {objective}: has {live.get(objective, 0)} live questions; needs {MIN_PER_OBJECTIVE}")
+    if (root / "exams.json").is_file():
+        out += _form_problems(root, statuses, cases)
     return out
 
 
@@ -426,40 +533,24 @@ def _parse(stamp: str | None) -> dt.datetime | None:
 def build(bank: dict[str, Any], *, cert_version: str, objectives: list[str] | None = None,
           count: int | None = None, minutes: int | None = None, seed: int | None = None,
           kind: str = "practice", now: dt.datetime | None = None,
-          history: dict[str, str] | None = None) -> dict[str, Any]:
+          history: dict[str, str] | None = None, form: dict[str, Any] | None = None) -> dict[str, Any]:
     """A new, paused session. Questions are spread evenly over ``objectives`` (all the bank's when None),
     up to ``count`` (all of them when None). Questions sharing a case study sit together. ``minutes`` None
     is untimed. ``history`` (from ``history()``) makes a retake draw, within each objective, questions the
     learner hasn't seen first, then ones they got wrong, then ones they got right. The same bank, seed and
-    history give the same questions, order and option orders."""
+    history give the same questions, order and option orders. ``form`` (an entry of ``forms()``) takes
+    exactly its questions, in a seeded order, and ignores ``objectives``, ``count`` and ``history``: a fixed
+    practice exam is the same questions every time, and view() says so (``FORM_NOTE``)."""
     if kind not in KINDS:
         raise ExamError(f"An exam is one of {', '.join(KINDS)}")
     if minutes is not None and (not isinstance(minutes, int) or not 1 <= minutes <= MAX_MINUTES):
         raise ExamError(f"An exam's time is 1 to {MAX_MINUTES} minutes, or none")
     seed = secrets.randbelow(2**31) if seed is None else int(seed)
     rng = random.Random(seed)
-    by_objective: dict[str, list[str]] = {}
-    for qid in sorted(bank["questions"]):
-        q = bank["questions"][qid]
-        if objectives is None or q["objective"] in objectives:
-            by_objective.setdefault(q["objective"], []).append(qid)
-    if not by_objective:
-        raise ExamError("There are no questions for those objectives yet")
-    rank = {"wrong": 1, "right": 2}
-    seen = history or {}
-    # Each pool is popped from the end, so the questions to ask first go last: a stable sort keeps the
-    # random order within each group.
-    pools = {o: sorted(rng.sample(ids, len(ids)), key=lambda q: -rank.get(seen.get(q, ""), 0))
-             for o, ids in sorted(by_objective.items())}
-    order = list(pools)
-    rng.shuffle(order)
-    total = sum(len(v) for v in pools.values())
-    want = total if count is None else max(1, min(int(count), total))
-    picked: list[str] = []
-    while len(picked) < want:          # one per objective per round: an even spread
-        for o in order:
-            if pools[o] and len(picked) < want:
-                picked.append(pools[o].pop())
+    if form is not None:
+        picked = _form_questions(bank, form, rng)
+    else:
+        picked = _pick(bank, rng, objectives, count, history)
     # Case-study questions sit together, where the first of them fell.
     grouped: list[str] = []
     for qid in picked:
@@ -482,7 +573,48 @@ def build(bank: dict[str, Any], *, cert_version: str, objectives: list[str] | No
     return {"schema": SESSION_SCHEMA, "id": secrets.token_hex(16), "pack": bank["pack"], "cert_version": str(cert_version),
             "kind": kind, "seed": seed, "minutes": minutes, "items": items, "answers": {}, "flags": [],
             "elapsed": 0.0, "running": False, "last_seen": t, "created_at": t, "status": "in_progress",
-            "finished_at": None, "result": None, "checked": []}
+            "finished_at": None, "result": None, "checked": [],
+            **({"form": {"id": str(form.get("id") or ""), "title": str(form.get("title") or "")}} if form is not None else {})}
+
+
+def _form_questions(bank: dict[str, Any], form: dict[str, Any], rng: random.Random) -> list[str]:
+    """A fixed form's questions in a seeded order; ExamError when the form names one the bank doesn't have."""
+    qs = list(dict.fromkeys(form.get("questions") or []))
+    if not qs:
+        raise ExamError("This practice exam has no questions yet. Choose another practice exam.")
+    missing = [q for q in qs if q not in bank["questions"]]
+    if missing:
+        raise ExamError(f"Some of this practice exam's questions aren't available ({', '.join(missing[:5])}). "
+                        "Choose another practice exam.")
+    return rng.sample(qs, len(qs))
+
+
+def _pick(bank: dict[str, Any], rng: random.Random, objectives: list[str] | None, count: int | None,
+          history: dict[str, str] | None) -> list[str]:
+    """Questions spread evenly over the objectives, unseen first on a retake."""
+    by_objective: dict[str, list[str]] = {}
+    for qid in sorted(bank["questions"]):
+        q = bank["questions"][qid]
+        if objectives is None or q["objective"] in objectives:
+            by_objective.setdefault(q["objective"], []).append(qid)
+    if not by_objective:
+        raise ExamError("There are no questions for those objectives yet. Choose other objectives.")
+    rank = {"wrong": 1, "right": 2}
+    seen = history or {}
+    # Each pool is popped from the end, so the questions to ask first go last: a stable sort keeps the
+    # random order within each group.
+    pools = {o: sorted(rng.sample(ids, len(ids)), key=lambda q: -rank.get(seen.get(q, ""), 0))
+             for o, ids in sorted(by_objective.items())}
+    order = list(pools)
+    rng.shuffle(order)
+    total = sum(len(v) for v in pools.values())
+    want = total if count is None else max(1, min(int(count), total))
+    picked: list[str] = []
+    while len(picked) < want:          # one per objective per round: an even spread
+        for o in order:
+            if pools[o] and len(picked) < want:
+                picked.append(pools[o].pop())
+    return picked
 
 
 def _tick(session: dict[str, Any], now: dt.datetime) -> None:
@@ -690,7 +822,8 @@ def view(session: dict[str, Any], bank: dict[str, Any]) -> dict[str, Any]:
             "answered": sum(1 for it in session["items"] if _complete(it, session["answers"].get(it["q"]))),
             "flagged": len(session["flags"]), "total": len(session["items"]),
             "elapsed": float(session["elapsed"]), "minutes": session["minutes"], "time_left": time_left(session),
-            "running": bool(session.get("running")), "notice": bank.get("notice", NOTICE)}
+            "running": bool(session.get("running")), "notice": bank.get("notice", NOTICE),
+            "form": session.get("form"), "form_note": FORM_NOTE if session.get("form") else None}
 
 
 def _shown(q: dict[str, Any], it: dict[str, Any]) -> dict[str, Any]:
@@ -865,6 +998,10 @@ def _session_problem(s: dict[str, Any], session_id: str) -> str | None:
         return "its certification is missing"
     if s.get("kind") not in KINDS or s.get("status") not in ("in_progress", "finished"):
         return "its kind or status is unknown"
+    form = s.get("form")
+    if form is not None and not (isinstance(form, dict) and set(form) == {"id", "title"}
+                                 and all(isinstance(v, str) and len(v) <= MAX_FORM_TEXT for v in form.values())):
+        return "its practice exam name is unreadable"
     minutes = s.get("minutes", False)
     if minutes is not None and (not _is_int(minutes) or not 1 <= minutes <= MAX_MINUTES):
         return "its time limit is out of range"

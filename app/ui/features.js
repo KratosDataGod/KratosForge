@@ -171,6 +171,7 @@ const PREVIEW_FEATURES = {
   dbxCompute: "Databricks compute",
   dbxJobs: "Databricks jobs in Workspaces",
   sfMonitor: "Snowflake tasks, dynamic tables and loads",
+  sfCompute: "Snowflake compute",
   findPlatforms: "Tables and items on every platform in Find (Ctrl+K)",
   deployPreview: "Deploy preview",
 };

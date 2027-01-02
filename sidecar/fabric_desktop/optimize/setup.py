@@ -115,6 +115,25 @@ def inspect(lake: Any, family: Family = CORE) -> dict[str, Any]:
             "writable": state not in (NEWER, CONFLICT)}
 
 
+def upgrade_plan(lake: Any, family: Family = CORE) -> dict[str, Any]:
+    """inspect() and exactly what upgrading (or finishing an earlier setup) would add: the new tables
+    (``add_tables``) and, for each table already there, its new columns (``add_columns``). Reads only.
+    Both are empty for any other state."""
+    state = inspect(lake, family)
+    tables: list[str] = []
+    columns: dict[str, list[str]] = {}
+    if state["state"] in (UPGRADE, INCOMPLETE):
+        names = set(lake.table_names())
+        tables = list(state["adds"])
+        for name, cols in sorted(family.expected().items()):
+            if name in names:
+                have = lake.columns_of(name)
+                new = [c for c in cols if c not in have]
+                if new:
+                    columns[name] = new
+    return state | {"add_tables": tables, "add_columns": columns}
+
+
 def retry(fn: Callable[[], Any], attempts: int = 5, backoff: float = 0.5, sleep: Callable[[float], None] = time.sleep) -> Any:
     """Run ``fn`` again after a lost commit race, throttling or a network blip: bounded, with backoff."""
     return retrying.retry_call(fn, retrying.is_retryable, attempts,

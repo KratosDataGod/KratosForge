@@ -4114,6 +4114,8 @@ tr.fg-conflict { background: var(--danger-soft); }
 .sf-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 4px 0 0; font-size: 13px; }
 .sf-kv dt { color: var(--text-2); }
 .sf-kv dd { margin: 0; overflow-wrap: anywhere; }
+.callout.sf-wh-note { display: block; margin: 4px 0 0; font-size: 13px; }
+.sf-warehouses td { vertical-align: top; }
 .sf-ev { background: var(--canvas); border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px 12px; }
 .sf-ev pre { margin: 0; font-family: var(--mono, monospace); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sf-btns { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
@@ -4972,6 +4974,16 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .license-details { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 8px 0; }
 .license-details dt { color: var(--muted); }
 .license-details dd { margin: 0; overflow-wrap: anywhere; }
+.certificate-reqs { margin: 8px 0; }
+.certificate-req { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); }
+.certificate-mark { width: 20px; flex: none; font-weight: 700; color: var(--muted); }
+.certificate-mark.done { color: var(--ok); }
+.certificate-bar { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; margin: 4px 0 2px; }
+.certificate-bar i { display: block; height: 100%; background: var(--accent); }
+.certificate-get { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 4px; }
+.certificate-get input { min-width: 0; flex: 1 1 220px; }
+.certificate { border: 2px solid var(--accent); border-radius: 8px; padding: 20px; text-align: center; margin-bottom: 10px; }
+.certificate-who { font-size: 24px; font-weight: 700; margin: 6px 0; overflow-wrap: anywhere; }
 
 /* WR-455: Declare in the project (workloads.js) */
 .callout.wl-declare { align-items: flex-start; margin: 12px 0 8px; }
@@ -5108,3 +5120,9 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .settings-fold .fold-locked { font-weight: 400; }
 .subfold { margin-top: 8px; }
 .subfold > .fold-head .fold-toggle { font-size: 13px; }
+
+/* OPT-007: Settings > Optimize lakehouses, Check all and each lakehouse's check */
+.opt-lakehouses-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.opt-check { margin-top: 4px; }
+.opt-check .pill-s { margin-right: 6px; }
+.opt-upgrade ul { margin: 4px 0 8px 18px; padding: 0; }

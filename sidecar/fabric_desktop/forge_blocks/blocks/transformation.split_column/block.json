@@ -1,0 +1,142 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "transformation.split_column",
+  "version": "1.0.0",
+  "name": "Split a column into parts",
+  "description": "Splits a text column at a separator into a chosen number of new columns, such as a full name into first and last name or a code like EU-DE-0042 into its pieces.",
+  "category": "transformation",
+  "tags": [
+    "split",
+    "split column",
+    "delimiter",
+    "separator",
+    "text to columns",
+    "parse",
+    "transformation"
+  ],
+  "purpose": "Exports often pack several values into one text column. Splitting them into their own columns lets you filter, join and check each part, and fixing how short and long values are handled keeps the result the same on every engine.",
+  "learning_objectives": [
+    "Split text at a separator that is matched exactly.",
+    "Decide how many parts to keep and where leftover text goes.",
+    "Name new columns so they never replace existing ones."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data with the text column to split."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The same rows with the new part columns added at the end, named prefix_1, prefix_2 and so on."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to read."
+    },
+    {
+      "name": "column",
+      "label": "Text column",
+      "type": "column",
+      "help": "The column to split. It stays in the result."
+    },
+    {
+      "name": "delimiter",
+      "label": "Separator",
+      "type": "text",
+      "default": ",",
+      "help": "The text between parts. It's matched exactly, so a dot or a bar is just that character."
+    },
+    {
+      "name": "parts",
+      "label": "Number of parts",
+      "type": "int",
+      "default": 2,
+      "min": 2,
+      "max": 50,
+      "help": "How many new columns to make. Anything past the last separator you need stays in the last column."
+    },
+    {
+      "name": "prefix",
+      "label": "New column prefix",
+      "type": "text",
+      "default": "part",
+      "help": "The new columns are named with this, then _1, _2 and so on."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "split_df",
+      "help": "Name for the result."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "customers",
+      "column": "full_name",
+      "delimiter": " ",
+      "parts": 2,
+      "prefix": "name"
+    }
+  },
+  "expected_results": "split_df has name_1 with the text before the first space and name_2 with everything after it.",
+  "error_handling": "Stops with TypeError when the column isn't text, and with ValueError when the separator or prefix is empty or a new column name is already taken.",
+  "limitations": [
+    "Extra parts are kept, not dropped. The last column holds the rest of the text, separators included.",
+    "A value with fewer parts gets missing values in the columns it can't fill. Missing text gives missing parts, and empty text gives an empty first part.",
+    "Parts keep their spaces. Use Standardize text columns afterward to trim them."
+  ],
+  "performance": "Column expressions only, no shuffle.",
+  "security": "Column names and the separator reach the code as quoted literals. The separator is never read as a pattern.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "transformation-split-column"
+  ],
+  "tests": [
+    {"name": "extra parts stay in the last column", "config": {"source": "df", "column": "code", "delimiter": "-", "parts": 3, "prefix": "p"}, "inputs": {"df": {"columns": {"id": "int", "code": "string"}, "rows": [[1, "EU-DE-0042"], [2, "EU-FR-7-B"], [3, "US"], [4, null], [5, ""], [6, "a--b-"]]}}, "expect": {"tables": {"split_df": {"columns": ["id", "code", "p_1", "p_2", "p_3"], "rows": [[1, "EU-DE-0042", "EU", "DE", "0042"], [2, "EU-FR-7-B", "EU", "FR", "7-B"], [3, "US", "US", null, null], [4, null, null, null, null], [5, "", "", null, null], [6, "a--b-", "a", "", "b-"]]}}}},
+    {"name": "the separator is matched exactly", "config": {"source": "df", "column": "s", "delimiter": ".|", "output_name": "out"}, "inputs": {"df": {"columns": {"s": "string"}, "rows": [["a.|b.|c"], ["a|b.c"], ["x.y"]]}}, "expect": {"tables": {"out": {"columns": ["s", "part_1", "part_2"], "rows": [["a.|b.|c", "a", "b.|c"], ["a|b.c", "a|b.c", null], ["x.y", "x.y", null]]}}}},
+    {"name": "a new name that differs only in case is refused", "config": {"source": "df", "column": "s", "prefix": "Part"}, "inputs": {"df": {"columns": {"s": "string", "part_2": "string"}, "rows": [["a,b", "x"]]}}, "expect": {"raises": "already"}},
+    {"name": "numbers are refused", "config": {"source": "df", "column": "n"}, "inputs": {"df": {"columns": {"n": "int"}, "rows": [[1]]}}, "expect": {"raises": "isn't text"}},
+    {"name": "an empty separator is refused", "config": {"source": "df", "column": "s", "delimiter": ""}, "inputs": {"df": {"columns": {"s": "string"}, "rows": [["ab"]]}}, "expect": {"raises": "Separator"}}
+  ]
+}

@@ -622,6 +622,8 @@ def format_number(col: Any, d: int) -> Column:
     2.675 a little below, so 2.67; 0.125 is exactly a tie, so 0.12). DuckDB's round_even does none of
     this the same on 1.x and 2.0, so it is done on exact decimals by hand and printed from their digits."""
     x, d = _col_sql(col), int(d)
+    if d < 0:  # NULL text in Spark, which answered with the number's digits here (WR-1310)
+        return _sql("CAST(NULL AS VARCHAR)")
     if not 0 <= d <= 18:
         return _sql(f"printf('%,.{max(d, 0)}f', {x})")
     double = f"CAST({x} AS DOUBLE)"
@@ -731,6 +733,7 @@ def _expr(read: exp.Expression, text: str) -> Column:
     item = cast(exp.Select, select).expressions[0]
     body = item.this if isinstance(item, exp.Alias) else item
     _typed_sequences(body)
+    _typed_date_intervals(body)
     if isinstance(read, exp.Alias):
         aliased = _sql(spark_sql.duckdb_sql(body)).alias(read.alias)
         aliased._fd_spark, aliased._fd_spark_text = read, text  # type: ignore[attr-defined]  # MISSING_GROUP_BY
@@ -763,6 +766,32 @@ def _typed_sequences(body: exp.Expression) -> None:
         if len(_TYPED) >= _TYPED_KEPT:
             _TYPED.pop(next(iter(_TYPED)))
         _TYPED[key] = ("sequence", tuple(f"({spark_sql.duckdb_sql(p)})" for p in parts))
+
+
+def _interval_unit_result(node: exp.Expression) -> str | None:
+    """"date" or "time" for an INTERVAL n <unit> of one unit (_interval_result's rule), else None."""
+    unit = node.args.get("unit") if isinstance(node, exp.Interval) else None
+    name = unit.name.upper() if isinstance(unit, exp.Var) else ""
+    return "date" if name in _DATE_UNITS else "time" if name in _TIME_UNITS else None
+
+
+def _typed_date_intervals(body: exp.Expression) -> None:
+    """Each date + or - INTERVAL n <unit> inside an F.expr or selectExpr text, noted as Column + F.expr("INTERVAL
+    ...") notes it, so a select types it as Spark does when the other side is a date: F.expr("d + INTERVAL 1 DAY")
+    was DuckDB's timestamp, where Spark gives a date (WR-1317)."""
+    for node in body.find_all(exp.Add, exp.Sub):
+        sign = "minus" if isinstance(node, exp.Sub) else "plus"
+        if result := _interval_unit_result(node.expression):
+            date, interval = node.this, node.expression
+        elif sign == "plus" and (result := _interval_unit_result(node.this)):
+            date, interval = node.expression, node.this
+        else:
+            continue
+        key = str(duckdb.SQLExpression(spark_sql.duckdb_sql(node)))
+        if len(_TYPED) >= _TYPED_KEPT:
+            _TYPED.pop(next(iter(_TYPED)))
+        _TYPED[key] = (f"date_interval_{sign}_{result}",
+                       (f"({spark_sql.duckdb_sql(date)})", f"({spark_sql.duckdb_sql(interval)})"))
 
 
 def to_date(col: Any, format: str | None = None) -> Column:  # noqa: A002 - PySpark's name
@@ -2500,6 +2529,9 @@ def _pivot_cell(agg: str, where: str) -> str:
     value = sql_dialects.parse_one(f"count(*) {where}", read="duckdb").find(exp.Filter)
     assert value is not None
     condition = value.expression.this
+    for node in list(tree.find_all(exp.IgnoreNulls)):
+        if isinstance(node.this, exp.AnyValue):  # sqlglot reads DuckDB's any_value so; it ignores NULLs anyway
+            node.replace(node.this)
     for node in list(tree.find_all(exp.Filter)):
         node.expression.set("this", exp.and_(node.expression.this, condition.copy()))
     for node in list(tree.find_all(exp.AggFunc)):
@@ -2873,17 +2905,16 @@ def _time_cast(original: Any) -> Any:
     return cast
 
 
-_DATE_UNITS = {"DAY", "DAYS", "MONTH", "MONTHS", "YEAR", "YEARS"}
-_TIME_UNITS = {"HOUR", "HOURS", "MINUTE", "MINUTES", "SECOND", "SECONDS"}
+_DATE_UNITS = {"DAY", "DAYS", "WEEK", "WEEKS", "MONTH", "MONTHS", "YEAR", "YEARS"}
+_TIME_UNITS = {"HOUR", "HOURS", "MINUTE", "MINUTES", "SECOND", "SECONDS", "MILLISECOND", "MILLISECONDS",
+               "MICROSECOND", "MICROSECONDS"}
 
 
 def _interval_result(value: Any) -> str | None:
-    """For F.expr's INTERVAL n <unit> (one unit): "date" when a date plus it is a date in Spark (days, months,
+    """For F.expr's INTERVAL n <unit> (one unit): "date" when a date plus it is a date in Spark (days, weeks, months,
     years), "time" when it is a timestamp; None for anything else."""
     read = vars(value).get("_fd_spark") if isinstance(value, Column) else None
-    unit = read.args.get("unit") if isinstance(read, exp.Interval) else None
-    name = unit.name.upper() if isinstance(unit, exp.Var) else ""
-    return "date" if name in _DATE_UNITS else "time" if name in _TIME_UNITS else None
+    return _interval_unit_result(read) if isinstance(read, exp.Expression) else None
 
 
 def _date_interval(name: str) -> Any:
@@ -3206,6 +3237,8 @@ def install() -> None:
         for name in names:
             if hasattr(owner, name):
                 setattr(owner, name, _refusing_struct_edits(getattr(owner, name)))
+    for name, fn in spark_functions_more.replacing().items():  # DuckDB 1.5's own answered wrong (WR-1310)
+        setattr(F, name, fn)
     # written as Spark writes it, by its argument's type (WR-1316)
     F.to_json = _typed_to_json(F.to_json)  # type: ignore[attr-defined]
     DataFrame._fd_compat = True  # type: ignore[attr-defined]

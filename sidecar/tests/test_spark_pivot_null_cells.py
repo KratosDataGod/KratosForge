@@ -117,3 +117,12 @@ def test_an_expression_of_a_filtered_and_a_bare_aggregate(spark, F):
     got = df.groupBy("g").pivot("k").agg(F.size(F.collect_list("v")) + F.count("v")).orderBy("g")
     assert got.columns == ["g", "null", "a", "b"]
     assert [tuple(r) for r in got.collect()] == [(1, None, 2, 2), (2, 2, 2, None)]
+
+
+def test_any_value_inside_an_expression(spark, F):
+    # sqlglot reads DuckDB's any_value as any_value IGNORE NULLS, which the checked writer refuses outside a
+    # window; DuckDB's any_value ignores NULLs anyway, so the pivot drops the wrapper (WR-1317); Spark 4.0.1
+    df = spark.createDataFrame([(1, "a", 2), (1, "b", 3), (2, "a", 4), (2, "b", None)], "g int, k string, v int")
+    got = df.groupBy("g").pivot("k").agg(F.size(F.collect_list("v")) * 10 + F.any_value("v")).orderBy("g")
+    assert got.columns == ["g", "a", "b"]
+    assert [tuple(r) for r in got.collect()] == [(1, 12, 13), (2, 14, None)]

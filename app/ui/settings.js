@@ -1221,7 +1221,8 @@ async function renderSettings() {
   // Optimize lakehouses is set once per PC, so it folds to one line like Notifications (WR-549). Its own
   // card becomes the fold's body, under the fold's title.
   if (state.view === "settings" && optimize) {
-    optimize.querySelector(":scope > h2")?.remove();
+    // The fold's title names the group; with lakehouses, its h2 sits beside Check all (OPT-007).
+    optimize.querySelector(":scope > h2, :scope > .opt-lakehouses-head > h2")?.remove();
     optimize.className = "optimize-settings";
     notify.before(settingsFold("settings.optimize", "Optimize lakehouses", s, [], optimize));
   }

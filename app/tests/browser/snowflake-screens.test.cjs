@@ -117,7 +117,7 @@ async function openObjects() {
 test("3a: a table's rows, size, owner, clustering and columns, read with SHOW and no warehouse", { skip }, async () => {
   app.calls.length = 0;
   await openObjects();
-  assert.match(await shown().locator('.page [role="tab"][aria-selected="true"]').textContent(), /^Snowflake/);
+  assert.match(await shown().locator('.page [aria-label="Workspaces views"] [role="tab"][aria-selected="true"]').textContent(), /^Snowflake/);
   assert.strictEqual(await shown().locator('select[aria-label="Connection"] option:checked').textContent(), "analytics (contoso-xy12345)");
   assert.strictEqual(await shown().locator('input[aria-label="Filter"]').getAttribute("placeholder"), "Starts with (case sensitive)");
   assert.match(await shown().locator(".sf-note").textContent(), /^Read with SHOW as role ANALYST\. No warehouse is used, so nothing resumes and no credits are used\.$/);

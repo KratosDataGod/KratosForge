@@ -1,0 +1,13 @@
+/// Which regions each sales rep may see. One row per rep and region.
+table 'Rep Access'
+	/// Sign-in name (UPN) of the sales rep.
+	column UserEmail
+		dataType: string
+		sourceColumn: UserEmail
+	/// A region the rep covers.
+	column Region
+		dataType: string
+		sourceColumn: Region
+	partition 'Rep Access' = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "RepAccess"]}[Data] in T

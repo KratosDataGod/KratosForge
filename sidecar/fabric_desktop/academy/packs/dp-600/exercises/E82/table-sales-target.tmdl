@@ -1,0 +1,13 @@
+/// Monthly targets from Finance's Excel workbook.
+table 'Sales Target'
+	column ProductKey
+		dataType: int64
+		isHidden
+		sourceColumn: ProductKey
+	/// Monthly sales target.
+	column Target
+		dataType: decimal
+		sourceColumn: Target
+	partition 'Sales Target' = m
+		mode: import
+		source = let Source = Excel.Workbook(File.Contents("\\harbor-files\finance\targets.xlsx"), true) in Source{[Item = "Targets"]}[Data]

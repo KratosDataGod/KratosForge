@@ -2,13 +2,13 @@
 // Settings > Optimize lakehouses send (see harness.cjs for how to run it). Create a lakehouse sends
 // optimize_create with the workspace and name picked; Connect sends optimize_connect for the lakehouse
 // picked and, when the engine says the lakehouse needs Optimize's tables first, sends initialize:true
-// only after the person confirms; Switch to sends optimize_switch for that lakehouse; Check sends
+// only after the person confirms; Make active sends optimize_switch for that lakehouse; Check sends
 // optimize_connect for the connection without initialize; New installation ID asks first, then sends
 // optimize_new_installation_id; Name this installation sends optimize_set_label with the trimmed
 // name. Cancel at every dialog sends nothing, an engine refusal reads as a sentence (no Python
 // exception name), opening the page and Settings sends no write, and axe finds nothing serious on the
 // Settings section and the set-up confirmation. Settings still loading when the person moves on (as
-// after the redraw a Check or Switch to makes) doesn't come back over the page they went to.
+// after the redraw a Check or Make active makes) doesn't come back over the page they went to.
 const { test, before, after, beforeEach } = require("node:test");
 const assert = require("node:assert");
 const { playwright, openApp, startupReads, axeSource, axeFindings, SETTINGS_FOLDS_OPEN } = require("./harness.cjs");
@@ -361,19 +361,19 @@ test("Cancel at the workspace and lakehouse lists sends nothing, and a conflict 
   assert.match(await page().locator(".optimize-band").textContent(), /not shared with your team yet/);
 });
 
-test("Switch to sends that lakehouse's id, and the other one is then active", { skip }, async () => {
+test("Make active sends that lakehouse's id, and the other one is then active", { skip }, async () => {
   const section = await settingsSection();
   const other = lakeLine(section, "Sales_Optimization");
-  assert.strictEqual(await lakeLine(section, "FabricDesktop_Central").locator("button", { hasText: "Switch to" }).count(), 0, "the active one offers no Switch to");
+  assert.strictEqual(await lakeLine(section, "FabricDesktop_Central").locator("button", { hasText: "Make active" }).count(), 0, "the active one offers no Make active");
   const from = app.calls.length;
-  await other.locator("button", { hasText: "Switch to" }).click();
+  await other.locator("button", { hasText: "Make active" }).click();
   await page().waitForFunction(() => [...document.querySelectorAll(".setting-text b")].some((b) => b.textContent === "Sales_Optimization (active)"));
   assert.deepStrictEqual(writes(from), [{ method: "optimize_switch", params: { lakehouse_id: "lh-sales2" } }]);
   // The engine's refusal (registry.activate) reads as a sentence.
   fail.optimize_switch = "LookupError: This PC isn't connected to that lakehouse. Connect to it first.";
-  await lakeLine(section, "FabricDesktop_Central").locator("button", { hasText: "Switch to" }).click();
-  assert.strictEqual(await toastSays(/^Could not switch/),
-    "Could not switch: This PC isn't connected to that lakehouse. Connect to it first.\nDetails are in Activity (the bell).");
+  await lakeLine(section, "FabricDesktop_Central").locator("button", { hasText: "Make active" }).click();
+  assert.strictEqual(await toastSays(/^Couldn't switch/),
+    "Couldn't switch: This PC isn't connected to that lakehouse. Connect to it first.\nDetails are in Activity (the bell).");
 });
 
 test("Check sends that connection to optimize_connect without initialize, and says what it found", { skip }, async () => {
@@ -394,7 +394,7 @@ test("Check sends that connection to optimize_connect without initialize, and sa
     params: { workspace_id: "w2", lakehouse_id: "lh-sales2", workspace_name: "Sales", lakehouse_name: "Sales_Optimization" } }]);
   fail.optimize_connect = POLICY_OFF;
   await lakeLine(section, "Sales_Optimization").locator("button", { hasText: "Check" }).click();
-  assert.match(await toastSays(/^Could not check the lakehouse/), /^Could not check the lakehouse: Your organization has turned off shared optimization lakehouses\. Ask IT to change allow_optimize_lakehouse in the policy file\./);
+  assert.match(await toastSays(/^Couldn't check the lakehouse/), /^Couldn't check the lakehouse: Your organization has turned off shared optimization lakehouses\. Ask IT to change allow_optimize_lakehouse in the policy file\./);
 });
 
 test("New installation ID asks first: Cancel sends nothing, OK sends it and shows the new id", { skip }, async () => {

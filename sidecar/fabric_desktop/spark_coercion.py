@@ -397,9 +397,9 @@ def _spark_type(node: exp.Expr) -> Type | None:
         return ("array", common) if common is not None else None
     if isinstance(node, (exp.Column, exp.Dot)):
         if isinstance(node, exp.Column) and isinstance(node.type, exp.DataType) and node.type.this == _T.INTERVAL:
-            found = _source_interval(node)
-            if found is not None:
-                return found
+            sourced = _source_interval(node)
+            if sourced is not None:
+                return sourced
         return _from_datatype(node.type)
     if isinstance(node, (exp.Predicate, exp.Connector, exp.Not)):
         return ("bool",)
@@ -436,8 +436,8 @@ def _source_interval(column: exp.Column) -> Type | None:
         if projection.alias_or_name == column.name:
             if id(projection) not in memo:
                 memo[id(projection)] = None  # while it's worked out: a column reading itself stays unknown
-                found = _spark_type(projection.unalias())
-                memo[id(projection)] = found if found is not None and found[0] == "interval" else None
+                typed = _spark_type(projection.unalias())
+                memo[id(projection)] = typed if typed is not None and typed[0] == "interval" else None
             return memo[id(projection)]
     return None
 

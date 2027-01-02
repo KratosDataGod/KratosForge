@@ -380,7 +380,8 @@ function editorSettingsCard(s, locked) {
   const size = Number(s.editor_font_size?.value || 0);
   const sizes = EDITOR_FONT_SIZES.includes(size) || !size ? EDITOR_FONT_SIZES : [...EDITOR_FONT_SIZES, size].sort((a, b) => a - b);
   const changed = Object.keys(editorOverrides()).filter((id) => EDITOR_COMMANDS.some((c) => c.id === id)).length;
-  return h("section", { class: "card pad editor-settings" }, h("h2", {}, "Editor"),
+  // Set once and rarely changed, so it folds to one line in Settings (settings.js settingsFold, WR-549).
+  return settingsFold("settings.editor", "Editor", s, ["editor_word_wrap", "editor_font_size", "editor_keys", "editor_key_overrides"], [
     h("p", { class: "muted-text small" }, "Notebook cells and SQL editors. ", learnMore("editor-settings")),
     settingRow("Word wrap", "Long lines wrap instead of scrolling sideways.",
       seg("editor_word_wrap", "Word wrap", [["notebooks", "Notebooks"], ["sql", "SQL"], ["both", "Both"], ["off", "Off"]]), source("editor_word_wrap")),
@@ -393,5 +394,5 @@ function editorSettingsCard(s, locked) {
       "Vim adds modal editing to cells and SQL editors. Esc still leaves a cell.",
       seg("editor_keys", "Key bindings", [["default", "Default"], ["vim", "Vim"]]), source("editor_keys")) : null,
     settingRow("Shortcuts", `Change the key for any editor command or notebook command-mode key.${changed ? ` ${changed} changed.` : ""}`,
-      btn("Change keys...", null, () => editorKeysDialog(locked("editor_key_overrides")), "tool outline"), source("editor_key_overrides")));
+      btn("Change keys...", null, () => editorKeysDialog(locked("editor_key_overrides")), "tool outline"), source("editor_key_overrides"))], "editor-settings");
 }

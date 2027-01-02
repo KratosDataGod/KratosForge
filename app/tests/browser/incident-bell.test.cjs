@@ -5,7 +5,7 @@
 // With nothing assigned and nothing unreadable, the filter isn't shown. axe finds nothing serious.
 const { test, before, after, beforeEach } = require("node:test");
 const assert = require("node:assert");
-const { playwright, openApp, startupReads, axeSource, axeFindings } = require("./harness.cjs");
+const { playwright, openApp, startupReads, axeSource, axeFindings, SETTINGS_FOLDS_OPEN } = require("./harness.cjs");
 
 let app;
 const skip = !playwright && "Playwright is not installed";
@@ -34,6 +34,7 @@ const acked = [];
 before(async () => {
   if (skip) return;
   app = await openApp({
+    storage: SETTINGS_FOLDS_OPEN,
     engine: ["app_settings"],
     mocks: {
       incidents_for_me: () => mine,
